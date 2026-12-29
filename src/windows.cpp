@@ -1,0 +1,92 @@
+#include "windows.hpp"
+#include <windows.h>
+#include <glad/glad.h>
+#include <GLFW/glfw3.h>
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#include <commctrl.h>
+#include <commdlg.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#include <stdexcept>
+#include <vector>
+
+#pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+
+namespace desktop {
+std::string utf8(const fs::path& path) {
+    auto text = path.generic_u8string();
+    return {text.begin(), text.end()};
+}
+
+std::string fontPath(const char* name) {
+    wchar_t root[MAX_PATH]{};
+    GetWindowsDirectoryW(root,MAX_PATH);
+    return utf8(fs::path(root)/"Fonts"/name);
+}
+
+void error(GLFWwindow* window, const std::string& message) {
+    auto text = std::u8string(message.begin(),message.end());
+    MessageBoxW(window ? glfwGetWin32Window(window) : nullptr,fs::path(text).c_str(),
+                L"Voxel Character Studio",MB_OK | MB_ICONERROR);
+}
+
+fs::path chooseFile(GLFWwindow* window, bool save, bool vox) {
+    std::vector<wchar_t> path(32768);
+    OPENFILENAMEW picker{sizeof(OPENFILENAMEW)};
+    picker.hwndOwner = glfwGetWin32Window(window);
+    picker.lpstrFilter = vox ? L"MagicaVoxel model (*.vox)\0*.vox\0" : L"Studio project (*.json)\0*.json\0";
+    picker.lpstrTitle = save ? L"Save studio project" : vox ? L"Import MagicaVoxel model" : L"Open studio project";
+    picker.lpstrDefExt = vox ? L"vox" : L"json";
+    picker.lpstrFile = path.data();
+    picker.nMaxFile = DWORD(path.size());
+    picker.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_EXPLORER |
+                   (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    bool chosen = save ? GetSaveFileNameW(&picker) : GetOpenFileNameW(&picker);
+    return chosen ? fs::path(path.data()) : fs::path{};
+}
+
+std::optional<bool> chooseScale(GLFWwindow* window) {
+    const TASKDIALOG_BUTTON buttons[] = {
+        {100, L"Keep original voxels (1:1)\nProject saving supports heights of 32 to 96 voxels."},
+        {101, L"Normalize to 70 voxels\nFit the standard 1.75 m character height."}};
+    TASKDIALOGCONFIG dialog{sizeof(TASKDIALOGCONFIG)};
+    dialog.hwndParent = glfwGetWin32Window(window);
+    dialog.pszWindowTitle = L"Import MagicaVoxel model";
+    dialog.pszMainInstruction = L"Choose a scale";
+    dialog.cButtons = 2;
+    dialog.pButtons = buttons;
+    dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_POSITION_RELATIVE_TO_WINDOW;
+    dialog.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    int choice = 0;
+    if (FAILED(TaskDialogIndirect(&dialog,&choice,nullptr,nullptr))) throw std::runtime_error("Cannot open scale dialog.");
+    if (choice == IDCANCEL) return std::nullopt;
+    return choice == 101;
+}
+
+void capture(const fs::path& path, int width, int height) {
+    using Microsoft::WRL::ComPtr;
+    auto check = [](HRESULT hr) { if (FAILED(hr)) throw std::runtime_error("Cannot write PNG capture."); };
+    std::vector<BYTE> pixels(size_t(width)*height*4);
+    glReadPixels(0,0,width,height,GL_BGRA,GL_UNSIGNED_BYTE,pixels.data());
+    for (size_t i = 3; i < pixels.size(); i+=4) pixels[i] = 255;
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapEncoder> encoder;
+    ComPtr<IWICBitmapFrameEncode> frame;
+    check(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory)));
+    check(factory->CreateStream(&stream));
+    check(stream->InitializeFromFilename(path.c_str(),GENERIC_WRITE));
+    check(factory->CreateEncoder(GUID_ContainerFormatPng,nullptr,&encoder));
+    check(encoder->Initialize(stream.Get(),WICBitmapEncoderNoCache));
+    check(encoder->CreateNewFrame(&frame,nullptr));
+    check(frame->Initialize(nullptr));
+    check(frame->SetSize(width,height));
+    auto format = GUID_WICPixelFormat32bppBGRA;
+    check(frame->SetPixelFormat(&format));
+    for (int y = height-1; y >= 0; --y)
+        check(frame->WritePixels(1,width*4,width*4,pixels.data()+size_t(y)*width*4));
+    check(frame->Commit());
+    check(encoder->Commit());
+}
+} // namespace desktop

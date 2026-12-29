@@ -1,0 +1,81 @@
+#include "ui.hpp"
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <stdexcept>
+
+namespace wol::studio {
+void StudioUI::Initialize(Rml::Context& context, const std::string& file,
+                          std::function<void(std::string)> dispatch) {
+    auto data = context.CreateDataModel("studio");
+    data.RegisterArray<std::vector<std::string>>();
+    data.Bind("title", &name);
+    data.Bind("source", &source);
+    data.Bind("count", &count);
+    data.Bind("meters", &meters);
+    data.Bind("units", &units);
+    data.Bind("percent", &percent);
+    data.Bind("sockets", &sockets);
+    data.Bind("materials", &materials);
+    data.Bind("swatches", &swatches);
+    data.Bind("status", &status);
+    data.Bind("fps", &fps);
+    data.Bind("focus", &controls.focus);
+    data.Bind("ruler", &controls.ruler);
+    data.Bind("edges", &controls.edges);
+    data.Bind("spin", &controls.spin);
+    data.BindEventCallback("action", [dispatch](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        dispatch(args.at(0).Get<Rml::String>());
+    });
+    model = data.GetModelHandle();
+    doc = context.LoadDocument(file);
+    if (!doc) throw std::runtime_error("Cannot load workstation.rml");
+    doc->Show();
+}
+
+void StudioUI::Project(const StudioProject& p, std::string message) {
+    name = p.asset_name;
+    source = p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" : "Procedural base";
+    auto size = p.integrity.total_shell_voxels;
+    count = std::to_string(size);
+    if (size >= 1000) count.insert(count.size()-3, ",");
+    percent = std::format("{:.2f}%", 100.f * size / kMaxCharacterShellVoxels);
+    meters = std::format("{:.2f} m", p.height_voxels*kBaseVoxelSizeMeters);
+    units = std::to_string(p.height_voxels);
+    sockets = int(p.sockets.size());
+    materials = int(p.material_lut.size());
+    swatches.clear();
+    for (auto& m : p.material_lut) {
+        if (swatches.size() >= 6) break;
+        auto rgb = m.albedo_rgb;
+        auto channel = [](float c) { return int(std::round(255 * std::clamp(c,0.f,1.f))); };
+        swatches.push_back(std::format("#{:02x}{:02x}{:02x}",channel(rgb[0]),channel(rgb[1]),channel(rgb[2])));
+    }
+    status = std::move(message);
+    model.DirtyAllVariables();
+}
+
+void StudioUI::Controls(const ViewControls& c) {
+    controls = c;
+    model.DirtyAllVariables();
+}
+void StudioUI::Status(std::string message) {
+    status = std::move(message);
+    model.DirtyVariable("status");
+}
+void StudioUI::Fps(int value) {
+    fps = value;
+    model.DirtyVariable("fps");
+}
+void StudioUI::PositionRuler(Ruler r, float dp, int height) {
+    auto* scale = doc->GetElementById("scale");
+    auto top = std::round(r.top);
+    auto length = std::round(r.bottom) - top;
+    bool visible = controls.ruler && top > 65*dp && r.bottom < height-40*dp && length > 90*dp;
+    scale->SetProperty("display",visible ? "block" : "none");
+    if (!visible) return;
+    scale->SetProperty("top",std::format("{}px",int(top)));
+    scale->SetProperty("left",std::format("{}px",int(r.x)));
+    scale->SetProperty("height",std::format("{}px",int(length)));
+}
+} // namespace wol::studio

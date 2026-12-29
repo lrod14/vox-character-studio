@@ -1,0 +1,328 @@
+#include "ui.hpp"
+#include "windows.hpp"
+#include <windows.h>
+#include <objbase.h>
+#include <glad/glad.h>
+#include <RmlUi_Platform_GLFW.h>
+#include <RmlUi_Renderer_GL3.h>
+#include <shellapi.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <fstream>
+#include <stdexcept>
+#include <utility>
+
+namespace {
+using namespace wol::studio;
+namespace fs = std::filesystem;
+std::ofstream logFile;
+
+struct Platform : SystemInterface_GLFW {
+    using SystemInterface_GLFW::SystemInterface_GLFW;
+    bool LogMessage(Rml::Log::Type, const Rml::String& text) override {
+        logFile << text << std::endl;
+        return true;
+    }
+};
+
+class Workstation {
+    StudioCore core;
+    StudioProject project;
+    StudioUI ui;
+    std::unique_ptr<WorkstationViewport> viewport;
+    StudioViewportState state;
+    CameraOrbitState camera;
+    ViewControls controls;
+    GLFWwindow* window;
+    Rml::Context* context;
+    bool dragging{}, panning{}, captureMode{};
+    bool screenshot{};
+    double lastX{}, lastY{};
+    std::string pending;
+    fs::path dropped;
+
+    static Workstation& app(GLFWwindow* w) {
+        return *static_cast<Workstation*>(glfwGetWindowUserPointer(w));
+    }
+
+    void focus(int index) {
+        controls.focus = index;
+        auto height = project.height_voxels*kBaseVoxelSizeMeters;
+        camera.target_m.y = height * (index == 0 ? .452f : index == 1 ? .665f : .92f);
+        camera.distance_m = index == 0 ? viewport->FramingHeight()*3.04f :
+                            height * (index == 1 ? 1.33f : .61f);
+        ui.Controls(controls);
+    }
+
+    void reset() {
+        camera = {};
+        camera.yaw_deg = -18;
+        camera.pitch_deg = 5;
+        controls.spin = false;
+        focus(0);
+    }
+
+    void replace(StudioProject next, const std::string& status) {
+        project = std::move(next);
+        viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+        ui.Project(project,status);
+        reset();
+    }
+
+    void load(const fs::path& path, bool import, bool prompt) {
+        StudioProject next;
+        bool ok;
+        if (import) {
+            VoxImportOptions options;
+            if (prompt) {
+                auto normalized = desktop::chooseScale(window);
+                if (!normalized) return;
+                options.normalize_height_to_default = *normalized;
+            }
+            ok = core.ImportVoxIntoProject(desktop::utf8(path),options,next);
+        } else {
+            ok = core.LoadProjectJson(desktop::utf8(path),next);
+        }
+        if (!ok) {
+            if (captureMode) throw std::runtime_error(core.LastError());
+            desktop::error(window, core.LastError());
+            return;
+        }
+        replace(std::move(next),import ? "Model imported" : "Project opened");
+    }
+
+    void dispatch(std::string action) {
+        if (action == "new") replace(core.CreateDefaultPlaceholderProject(),"New project");
+        else if (action == "open" || action == "import") {
+            auto path = desktop::chooseFile(window,false,action == "import");
+            if (!path.empty()) load(path,action == "import",true);
+        } else if (action == "save") {
+            auto path = desktop::chooseFile(window,true);
+            if (path.empty()) return;
+            if (core.SaveProjectJson(project,desktop::utf8(path))) ui.Status("Project saved");
+            else desktop::error(window,core.LastError());
+        } else if (action == "reset") reset();
+        else if (action == "body") focus(0);
+        else if (action == "torso") focus(1);
+        else if (action == "face") focus(2);
+        else if (action == "ruler") controls.ruler = !controls.ruler;
+        else if (action == "edges") controls.edges = !controls.edges;
+        else if (action == "spin") controls.spin = !controls.spin;
+        ui.Controls(controls);
+    }
+
+    void setupInput() {
+        glfwSetWindowUserPointer(window,this);
+        glfwSetCursorPosCallback(window, [](GLFWwindow* w, double x, double y) {
+            auto& a = app(w);
+            RmlGLFW::ProcessCursorPosCallback(a.context,w,x,y,0);
+            if (a.dragging) {
+                a.camera.yaw_deg -= float(x-a.lastX)*.35f;
+                a.camera.pitch_deg = std::clamp(a.camera.pitch_deg+float(y-a.lastY)*.3f,-55.f,82.f);
+            }
+            if (a.panning) {
+                int width,height;
+                glfwGetWindowSize(w,&width,&height);
+                a.camera.target_m.y += float(y-a.lastY)*a.camera.distance_m*.5f / std::max(1,height);
+            }
+            a.lastX = x; a.lastY = y;
+        });
+        glfwSetMouseButtonCallback(window, [](GLFWwindow* w, int button, int action, int mods) {
+            auto& a = app(w);
+            RmlGLFW::ProcessMouseButtonCallback(a.context,button,action,mods);
+            if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
+            if (a.context->IsMouseInteracting()) return;
+            a.dragging = button == GLFW_MOUSE_BUTTON_LEFT;
+            a.panning = button == GLFW_MOUSE_BUTTON_RIGHT;
+            if (a.dragging && a.controls.spin) a.dispatch("spin");
+        });
+        glfwSetScrollCallback(window, [](GLFWwindow* w, double, double y) {
+            auto& a = app(w);
+            if (a.context->IsMouseInteracting()) return;
+            float size = a.viewport->FramingHeight();
+            a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),.22f*size,7.f*size);
+        });
+        glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
+            if (action != GLFW_PRESS) return;
+            auto& a = app(w);
+            if (mods & GLFW_MOD_CONTROL) {
+                if (key == GLFW_KEY_N) a.pending = "new";
+                if (key == GLFW_KEY_O) a.pending = "open";
+                if (key == GLFW_KEY_I) a.pending = "import";
+                if (key == GLFW_KEY_S) a.pending = "save";
+            } else {
+                if (key == GLFW_KEY_R) a.pending = "reset";
+                if (key == GLFW_KEY_1) a.pending = "body";
+                if (key == GLFW_KEY_2) a.pending = "torso";
+                if (key == GLFW_KEY_3) a.pending = "face";
+                if (key == GLFW_KEY_SPACE) a.pending = "spin";
+                if (key == GLFW_KEY_F12) a.screenshot = true;
+            }
+        });
+        glfwSetDropCallback(window, [](GLFWwindow* w, int count, const char** paths) {
+            if (count > 0) app(w).dropped = fs::u8path(paths[0]);
+        });
+    }
+
+    void openPath(const fs::path& file) {
+        auto ext = file.extension().wstring();
+        if (!_wcsicmp(ext.c_str(),L".vox")) load(file,true,!captureMode);
+        else if (!_wcsicmp(ext.c_str(),L".json")) load(file,false,false);
+        else throw std::runtime_error("Use a .vox model or .json studio project.");
+    }
+
+public:
+    Workstation(GLFWwindow* w, Rml::Context* c, const fs::path& base) :
+        viewport(makeViewport(base/"shaders")), window(w), context(c) {
+        if (!viewport->Initialize(1,1)) throw std::runtime_error("Shadow framebuffer unavailable.");
+        ui.Initialize(*context,desktop::utf8(base/"ui"/"workstation.rml"),
+                      [this](std::string command){ pending = command; });
+        setupInput();
+    }
+
+    void run(RenderInterface_GL3& renderer, const fs::path& capture, const fs::path& input) {
+        captureMode = !capture.empty();
+        replace(core.CreateDefaultPlaceholderProject(),"Ready");
+        if (!input.empty()) openPath(input);
+        int width = 0, height = 0, frames = 0;
+        float dp = 1;
+        double previous = glfwGetTime(), start = previous;
+        bool warmed = false;
+        while (!glfwWindowShouldClose(window)) {
+            const double frameStart = glfwGetTime();
+            glfwPollEvents();
+            if (!pending.empty()) dispatch(std::exchange(pending,{}));
+            if (!dropped.empty()) {
+                try { openPath(std::exchange(dropped,{})); }
+                catch (const std::exception& e) { desktop::error(window,e.what()); }
+            }
+            int w,h;
+            glfwGetFramebufferSize(window,&w,&h);
+            if (w <= 0 || h <= 0) { glfwWaitEventsTimeout(.1); continue; }
+            if (w != width || h != height) {
+                width = w; height = h;
+                viewport->Resize(w,h);
+                renderer.SetViewport(w,h);
+                float dpi;
+                glfwGetWindowContentScale(window,&dpi,nullptr);
+                dp = std::min({w/1140.f,h/730.f,std::max(dpi,std::min(w/1450.f,h/900.f))});
+                context->SetDensityIndependentPixelRatio(dp);
+                context->SetDimensions({w,h});
+            }
+            double now = glfwGetTime();
+            float dt = float(std::min(.1,now-previous));
+            previous = now;
+            if (controls.spin) camera.yaw_deg += dt * 20;
+            state.show_scale_ruler = controls.ruler;
+            state.show_voxel_edges = controls.edges;
+            viewport->SetCamera(camera);
+            viewport->SetViewportState(state);
+            viewport->RenderFrame(dt);
+            ui.PositionRuler(viewport->Measure(),dp,height);
+            context->Update();
+            renderer.BeginFrame();
+            context->Render();
+            renderer.EndFrame();
+
+            if (screenshot) {
+                screenshot = false;
+                try {
+                    fs::create_directories("output");
+                    auto time = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::system_clock::now().time_since_epoch()).count();
+                    desktop::capture("output/Studio-" + std::to_string(time) + ".png",width,height);
+                    ui.Status("Screenshot saved in output");
+                } catch (const std::exception& e) { desktop::error(window,e.what()); }
+            }
+            ++frames;
+            if (!warmed && now-start > .35) {
+                frames = 0; start = now; warmed = true;
+            } else if (warmed && now-start >= 1.) {
+                int fps = int(std::round(frames/(now-start)));
+                ui.Fps(fps);
+                if (captureMode) {
+                    logFile << width << " x " << height << "   " << fps << " FPS   "
+                            << project.integrity.total_shell_voxels << " shell voxels\n";
+                    if (glGetError() != GL_NO_ERROR) throw std::runtime_error("OpenGL error during capture.");
+                    captureMode = false;
+                }
+                frames = 0; start = now;
+            } else if (!capture.empty() && !captureMode) {
+                desktop::capture(capture,width,height);
+                break;
+            }
+            glfwSwapBuffers(window);
+            // Some drivers ignore the requested swap interval. Yield to input
+            // instead of continuously saturating the GPU on a static model.
+            const double remaining = 1.0/120.0 - (glfwGetTime()-frameStart);
+            if (remaining > 0 && capture.empty()) glfwWaitEventsTimeout(remaining);
+        }
+        viewport->Shutdown();
+    }
+};
+
+void launch(const fs::path& root, const fs::path& capture, const fs::path& input) {
+    if (!glfwInit()) throw std::runtime_error("Could not initialize GLFW.");
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,4);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,6);
+    glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_VISIBLE, capture.empty() ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_SAMPLES,4);
+    int x, y, w, h;
+    glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
+    int width = capture.empty() ? std::min(1600,w-64) : 1440;
+    int height = capture.empty() ? std::min(1000,h-100) : 900;
+    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio",nullptr,nullptr);
+    if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
+    glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);
+    glfwMakeContextCurrent(window);
+    glfwSwapInterval(1);
+    if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress) || !GLAD_GL_VERSION_4_6)
+        throw std::runtime_error("Could not load OpenGL 4.6.");
+    logFile << glGetString(GL_RENDERER) << "   " << glGetString(GL_VERSION) << std::endl;
+    {
+        Platform platform(window);
+        RenderInterface_GL3 renderer;
+        if (!renderer) throw std::runtime_error("Could not load RmlUi renderer.");
+        Rml::SetSystemInterface(&platform);
+        Rml::SetRenderInterface(&renderer);
+        if (!Rml::Initialise()) throw std::runtime_error("Could not initialize RmlUi.");
+        using namespace Rml::Style;
+        if (!Rml::LoadFontFace(desktop::fontPath("segoeui.ttf"),"Studio",FontStyle::Normal,FontWeight::Normal) ||
+            !Rml::LoadFontFace(desktop::fontPath("seguisb.ttf"),"Studio",FontStyle::Normal,FontWeight::Bold) ||
+            !Rml::LoadFontFace(desktop::fontPath("segmdl2.ttf"),"Symbols",FontStyle::Normal,FontWeight::Normal))
+            throw std::runtime_error("Segoe UI and Segoe MDL2 Assets fonts are required.");
+        auto* context = Rml::CreateContext("studio",{width,height});
+        if (!context) throw std::runtime_error("Could not create studio UI context.");
+        Workstation host(window,context,root);
+        host.run(renderer,capture,input);
+        Rml::Shutdown();
+    }
+    glfwDestroyWindow(window);
+    glfwTerminate();
+}
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
+    int argc;
+    auto args = CommandLineToArgvW(GetCommandLineW(),&argc);
+    fs::path root = fs::absolute(args[0]).parent_path(), capture, input;
+    for (int i=1; i<argc; ++i) {
+        if (!wcscmp(args[i],L"--capture") && i+1<argc) capture = args[++i];
+        else input = args[i];
+    }
+    LocalFree(args);
+    CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+    if (!capture.empty()) logFile.open(capture.wstring()+L".log");
+    try {
+        launch(root,capture,input);
+        CoUninitialize();
+        return 0;
+    } catch (const std::exception& e) {
+        logFile << e.what() << std::endl;
+        if (capture.empty()) desktop::error(nullptr,e.what());
+        return 1;
+    }
+}

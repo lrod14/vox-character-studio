@@ -1,0 +1,114 @@
+#include "voxel_character_studio.hpp"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <set>
+#include <stdexcept>
+
+using namespace wol::studio;
+namespace fs = std::filesystem;
+
+void check(bool ok, const std::string& message) {
+    if (!ok) throw std::runtime_error(message);
+}
+
+std::map<Vec3i, PackedVoxel> unpack(const StudioProject& project) {
+    std::map<Vec3i, PackedVoxel> cells;
+    for (auto& b : project.layers.at(0).bricks) {
+        auto a = b.brick_coord;
+        int count = 0;
+        for (int i = 0; i < 512; ++i) {
+            auto v = b.voxels[i];
+            if (!v.material_id) continue;
+            check(v.bone_id < 24, "bone id");
+            cells[{8*a.x+i%8, 8*a.y+i/8%8, 8*a.z+i/64}] = v;
+            ++count;
+        }
+        check(count == b.occupied_count, "brick occupancy");
+    }
+    check(cells.size() == project.integrity.total_shell_voxels, "total occupancy");
+    return cells;
+}
+
+std::string word(int n) {
+    return {char(n), char(n>>8), char(n>>16), char(n>>24)};
+}
+std::string chunk(std::string id, std::string bytes) {
+    return id + word(int(bytes.size())) + word(0) + bytes;
+}
+std::string str(std::string s) { return word(int(s.size())) + s; }
+
+std::string fixture() {
+    std::string colors(1024, 0);
+    colors[0] = colors[3] = colors[5] = colors[7] = char(255);
+    auto nodes = chunk("nTRN",word(0)+word(0)+word(1)+word(-1)+word(-1)+word(1)+word(0)) +
+                 chunk("nGRP",word(1)+word(0)+word(1)+word(2)) +
+                 chunk("nTRN",word(2)+word(0)+word(3)+word(-1)+word(-1)+word(1)+
+                       word(2)+str("_t")+str("4 6 9")+str("_r")+str("4")) +
+                 chunk("nSHP",word(3)+word(0)+word(1)+word(0)+word(0));
+    auto chunks = chunk("SIZE",word(4)+word(5)+word(48)) +
+                  chunk("XYZI",word(2)+std::string{1,1,3,1, 3,4,42,2}) +
+                  chunk("RGBA",colors) + nodes +
+                  chunk("MATL",word(2)+word(1)+str("_rough")+str("0.2"));
+    return "VOX " + word(150) + "MAIN" + word(0) + word(int(chunks.size())) + chunks;
+}
+
+int main() try {
+    StudioCore core;
+    auto p = core.CreateDefaultPlaceholderProject();
+    auto cells = unpack(p);
+    int bottom = 100, top = 0;
+    std::set<int> bones;
+    for (auto& [a,v] : cells) {
+        bottom = std::min(bottom,a.y);
+        top = std::max(top,a.y);
+        check(cells.contains({-a.x-1,a.y,a.z}), "X mirror");
+        bones.insert(v.bone_id);
+    }
+    check(bottom == 0 && top == 69 && cells.size() <= 20000 && bones.size() == 22, "mannequin");
+    check(p.layers.size() == 6 && p.sockets.size() == 10, "default metadata");
+    std::set<Vec3i> connected;
+    std::vector<Vec3i> stack{cells.begin()->first};
+    while (!stack.empty()) {
+        auto [x,y,z] = stack.back();
+        stack.pop_back();
+        for (auto q : {Vec3i{x+1,y,z}, Vec3i{x-1,y,z}, Vec3i{x,y+1,z}, Vec3i{x,y-1,z},
+                       Vec3i{x,y,z+1}, Vec3i{x,y,z-1}})
+            if (cells.contains(q) && connected.insert(q).second) stack.push_back(q);
+    }
+    check(connected.size() == cells.size(), "disconnected mannequin shell");
+    std::cout << "Mannequin: " << cells.size() << " voxels, y=" << bottom << ".." << top << '\n';
+
+    auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directory(temp);
+    auto json = (temp/"test.json").string(), vox = (temp/"test.vox").string();
+    StudioProject loaded;
+    check(core.SaveProjectJson(p,json), core.LastError());
+    check(core.LoadProjectJson(json,loaded), core.LastError());
+    check(p.layers[0].bricks == loaded.layers[0].bricks && loaded.sockets.size() == 10, "JSON roundtrip");
+    std::ofstream(vox,std::ios::binary) << fixture();
+    check(core.ImportVoxIntoProject(vox,{},p), core.LastError());
+    auto g = unpack(p);
+    check(p.height_voxels == 40 && g.at({-1,0,1}).material_id == 1 &&
+          g.at({1,39,-2}).material_id == 2, "VOX axes and centering");
+    check(p.material_lut[1].roughness == .2f && p.material_lut[1].albedo_rgb[1] == 1.f, "palette");
+    check(core.SaveProjectJson(p,json), core.LastError());
+    VoxImportOptions options;
+    options.normalize_height_to_default = true;
+    check(core.ImportVoxIntoProject(vox,options,loaded), core.LastError());
+    check(loaded.height_voxels == 70 && unpack(loaded).rbegin()->first.y == 69, "normalized VOX");
+    std::ofstream(vox,std::ios::binary) << fixture().substr(0,67);
+    check(!core.ImportVoxIntoProject(vox,{},loaded) && loaded.height_voxels == 70, "truncated import");
+    fs::remove(vox);
+    check(core.LoadProjectJson(json,loaded), core.LastError());
+    check(p.layers[0].bricks == loaded.layers[0].bricks && loaded.material_lut[1].roughness == .2f,
+          "standalone imported data");
+    fs::remove(json);
+    fs::remove(temp);
+    std::cout << "Scene transforms, palette, normalization, errors and reload passed.\n";
+} catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+}

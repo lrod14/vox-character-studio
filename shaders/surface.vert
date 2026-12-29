@@ -1,0 +1,27 @@
+#version 460 core
+struct Face { ivec4 origin; uint material; uint occlusion; };
+layout(std430,binding=1) readonly buffer Mesh { Face faces[]; };
+uniform mat4 viewProj;
+uniform float voxelSize;
+out vec3 world;
+out vec2 uv;
+flat out vec3 normal;
+flat out uint packedCell;
+flat out vec4 occlusion;
+const vec3 axes[] = vec3[](vec3(1,0,0), vec3(0,1,0), vec3(0,0,1));
+const int corners[] = int[](0,1,3,0,3,2);
+void main() {
+    Face f = faces[gl_InstanceID];
+    int axis = f.origin.w/2;
+    float s = 1 - 2*(f.origin.w%2);
+    vec3 u = axes[(axis+1)%3];
+    vec3 v = axes[(axis+2)%3]*s;
+    normal = axes[axis]*s;
+    int k = corners[gl_VertexID];
+    uv = vec2(k&1,k>>1);
+    packedCell = f.material;
+    occlusion = unpackUnorm4x8(f.occlusion);
+    vec3 p = vec3(f.origin.xyz)+0.5 + 0.5*normal + (uv.x-.5)*u + (uv.y-.5)*v;
+    world = p * ((packedCell & 0x80000000u) != 0u ? voxelSize : 0.025);
+    gl_Position = viewProj * vec4(world,1);
+}

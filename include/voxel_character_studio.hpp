@@ -1,0 +1,215 @@
+#pragma once
+
+#include <array>
+#include <compare>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace wol::studio {
+
+// Canonical Scale & Limits (OpenGL Default: Right-Handed, +Y Up, +X Right, -Z Forward; character faces +Z)
+constexpr float kBaseVoxelSizeCm = 2.5f;
+constexpr float kBaseVoxelSizeMeters = 0.025f;
+constexpr uint16_t kDefaultHumanHeightVoxels = 70; // 70 * 2.5 cm = 1.75 m
+constexpr uint32_t kMaxCharacterShellVoxels = 20000;
+constexpr uint32_t kStandardRigJointCount = 24;
+constexpr uint8_t kBrickDimension = 8; // 8x8x8 sparse brickmap
+
+struct Vec3f {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+};
+
+struct Vec3i {
+    int32_t x = 0;
+    int32_t y = 0;
+    int32_t z = 0;
+    auto operator<=>(const Vec3i&) const = default;
+};
+
+enum class LodTier : uint8_t {
+    Lod0_2_5cm = 0, // ~15k-20k shell voxels (Studio / Hero)
+    Lod1_5_0cm = 1, // ~3.5k-5k voxels (Standard gameplay)
+    Lod2_10_0cm = 2,// ~800-1,200 voxels (Mid-distance NPCs)
+    Lod3_20_0cm = 3,// ~150-250 voxels (Far silhouettes)
+    Count = 4
+};
+
+enum class BaseAssetSource : uint8_t {
+    ProceduralPlaceholder = 0, // Built-in 70-voxel neutral mannequin
+    ImportedVox = 1,           // MagicaVoxel .vox (auto Z-up -> OpenGL Y-up)
+    LoadedProject = 2          // Existing .json / .wolchar preset
+};
+
+enum class WorkspaceMode : uint8_t {
+    ModularAssembly = 0,
+    DirectSculpt = 1,
+    MaterialStudio = 2,
+    SocketAndRig = 3,
+    LodAndExport = 4
+};
+
+enum class ViewportEnvironment : uint8_t {
+    StarrySpace = 0,
+    Daylight = 1,
+    Dungeon = 2,
+    Underwater = 3,
+    Biolume = 4
+};
+
+enum class ViewportPose : uint8_t {
+    TPose = 0,
+    IdleBreathing = 1,
+    Walk = 2,
+    Run = 3,
+    Combat = 4,
+    Emote = 5
+};
+
+enum class SculptTool : uint8_t {
+    AddBrush = 0,
+    SubtractChisel = 1,
+    PaintColor = 2,
+    SmoothErode = 3,
+    Extrude = 4,
+    Eyedropper = 5,
+    Erase = 6
+};
+
+enum class BrushShape : uint8_t {
+    Cube = 0,
+    Sphere = 1,
+    Cylinder = 2
+};
+
+enum class VoxelLayerKind : uint8_t {
+    BaseBody = 0,
+    HeadAndFace = 1,
+    HairAndAppendages = 2,
+    ModularOutfit = 3,
+    CustomSculpt = 4,
+    VoxelPaint = 5
+};
+
+struct VoxelMaterialDef {
+    uint8_t id = 0;
+    std::string key;
+    std::string display_name;
+    std::string category; // organic, cloth, metal, mineral, emissive
+    std::array<float, 3> albedo_rgb{0.8f, 0.8f, 0.8f};
+    float roughness = 0.7f;
+    float metallic = 0.0f;
+    float emissive = 0.0f;
+    float translucency = 0.0f;
+    float color_jitter = 0.03f;
+};
+
+struct PackedVoxel {
+    uint8_t material_id = 0; // 0 = empty
+    uint8_t color_jitter = 128;
+    uint8_t bone_id = 0;
+    uint8_t flags = 0; // bit0: emissive override, bit1: locked, bit2: floating allowed
+    bool operator==(const PackedVoxel&) const = default;
+};
+static_assert(sizeof(PackedVoxel) == 4);
+
+struct SparseBrick8x8x8 {
+    Vec3i brick_coord{};
+    std::array<PackedVoxel, 512> voxels{};
+    uint16_t occupied_count = 0;
+    bool operator==(const SparseBrick8x8x8&) const = default;
+};
+
+struct NamedSocket {
+    std::string socket_id; // e.g. "socket_head", "socket_chest", "socket_back_wings"
+    uint8_t parent_bone_id = 0;
+    Vec3i local_voxel_offset{};
+    Vec3f local_euler_deg{};
+};
+
+struct VoxelLayer {
+    std::string name;
+    VoxelLayerKind kind = VoxelLayerKind::CustomSculpt;
+    bool visible = true;
+    bool locked = false;
+    std::vector<SparseBrick8x8x8> bricks;
+};
+
+struct SculptBrushState {
+    SculptTool active_tool = SculptTool::AddBrush;
+    uint8_t brush_size_voxels = 2; // 1 (2.5cm), 2 (5.0cm), or 3 (7.5cm)
+    BrushShape shape = BrushShape::Cube;
+    bool symmetry_x = true;
+    bool grid_snap = true;
+    bool show_wireframe = true;
+    uint8_t active_material_id = 1;
+    std::string active_layer_name = "Custom Sculpt";
+};
+
+struct RigIntegrityReport {
+    uint32_t total_shell_voxels = 0;
+    uint32_t valid_joints = kStandardRigJointCount;
+    uint32_t joint_bridge_count = 0;
+    uint32_t orphan_voxel_count = 0;
+    bool allow_floating_voxels = false;
+
+    bool IsValidForExport() const {
+        return total_shell_voxels > 0 &&
+               total_shell_voxels <= kMaxCharacterShellVoxels &&
+               valid_joints == kStandardRigJointCount &&
+               joint_bridge_count == 0 &&
+               (allow_floating_voxels || orphan_voxel_count == 0);
+    }
+};
+
+struct VoxImportOptions {
+    bool convert_z_up_to_opengl_y_up = true;
+    bool ground_to_y_zero = true;
+    bool center_xz = true;
+    bool normalize_height_to_default = false; // If true, scales height to 70 voxels
+    uint16_t target_height_voxels = kDefaultHumanHeightVoxels;
+};
+
+struct StudioProject {
+    std::string schema_version = "0.5.0";
+    std::string asset_name = "Untitled_Character";
+    std::string asset_category = "full_character"; // full_character, parent_preset, modular_part
+    BaseAssetSource base_source = BaseAssetSource::ProceduralPlaceholder;
+    std::optional<std::string> imported_source_path;
+    uint16_t height_voxels = kDefaultHumanHeightVoxels;
+    bool allow_floating_voxels = false;
+    std::vector<VoxelMaterialDef> material_lut;
+    std::vector<NamedSocket> sockets;
+    std::unordered_map<std::string, std::string> attached_modular_parts; // socket_id -> part_id
+    std::vector<VoxelLayer> layers;
+    RigIntegrityReport integrity;
+};
+
+// Command Pattern Interface for uniform Undo/Redo across all studio tools
+class IStudioCommand {
+public:
+    virtual ~IStudioCommand() = default;
+    virtual const char* GetLabel() const = 0;
+    virtual void Execute(StudioProject& project) = 0;
+    virtual void Undo(StudioProject& project) = 0;
+};
+
+// Pure C++20 Core API (zero OpenGL / GLFW / RmlUi headers)
+class StudioCore {
+public:
+    StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
+    bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);
+    bool SaveProjectJson(const StudioProject& project, const std::string& json_path) const;
+    bool LoadProjectJson(const std::string& json_path, StudioProject& out_project) const;
+    const std::string& LastError() const { return last_error; }
+
+private:
+    mutable std::string last_error;
+};
+
+} // namespace wol::studio

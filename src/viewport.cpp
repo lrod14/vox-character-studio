@@ -1,0 +1,249 @@
+#include "viewport.hpp"
+
+#include <glad/glad.h>
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+#include <algorithm>
+#include <bit>
+#include <fstream>
+#include <map>
+#include <stdexcept>
+
+namespace wol::studio {
+namespace {
+constexpr int shadowSize = 1024;
+struct Brick {
+    glm::ivec4 base;
+    uint32_t cell[512]{};
+    int adjacent[28]{};
+};
+struct Material { glm::vec4 base, properties; };
+static_assert(sizeof(Brick) == 2176);
+
+GLuint program(const std::filesystem::path& root, std::initializer_list<const char*> files) {
+    GLuint id = glCreateProgram();
+    for (auto file : files) {
+        auto path = root / file;
+        std::ifstream f(path);
+        if (!f) throw std::runtime_error("Cannot open shader " + path.string());
+        std::string source{std::istreambuf_iterator<char>(f), {}};
+        const char* src = source.c_str();
+        auto type = path.extension() == ".comp" ? GL_COMPUTE_SHADER :
+                    path.extension() == ".vert" ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER;
+        GLuint shader = glCreateShader(type);
+        glShaderSource(shader,1,&src,nullptr);
+        glCompileShader(shader);
+        GLint ok;
+        glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
+        if (!ok) {
+            char log[4096]{};
+            glGetShaderInfoLog(shader,sizeof(log),nullptr,log);
+            throw std::runtime_error(std::string(file)+"\n"+log);
+        }
+        glAttachShader(id,shader);
+        glDeleteShader(shader);
+    }
+    glLinkProgram(id);
+    GLint ok;
+    glGetProgramiv(id,GL_LINK_STATUS,&ok);
+    if (!ok) {
+        char log[4096]{};
+        glGetProgramInfoLog(id,sizeof(log),nullptr,log);
+        throw std::runtime_error(log);
+    }
+    return id;
+}
+
+void matrix(GLuint id, const char* name, const glm::mat4& value) {
+    glProgramUniformMatrix4fv(id,glGetUniformLocation(id,name),1,GL_FALSE,glm::value_ptr(value));
+}
+
+class Viewport final : public WorkstationViewport {
+    std::filesystem::path shaders;
+    GLuint vao{}, compute{}, sky{}, depth{}, surface{}, fbo{}, shadow{};
+    GLuint buffers[4]{};
+    int width = 1, height = 1;
+    float bodyHeight = 1.75f, frameHeight = 1.75f;
+    StudioViewportState state;
+    CameraOrbitState orbit;
+    glm::vec3 eye{}, light = glm::normalize(glm::vec3(.65f,.92f,.80f));
+    glm::mat4 view{}, projection{};
+
+    void updateCamera() {
+        float pitch = glm::radians(orbit.pitch_deg), yaw = glm::radians(orbit.yaw_deg);
+        auto t = orbit.target_m;
+        glm::vec3 target{t.x,t.y,t.z};
+        eye = target + orbit.distance_m * glm::vec3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch));
+        view = glm::lookAt(eye,target,{0,1,0});
+        projection = glm::perspective(glm::radians(28.f),float(width)/height,.002f,frameHeight*20.f);
+    }
+
+    void draw(GLuint id, const glm::mat4& transform) {
+        glUseProgram(id);
+        matrix(id,"viewProj",transform);
+        glProgramUniform1f(id,glGetUniformLocation(id,"voxelSize"),frameHeight/70);
+        glBindVertexArray(vao);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER,1,buffers[1]);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER,3,buffers[3]);
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER,buffers[2]);
+        glDrawArraysIndirect(GL_TRIANGLES,nullptr);
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER,0);
+    }
+
+public:
+    explicit Viewport(std::filesystem::path root) : shaders(std::move(root)) {}
+    bool Initialize(uint32_t w, uint32_t h) override {
+        Resize(w,h);
+        glCreateVertexArrays(1,&vao);
+        compute = program(shaders,{"mesh.comp"});
+        sky = program(shaders,{"sky.vert","sky.frag"});
+        surface = program(shaders,{"surface.vert","surface.frag"});
+        depth = program(shaders,{"surface.vert","depth.frag"});
+
+        glCreateTextures(GL_TEXTURE_2D,1,&shadow);
+        glTextureStorage2D(shadow,1,GL_DEPTH_COMPONENT24,shadowSize,shadowSize);
+        glTextureParameteri(shadow,GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE);
+        glTextureParameteri(shadow,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+        glTextureParameteri(shadow,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+        glTextureParameteri(shadow,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+        glTextureParameteri(shadow,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+        glCreateFramebuffers(1,&fbo);
+        glNamedFramebufferTexture(fbo,GL_DEPTH_ATTACHMENT,shadow,0);
+        glNamedFramebufferDrawBuffer(fbo,GL_NONE);
+        glNamedFramebufferReadBuffer(fbo,GL_NONE);
+        return glCheckNamedFramebufferStatus(fbo,GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+
+    void Resize(uint32_t w, uint32_t h) override {
+        width = std::max(1u,w);
+        height = std::max(1u,h);
+        updateCamera();
+    }
+    void SetCamera(const CameraOrbitState& c) override { orbit = c; updateCamera(); }
+    void SetViewportState(const StudioViewportState& s) override { state = s; }
+    void SetBrushPreview(const SculptBrushState&, const Vec3i&, bool) override {}
+    float FramingHeight() const override { return frameHeight; }
+    Ruler Measure() const override {
+        auto project = [&](float y) {
+            auto p = projection * view * glm::vec4(0,y,0,1);
+            return (1.f - p.y / std::max(.001f,p.w)) * height * .5f;
+        };
+        float top = project(bodyHeight), bottom = project(0);
+        return {.5f*width - .39f*std::abs(bottom-top),top,bottom};
+    }
+
+    void UploadProjectVoxels(const StudioProject& p, LodTier tier) override {
+        if (tier != LodTier::Lod0_2_5cm) throw std::runtime_error("M1 supports LOD 0 only.");
+        std::array<Material,256> lut{};
+        for (auto& m : p.material_lut) {
+            auto rgb = m.albedo_rgb;
+            lut[m.id] = {{rgb[0],rgb[1],rgb[2],m.color_jitter},
+                         {m.roughness,m.metallic,m.emissive,m.translucency}};
+        }
+        bodyHeight = frameHeight = p.height_voxels*kBaseVoxelSizeMeters;
+        std::map<Vec3i, int> index;
+        std::vector<Brick> bricks;
+        size_t occupied = 0;
+        auto write = [&](int x, int y, int z, uint32_t material) {
+            Vec3i c{x>>3,y>>3,z>>3};
+            auto [it,added] = index.emplace(c,int(bricks.size()));
+            if (added) {
+                auto& b = bricks.emplace_back();
+                b.base = {8*c.x,8*c.y,8*c.z,0};
+            }
+            auto& dst = bricks[it->second].cell[(x&7) + (y&7)*8 + (z&7)*64];
+            if (!dst) ++occupied;
+            dst = material;
+        };
+        for (auto& layer : p.layers) if (layer.visible) {
+            for (auto& b : layer.bricks) {
+                auto c = b.brick_coord;
+                for (int i = 0; i < 512; ++i) {
+                    auto v = b.voxels[i];
+                    if (!v.material_id) continue;
+                    int x = c.x*8+i%8, y = c.y*8+i/8%8, z = c.z*8+i/64;
+                    frameHeight = std::max(frameHeight, .075f*std::max(std::abs(x+.5f),std::abs(z+.5f)));
+                    write(x,y,z,std::bit_cast<uint32_t>(v) & 0x7fffffffu);
+                }
+            }
+        }
+        // Stepped, three-course turntable. Its display scale follows framing.
+        for (int y=-3; y<0; ++y)
+            for (int x=-27; x<27; ++x)
+                for (int z=-27; z<27; ++z) {
+                    float r = std::hypot(x+.5f,z+.5f);
+                    if (r < (y == -2 ? 26.5f : 27.f)) write(x,y,z,0x80000000u);
+                }
+
+        for (auto [c,i] : index) {
+            for (int j=0; j<27; ++j) {
+                auto it = index.find({c.x+j%3-1,c.y+j/3%3-1,c.z+j/9-1});
+                bricks[i].adjacent[j] = it == index.end() ? -1 : it->second;
+            }
+        }
+        // Face records have 16-byte std430 alignment. The instance counter
+        // doubles as the indirect draw command, so no GPU readback is needed.
+        glDeleteBuffers(4,buffers);
+        glCreateBuffers(4,buffers);
+        uint32_t indirect[]{6,0,0,0};
+        glNamedBufferStorage(buffers[0],bricks.size()*sizeof(Brick),bricks.data(),0);
+        glNamedBufferStorage(buffers[1],occupied*6*32,nullptr,0);
+        glNamedBufferStorage(buffers[2],sizeof(indirect),indirect,0);
+        glNamedBufferStorage(buffers[3],sizeof(lut),lut.data(),0);
+        for (int i = 0; i < 4; ++i) glBindBufferBase(GL_SHADER_STORAGE_BUFFER,i,buffers[i]);
+        glUseProgram(compute);
+        glDispatchCompute(GLuint(bricks.size()),1,1);
+        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_COMMAND_BARRIER_BIT);
+
+        // The rest pose and lighting are static until a new project is loaded.
+        glm::vec3 center(0,bodyHeight*.45f,0);
+        float r = frameHeight*.85f;
+        glm::mat4 lightProj = glm::ortho(-r,r,-r,r,.01f,6*r) *
+                              glm::lookAt(center+light*(3*r),center,glm::vec3(0,1,0));
+        matrix(surface,"lightProj",lightProj);
+        glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+        glViewport(0,0,shadowSize,shadowSize);
+        glEnable(GL_DEPTH_TEST);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        draw(depth,lightProj);
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+    }
+
+    void RenderFrame(float) override {
+        glViewport(0,0,width,height);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_DEPTH_TEST);
+        glBindVertexArray(vao);
+        glUseProgram(sky);
+        glUniform2f(glGetUniformLocation(sky,"resolution"),float(width),float(height));
+        auto rotation = glm::transpose(glm::mat3(view));
+        glUniformMatrix3fv(glGetUniformLocation(sky,"camera"),1,GL_FALSE,glm::value_ptr(rotation));
+        glDrawArrays(GL_TRIANGLES,0,3);
+        glEnable(GL_CULL_FACE);
+        glEnable(GL_DEPTH_TEST);
+        glBindTextureUnit(0,shadow);
+        glProgramUniform3fv(surface,glGetUniformLocation(surface,"eye"),1,glm::value_ptr(eye));
+        glProgramUniform3fv(surface,glGetUniformLocation(surface,"key"),1,glm::value_ptr(light));
+        glProgramUniform1i(surface,glGetUniformLocation(surface,"edges"),state.show_voxel_edges);
+        draw(surface,projection*view);
+        glBindTextureUnit(0,0);
+        glBindVertexArray(0);
+        glUseProgram(0);
+    }
+
+    void Shutdown() override {
+        glDeleteFramebuffers(1,&fbo);
+        glDeleteTextures(1,&shadow);
+        glDeleteBuffers(4,buffers);
+        glDeleteVertexArrays(1,&vao);
+        for (auto id : {surface,sky,depth,compute}) glDeleteProgram(id);
+    }
+};
+} // namespace
+std::unique_ptr<WorkstationViewport> makeViewport(std::filesystem::path shaders) {
+    return std::make_unique<Viewport>(std::move(shaders));
+}
+} // namespace wol::studio

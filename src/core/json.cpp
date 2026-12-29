@@ -1,0 +1,180 @@
+#include "model.hpp"
+
+#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <fstream>
+#include <set>
+
+namespace wol::studio {
+namespace {
+using Json = nlohmann::json;
+using detail::require;
+constexpr std::array sources{"procedural_placeholder", "imported_vox", "loaded_project"};
+constexpr std::array kinds{"base_body", "head_and_face", "hair_and_appendages",
+                           "modular_outfit", "custom_sculpt", "voxel_paint"};
+const Json coordinates = {{"handedness","right_handed"}, {"up_axis","+Y"}, {"front_facing_axis","+Z"}};
+
+int number(const Json& v, int lo, int hi) {
+    require(v.is_number_integer() && v >= lo && v <= hi, "Invalid project integer.");
+    return v.get<int>();
+}
+int indexOf(const auto& names, const Json& key) {
+    auto it = std::find(names.begin(), names.end(), key.get<std::string>());
+    require(it != names.end(), "Unrecognized project type.");
+    return int(it - names.begin());
+}
+
+void validateMetadata(const StudioProject& p) {
+    require(p.schema_version == "0.5.0", "Unsupported studio project version.");
+    require(!p.asset_name.empty() && p.asset_name.size() <= 64, "Invalid asset name.");
+    require(p.asset_category == "full_character" || p.asset_category == "parent_preset" ||
+            p.asset_category == "modular_part", "Invalid asset category.");
+    require(p.height_voxels >= 32 && p.height_voxels <= 96,
+            "Studio projects require 32 to 96 voxels in height. Import with Normalize to 70 to save this model.");
+}
+
+Json encode(const StudioProject& p) {
+    validateMetadata(p);
+    Json result = {{"schema_version",p.schema_version}, {"asset_name",p.asset_name},
+        {"asset_category",p.asset_category}, {"coordinate_system",coordinates},
+        {"voxel_scale_cm",kBaseVoxelSizeCm}, {"voxel_budget_max",kMaxCharacterShellVoxels},
+        {"base_source",sources.at(size_t(p.base_source))}, {"height_voxels",p.height_voxels},
+        {"allow_floating_voxels",p.allow_floating_voxels}, {"modular_attachments",p.attached_modular_parts},
+        {"layers",Json::array()}, {"materials",Json::array()}, {"sockets",Json::array()}};
+    if (p.imported_source_path) result["imported_source_path"] = *p.imported_source_path;
+    for (auto& m : p.material_lut) {
+        result["materials"].push_back({{"id",m.id}, {"key",m.key}, {"name",m.display_name},
+            {"category",m.category}, {"albedo",m.albedo_rgb}, {"roughness",m.roughness},
+            {"metallic",m.metallic}, {"emissive",m.emissive}, {"translucency",m.translucency},
+            {"color_jitter",m.color_jitter}});
+    }
+    for (auto& s : p.sockets) {
+        auto t = s.local_voxel_offset;
+        auto r = s.local_euler_deg;
+        result["sockets"].push_back({{"id",s.socket_id}, {"bone",s.parent_bone_id},
+                                      {"offset",{t.x,t.y,t.z}}, {"rotation",{r.x,r.y,r.z}}});
+    }
+    size_t count = 0;
+    for (auto& l : p.layers) {
+        Json layer = {{"name",l.name}, {"kind",kinds.at(size_t(l.kind))}, {"locked",l.locked},
+                      {"visible",l.visible}, {"delta_blob_path",nullptr}, {"bricks",Json::array()}};
+        for (auto& b : l.bricks) {
+            auto c = b.brick_coord;
+            auto cells = Json::array();
+            for (int i = 0; i < 512; ++i) {
+                auto v = b.voxels[i];
+                if (!v.material_id) continue;
+                require(++count <= kMaxCharacterShellVoxels, "Voxel budget exceeded.");
+                cells.push_back({i,v.material_id,v.color_jitter,v.bone_id,v.flags});
+            }
+            layer["bricks"].push_back({{"coord",{c.x,c.y,c.z}}, {"cells",std::move(cells)}});
+        }
+        result["layers"].push_back(std::move(layer));
+    }
+    require(count > 0, "Cannot save an empty project.");
+    return result;
+}
+
+StudioProject decode(const Json& data) {
+    require(data.at("coordinate_system") == coordinates && data.at("voxel_scale_cm") == kBaseVoxelSizeCm &&
+            data.value("voxel_budget_max", 20000) == kMaxCharacterShellVoxels, "Incompatible grid settings.");
+    StudioProject p;
+    data.at("schema_version").get_to(p.schema_version);
+    data.at("asset_name").get_to(p.asset_name);
+    data.at("asset_category").get_to(p.asset_category);
+    p.height_voxels = uint16_t(number(data.at("height_voxels"), 32, 96));
+    validateMetadata(p);
+    p.base_source = BaseAssetSource(indexOf(sources, data.at("base_source")));
+    if (data.contains("imported_source_path") && !data.at("imported_source_path").is_null())
+        p.imported_source_path = data.at("imported_source_path").get<std::string>();
+    p.allow_floating_voxels = data.value("allow_floating_voxels", false);
+    p.integrity.allow_floating_voxels = p.allow_floating_voxels;
+    if (data.contains("modular_attachments")) data.at("modular_attachments").get_to(p.attached_modular_parts);
+
+    std::set<int> ids;
+    for (auto& m : data.at("materials")) {
+        int id = number(m.at("id"),1,255);
+        require(ids.insert(id).second, "Duplicate material.");
+        p.material_lut.push_back({uint8_t(id), m.at("key"), m.at("name"), m.at("category"),
+            m.at("albedo").get<std::array<float,3>>(), m.at("roughness"), m.at("metallic"),
+            m.at("emissive"), m.at("translucency"), m.at("color_jitter")});
+    }
+    for (auto& s : data.at("sockets")) {
+        auto& t = s.at("offset");
+        auto& r = s.at("rotation");
+        p.sockets.push_back({s.at("id"), uint8_t(number(s.at("bone"),0,23)),
+            {t.at(0), t.at(1), t.at(2)}, {r.at(0), r.at(1), r.at(2)}});
+    }
+    for (auto& l : data.at("layers")) {
+        VoxelLayer layer{l.at("name"), VoxelLayerKind(indexOf(kinds, l.at("kind"))),
+                         l.at("visible"), l.at("locked")};
+        require(!l.contains("delta_blob_path") || l.at("delta_blob_path").is_null(),
+                "External layer blobs are not supported in this build.");
+        std::set<Vec3i> seen;
+        for (auto& b : l.at("bricks")) {
+            auto& c = b.at("coord");
+            SparseBrick8x8x8 brick;
+            auto coord = [](auto& v) { return number(v, -1000000, 1000000); };
+            brick.brick_coord = {coord(c.at(0)), coord(c.at(1)), coord(c.at(2))};
+            for (auto& entry : b.at("cells")) {
+                int i = number(entry.at(0),0,511);
+                int material = number(entry.at(1),1,255);
+                require(ids.contains(material), "Unknown voxel material.");
+                auto a = brick.brick_coord;
+                require(seen.insert({8*a.x+i%8,8*a.y+i/8%8,8*a.z+i/64}).second, "Duplicate voxel in layer.");
+                require(++p.integrity.total_shell_voxels <= kMaxCharacterShellVoxels, "Voxel budget exceeded.");
+                brick.voxels[i] = {uint8_t(material), uint8_t(number(entry.at(2),0,255)),
+                    uint8_t(number(entry.at(3),0,23)), uint8_t(number(entry.at(4),0,255))};
+                ++brick.occupied_count;
+            }
+            require(brick.occupied_count != 0, "Empty voxel brick.");
+            layer.bricks.push_back(std::move(brick));
+        }
+        p.layers.push_back(std::move(layer));
+    }
+    require(p.integrity.total_shell_voxels > 0, "This project has no embedded voxel data.");
+    return p;
+}
+} // namespace
+
+bool StudioCore::SaveProjectJson(const StudioProject& p, const std::string& name) const {
+    last_error.clear();
+    try {
+        auto json = encode(p);
+        auto dest = detail::path(name);
+        auto temp = dest;
+        temp += ".tmp";
+        require(!std::filesystem::exists(temp), "Temporary save file already exists.");
+        try {
+            std::ofstream stream(temp, std::ios::binary);
+            stream.exceptions(std::ios::badbit | std::ios::failbit);
+            stream << json.dump(2) << '\n';
+            stream.close();
+            std::filesystem::rename(temp, dest);
+        } catch (...) {
+            std::error_code ec;
+            std::filesystem::remove(temp, ec);
+            throw;
+        }
+        return true;
+    } catch (const std::exception& e) {
+        last_error = e.what();
+        return false;
+    }
+}
+
+bool StudioCore::LoadProjectJson(const std::string& name, StudioProject& out) const {
+    last_error.clear();
+    try {
+        auto path = detail::path(name);
+        require(std::filesystem::file_size(path) <= 32*1024*1024, "Project exceeds 32 MiB.");
+        std::ifstream file(path, std::ios::binary);
+        out = decode(Json::parse(file));
+        return true;
+    } catch (const std::exception& e) {
+        last_error = e.what();
+        return false;
+    }
+}
+
+} // namespace wol::studio

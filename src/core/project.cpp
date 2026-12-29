@@ -1,0 +1,172 @@
+#include "model.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace wol::studio {
+namespace detail {
+
+StudioProject baseProject(uint16_t height) {
+    StudioProject project;
+    project.height_voxels = height;
+    project.layers = {{"Base Body", VoxelLayerKind::BaseBody},
+                      {"Head & Face", VoxelLayerKind::HeadAndFace},
+                      {"Hair & Appendages", VoxelLayerKind::HairAndAppendages},
+                      {"Modular Outfits & Armor", VoxelLayerKind::ModularOutfit},
+                      {"Custom Sculpt", VoxelLayerKind::CustomSculpt},
+                      {"Voxel Paint", VoxelLayerKind::VoxelPaint}};
+    project.sockets = {{"socket_head", 6, {0, 10, 0}}, {"socket_face", 6, {0, 4, 5}},
+                       {"socket_chest", 4, {0, -2, 5}}, {"socket_shoulder_l", 8, {0, 2, 0}},
+                       {"socket_shoulder_r", 12, {0, 2, 0}}, {"socket_back", 23, {0, 0, -5}},
+                       {"socket_waist", 1, {0, 3, 0}}, {"socket_legs", 1},
+                       {"socket_hand_main", 14, {0, -3, 1}}, {"socket_hand_off", 10, {0, -3, 1}}};
+    for (auto& socket : project.sockets) {
+        auto scale = [height](int v) { return int(std::round(v * height / 70.f)); };
+        auto& p = socket.local_voxel_offset;
+        p = {scale(p.x), scale(p.y), scale(p.z)};
+    }
+    return project;
+}
+
+uint8_t jitterAt(Vec3i p) {
+    uint32_t h = p.x * 73856093u ^ p.y * 19349663u ^ p.z * 83492791u;
+    return uint8_t((h ^ (h >> 16)) * 0x45d9f3bu >> 24);
+}
+
+uint8_t nearestBone(Vec3i p, int height) {
+    float y = (p.y + .5f) * 70 / height;
+    float x = std::abs(p.x + .5f) * 70 / height;
+    int side = p.x < 0 ? 4 : 0;
+    if (y >= 59) return 6;
+    if (y > 55 && x < 5) return 5;
+    if (x > 9 && y > 25) return uint8_t(side + (y > 43 ? 8 : y > 34 ? 9 : 10));
+    if (y >= 52 && x > 4) return uint8_t(7 + side);
+    if (y >= 32) return y >= 49 ? 4 : y >= 43 ? 3 : y >= 38 ? 2 : 1;
+    return uint8_t(side + (y >= 18 ? 15 : y >= 4 ? 16 : p.z > 1 ? 18 : 17));
+}
+
+void packShell(StudioProject& project, const Grid& solid, bool jointCaps) {
+    std::map<std::pair<uint8_t, Vec3i>, SparseBrick8x8x8> bricks;
+    std::array<bool, 256> keep{};
+    for (auto& m : project.material_lut)
+        keep[m.id] = m.translucency > 0 || m.emissive > 0;
+
+    for (auto& [p, v] : solid) {
+        bool exposed = keep[v.material_id] || (v.flags & 1);
+        // Keep the backing cell at diagonal stairs. Testing just the six
+        // outward faces leaves corners connected only by an edge or point.
+        for (int z = -1; z <= 1 && !exposed; ++z)
+            for (int y = -1; y <= 1 && !exposed; ++y)
+                for (int x = -1; x <= 1 && !exposed; ++x) {
+                    auto it = solid.find({p.x+x,p.y+y,p.z+z});
+                    exposed = it == solid.end() || (jointCaps && it->second.bone_id != v.bone_id);
+                }
+        if (!exposed) continue;
+        require(++project.integrity.total_shell_voxels <= kMaxCharacterShellVoxels,
+                "This model exceeds the 20,000 shell voxel limit.");
+        // Signed right shift in C++20 rounds toward minus infinity.
+        Vec3i coord{p.x >> 3, p.y >> 3, p.z >> 3};
+        auto& b = bricks[{v.bone_id, coord}];
+        b.brick_coord = coord;
+        b.voxels[(p.x & 7) + 8 * (p.y & 7) + 64 * (p.z & 7)] = v;
+        ++b.occupied_count;
+    }
+    require(!bricks.empty(), "The model has no visible voxels.");
+    for (auto& [key, brick] : bricks)
+        project.layers.front().bricks.push_back(std::move(brick));
+}
+
+} // namespace detail
+namespace {
+
+// Symmetric cross sections measured in the 70-cell rest pose. Each section
+// interpolates center, width and depth independently to retain stepped joints.
+struct Section { float y, x, z, rx, rz; };
+struct Surface { uint8_t bone, material = 1; };
+
+Surface mannequin(float x, float y, float z) {
+    int side = x < 0 ? 4 : 0;
+    x = std::abs(x);
+    auto volume = [=](std::initializer_list<Section> profile) {
+        auto a = profile.begin();
+        if (y < a->y) return false;
+        for (auto b = a + 1; b != profile.end(); a = b++) {
+            if (y >= b->y) continue;
+            float t = (y - a->y) / (b->y - a->y);
+            float dx = (x - std::lerp(a->x, b->x, t)) / std::lerp(a->rx, b->rx, t);
+            float dz = (z - std::lerp(a->z, b->z, t)) / std::lerp(a->rz, b->rz, t);
+            return dx * dx + dz * dz <= 1.f;
+        }
+        return false;
+    };
+    // Cranial vault, jaw, ears and a shallow sculpted face.
+    if (volume({{59,0,2,1.7f,2}, {61,0,1,3.4f,4}, {64,0,0,4.1f,4.8f},
+                {67,0,-.3f,4.25f,4.7f}, {69,0,-.5f,3.4f,3.8f}, {70,0,-.4f,1.8f,2.2f}}) ||
+        (x < 1 && z > 3 && z < 5.8f && y >= 62 && y < 64) ||
+        (x < 5 && x > 3 && std::abs(z) < 1 && y >= 62 && y < 65)) {
+        if (y >= 64 && y < 65 && x > 1 && x < 3 && z >= 3) return {6, 3};
+        if (y >= 61 && y < 62 && z >= 4 && x <= 1.5f) return {6, 2};
+        return {6};
+    }
+    if (volume({{54,0,0,4,3.5f}, {57,0,0,2.6f,2.6f}, {61,0,0,3,3}}))
+        return {5, uint8_t(y < 56 || y > 59 ? 2 : 1)};
+
+    if (volume({{31,0,-.5f,4,3}, {34,0,-.6f,7.2f,4.9f}, {37,0,0,7,4.5f},
+                {41,0,0,5.9f,4}, {45,0,0,6.7f,4.3f}, {49,0,0,8.5f,5.2f},
+                {53,0,0,9,4.7f}, {55,0,0,7.9f,3.5f}, {57,0,0,3,2.6f}})) {
+        if (y >= 52 && x >= 5) return {uint8_t(7 + side)};
+        uint8_t bone = y < 38 ? 1 : y < 43 ? 2 : y < 48 ? 3 : 4;
+        // Recessed flexible seams edge the rigid chest and pelvis shells.
+        if ((y >= 37 && y < 38) || (y >= 46 && y < 47)) return {bone, 2};
+        if (x < 1 && y >= 49 && y < 53 && z > 4) return {bone, 2};
+        return {bone};
+    }
+
+    auto arm = [side](int id, int material = 1) { return Surface{uint8_t(id + side), uint8_t(material)}; };
+    if (volume({{42,12.6f,-.4f,2.2f,2.2f}, {46,11.6f,0,2.7f,3.1f},
+                {49,10.5f,0,2.6f,3.1f}, {52,9.8f,0,3.3f,3.7f},
+                {54,9,0,2.8f,3}, {55.6f,8,0,1.6f,1.7f}}))
+        return arm(8, y < 44 ? 2 : 1);
+    if (volume({{33,15,1,1.6f,1.9f}, {36,14.5f,.5f,1.9f,2.1f},
+                {40,13.4f,0,2.6f,2.8f}, {43,12.5f,-.4f,2,2}}))
+        return arm(9, y < 34 || y >= 42 ? 2 : 1);
+    if (volume({{27,15.8f,2,1,1.5f}, {29,15.8f,1.5f,1.6f,2.3f},
+                {32,15.6f,1.5f,1.8f,2.6f}, {34,15,1,1.5f,1.9f}}) ||
+        (y > 29 && y < 32 && x >= 13 && x < 15 && z > 2 && z < 4)) return arm(10);
+
+    if (volume({{17,5,0,2.6f,2.9f}, {20,4.9f,0,2.8f,3.1f}, {25,4.6f,0,3.5f,3.8f},
+                {31,4.1f,-.4f,4.1f,4.6f}, {35,3.4f,-.4f,3.5f,4}}))
+        return arm(15, y < 19 && z < 2 ? 2 : 1);
+    if (volume({{3,6,0,2,2.2f}, {6,5.9f,-.4f,2,2.25f}, {12,5.4f,-.9f,2.85f,3.3f},
+                {15,5.2f,-.6f,2.8f,3.1f}, {18,5,0,2.5f,2.9f}}))
+        return arm(16, (y >= 17 && z < 2) || y < 4 ? 2 : 1);
+    if (volume({{0,6.4f,2,2.9f,5.2f}, {2,6.3f,2,2.9f,5.1f},
+                {3,6.2f,.8f,2.5f,3.5f}, {5,6,0,2,2.4f}}))
+        return arm(z > 2 ? 18 : 17, y < 1 ? 2 : 1);
+    return {0, 0};
+}
+
+} // namespace
+
+StudioProject StudioCore::CreateDefaultPlaceholderProject(uint16_t height) {
+    detail::require(height >= 32 && height <= 96, "Height must be between 32 and 96 voxels.");
+    auto project = detail::baseProject(height);
+    project.asset_name = "Studio Mannequin";
+    project.material_lut = {
+        {1, "clay", "Porcelain", "clay", {.83f,.85f,.87f}},
+        {2, "joint", "Slate", "clay", {.47f,.53f,.60f}},
+        {3, "inset", "Graphite", "clay", {.21f,.28f,.35f}}};
+    detail::Grid solid;
+    float step = 70.f / height;
+    for (int y = 0; y < height; ++y)
+        for (int z = -int(8/step)-1; z <= 8/step; ++z)
+            for (int x = -int(19/step)-1; x <= 19/step; ++x) {
+                auto s = mannequin((x+.5f)*step, (y+.5f)*step, (z+.5f)*step);
+                Vec3i p{x, y, z};
+                if (s.material) solid[p] = {s.material, detail::jitterAt(p), s.bone};
+            }
+    detail::packShell(project, solid, true);
+    return project;
+}
+
+} // namespace wol::studio

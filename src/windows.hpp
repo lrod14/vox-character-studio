@@ -1,0 +1,17 @@
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <string>
+
+struct GLFWwindow;
+namespace desktop {
+namespace fs = std::filesystem;
+
+std::string utf8(const fs::path& path);
+std::string fontPath(const char* name);
+void error(GLFWwindow* window, const std::string& message);
+fs::path chooseFile(GLFWwindow* window, bool save, bool vox = false);
+std::optional<bool> chooseScale(GLFWwindow* window);
+void capture(const fs::path& path, int width, int height);
+} // namespace desktop

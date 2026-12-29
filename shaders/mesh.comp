@@ -1,0 +1,43 @@
+#version 460 core
+
+// One work group expands an occupied 8^3 brick. The 27 lookup entries
+// include diagonal neighbors so vertex occlusion crosses brick boundaries.
+layout(local_size_x=8, local_size_y=8, local_size_z=8) in;
+struct Brick { ivec4 base; uint cell[512]; int adjacent[28]; };
+struct Face { ivec4 origin; uint material; uint occlusion; };
+layout(std430,binding=0) readonly buffer Volume { Brick bricks[]; };
+layout(std430,binding=1) writeonly buffer Mesh { Face faces[]; };
+layout(std430,binding=2) buffer Draw { uint count, instances, first, baseInstance; };
+
+bool solid(ivec3 p) {
+    ivec3 b = (p >> 3) + 1;
+    int next = bricks[gl_WorkGroupID.x].adjacent[b.x + 3*b.y + 9*b.z];
+    ivec3 q = p & 7;
+    return next >= 0 && bricks[next].cell[q.x + 8*q.y + 64*q.z] != 0;
+}
+
+const ivec3 axes[] = ivec3[](ivec3(1,0,0),ivec3(0,1,0),ivec3(0,0,1));
+void main() {
+    uint index = gl_WorkGroupID.x;
+    uint material = bricks[index].cell[gl_LocalInvocationIndex];
+    if (material == 0) return;
+    ivec3 p = ivec3(gl_LocalInvocationID);
+    for (int face = 0; face < 6; ++face) {
+        int axis = face/2;
+        int s = 1 - 2*(face%2);
+        ivec3 q = p + axes[axis]*s;
+        if (solid(q)) continue;
+        vec4 ao;
+        for (int k=0; k<4; ++k) {
+            ivec3 u = axes[(axis+1)%3] * ((k & 1)*2-1);
+            ivec3 v = axes[(axis+2)%3] * ((k >> 1)*2-1)*s;
+            bool a = solid(q+u), b = solid(q+v);
+            float n = (a && b) ? 3.0 : float(a)+float(b)+float(solid(q+u+v));
+            ao[k] = 1.0 - 0.15*n;
+        }
+        uint i = atomicAdd(instances, 1);
+        faces[i].origin = ivec4(bricks[index].base.xyz + p, face);
+        faces[i].material = material;
+        faces[i].occlusion = packUnorm4x8(ao);
+    }
+}

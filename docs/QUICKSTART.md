@@ -1,0 +1,19 @@
+# Run the M1 workstation
+
+Double-click `studio.cmd` at the repository root. The launcher builds the Release target if the executable is missing. Use `build.cmd` after code changes, with the studio closed. It builds the app and runs the focused core checks.
+
+The first build needs internet access, Visual Studio with Desktop development with C++, CMake 3.24 or newer, and Python 3 for the GLAD generator. The build can use Visual Studio's CMake and Blender's Python. Neither Python nor Blender runs with the application. The executable uses Windows 11 fonts and OpenGL 4.6 Core. Keep the `ui` and `shaders` directories beside it.
+
+| Action | Control |
+| --- | --- |
+| Orbit, zoom, move vertically | Left drag, wheel, right drag |
+| Frame body, torso, face | 1, 2, 3 |
+| Reset camera, toggle rotation | R, Space |
+| New mannequin, open JSON, import VOX, save JSON | Ctrl+N, Ctrl+O, Ctrl+I, Ctrl+S |
+| Capture the viewport and panels | F12 saves a PNG in the working directory's `output` folder |
+
+Drag a project or model into the window to open it. A MagicaVoxel scene loads its first pose, converts Z-up to Y-up, centers the footprint and grounds the model. Choose **Keep original voxels** for 1:1 import or **Normalize to 70 voxels** to fit the standard 1.75 m height. The supplied JSON schema allows saved heights of 32–96 voxels. You can preview other heights at 1:1, then import again with normalization to save. The shell limit is 20,000 voxels. The reader limits inputs to 64 MiB and two million expanded cells.
+
+**Save project** writes a self-contained 0.5.0 JSON document. M1 stores the material table and sockets inline. Each layer carries its own bricks with cells in `[local_index, material, jitter, bone, flags]` order. Local indices use `x + 8*y + 64*z`. The original VOX file is optional after saving. External layer blobs and runtime packages are outside M1.
+
+For a renderer-free build, configure CMake with `-DSTUDIO_STANDALONE=OFF` and build the `StudioCore` target. The standalone executable also accepts a file path and `--capture path.png` for a single hidden-window capture. In capture mode a VOX file uses original scale.

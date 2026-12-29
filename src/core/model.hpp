@@ -1,0 +1,25 @@
+#pragma once
+
+#include "voxel_character_studio.hpp"
+#include <filesystem>
+#include <map>
+#include <stdexcept>
+
+namespace wol::studio::detail {
+
+using Grid = std::map<Vec3i, PackedVoxel>;
+
+inline std::filesystem::path path(const std::string& utf8) {
+    return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
+}
+
+inline void require(bool ok, const char* message) {
+    if (!ok) throw std::runtime_error(message);
+}
+
+StudioProject baseProject(uint16_t height);
+void packShell(StudioProject& project, const Grid& solid, bool jointCaps);
+uint8_t nearestBone(Vec3i point, int height);
+uint8_t jitterAt(Vec3i point);
+
+} // namespace wol::studio::detail

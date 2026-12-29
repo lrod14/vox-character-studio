@@ -1,0 +1,245 @@
+{
+  "version": "0.5.0",
+  "materials": [
+    {
+      "id": "matte_skin",
+      "name": "Matte Skin",
+      "category": "organic",
+      "albedo": "#E0B699",
+      "roughness": 0.72,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.15
+    },
+    {
+      "id": "orc_skin_green",
+      "name": "Orc Hide",
+      "category": "organic",
+      "albedo": "#5D7A3A",
+      "roughness": 0.78,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.08
+    },
+    {
+      "id": "oak_bark",
+      "name": "Oak Bark",
+      "category": "organic",
+      "albedo": "#6B4E35",
+      "roughness": 0.9,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "moss_green",
+      "name": "Moss Green",
+      "category": "organic",
+      "albedo": "#5C8338",
+      "roughness": 0.88,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.05
+    },
+    {
+      "id": "treated_fiber",
+      "name": "Treated Fiber",
+      "category": "cloth",
+      "albedo": "#7B6148",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "leather_aged",
+      "name": "Aged Leather",
+      "category": "cloth",
+      "albedo": "#6E472B",
+      "roughness": 0.65,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "linen_cloth",
+      "name": "Linen Cloth",
+      "category": "cloth",
+      "albedo": "#D8D2C5",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.05
+    },
+    {
+      "id": "wool_red",
+      "name": "Wool Red",
+      "category": "cloth",
+      "albedo": "#A62B2B",
+      "roughness": 0.92,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "dye_blue",
+      "name": "Dye Blue",
+      "category": "cloth",
+      "albedo": "#2E5B9A",
+      "roughness": 0.88,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "iron_forged",
+      "name": "Iron",
+      "category": "metal",
+      "albedo": "#6C7178",
+      "roughness": 0.42,
+      "metallic": 0.9,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "steel_polished",
+      "name": "Steel",
+      "category": "metal",
+      "albedo": "#A9B2BC",
+      "roughness": 0.25,
+      "metallic": 0.95,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "bronze_hammered",
+      "name": "Bronze Accent",
+      "category": "metal",
+      "albedo": "#A87444",
+      "roughness": 0.35,
+      "metallic": 0.88,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "gold_leaf",
+      "name": "Gold",
+      "category": "metal",
+      "albedo": "#D4AF37",
+      "roughness": 0.22,
+      "metallic": 0.98,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "granite",
+      "name": "Granite",
+      "category": "mineral",
+      "albedo": "#7F8285",
+      "roughness": 0.82,
+      "metallic": 0.05,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "basalt_feather",
+      "name": "Basalt Feather",
+      "category": "mineral",
+      "albedo": "#4A4E54",
+      "roughness": 0.7,
+      "metallic": 0.1,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "slate",
+      "name": "Slate",
+      "category": "mineral",
+      "albedo": "#535C68",
+      "roughness": 0.75,
+      "metallic": 0.08,
+      "emissive": 0.0,
+      "translucency": 0.0
+    },
+    {
+      "id": "amber_ore",
+      "name": "Amber Ore",
+      "category": "emissive",
+      "albedo": "#E89624",
+      "roughness": 0.2,
+      "metallic": 0.0,
+      "emissive": 1.6,
+      "translucency": 0.45
+    },
+    {
+      "id": "amethyst_crystal",
+      "name": "Amethyst Crystal",
+      "category": "mineral",
+      "albedo": "#9B6FD4",
+      "roughness": 0.18,
+      "metallic": 0.0,
+      "emissive": 0.3,
+      "translucency": 0.5
+    },
+    {
+      "id": "spectral_cyan",
+      "name": "Spectral Cyan",
+      "category": "emissive",
+      "albedo": "#3CE8F5",
+      "roughness": 0.1,
+      "metallic": 0.0,
+      "emissive": 2.2,
+      "translucency": 0.7
+    },
+    {
+      "id": "floating_wisp_violet",
+      "name": "Floating Violet",
+      "category": "emissive",
+      "albedo": "#A86BF5",
+      "roughness": 0.12,
+      "metallic": 0.0,
+      "emissive": 2.0,
+      "translucency": 0.75
+    },
+    {
+      "id": "ethereal_core",
+      "name": "Ethereal Core",
+      "category": "emissive",
+      "albedo": "#8BF3FF",
+      "roughness": 0.05,
+      "metallic": 0.0,
+      "emissive": 2.8,
+      "translucency": 0.8
+    },
+    {
+      "id": "aquatic_scale_teal",
+      "name": "Aquatic Scale",
+      "category": "organic",
+      "albedo": "#2E999E",
+      "roughness": 0.32,
+      "metallic": 0.15,
+      "emissive": 0.0,
+      "translucency": 0.1
+    },
+    {
+      "id": "amphibian_skin_moss",
+      "name": "Amphibian Skin",
+      "category": "organic",
+      "albedo": "#6B8E42",
+      "roughness": 0.38,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.12
+    },
+    {
+      "id": "feather_plume",
+      "name": "Feather Plume",
+      "category": "organic",
+      "albedo": "#C9BEB0",
+      "roughness": 0.8,
+      "metallic": 0.0,
+      "emissive": 0.0,
+      "translucency": 0.05
+    }
+  ]
+}

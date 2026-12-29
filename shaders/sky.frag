@@ -1,0 +1,69 @@
+#version 460 core
+uniform vec2 resolution;
+uniform mat3 camera;
+out vec4 color;
+
+float hash(vec2 p) {
+    vec3 a = fract(p.xyx * vec3(.1031,.1030,.0973));
+    a += dot(a,a.yzx+33.33);
+    return fract((a.x+a.y)*a.z);
+}
+float noise(vec2 p) {
+    vec2 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float cloud(vec2 p) {
+    float total=0., a=.5;
+    for(int i=0;i<7;i++) {
+        total+=a*noise(p);
+        p = mat2(1.75,1.1,-1.1,1.75)*p+13.5;
+        a*=.52;
+    }
+    return total;
+}
+vec3 stars(vec2 p,float scale,float chance,float size) {
+    vec2 cell=floor(p*scale);
+    float h=hash(cell);
+    if (h>chance) return vec3(0);
+    vec2 offset=vec2(hash(cell+14.2),hash(cell+3.7));
+    vec2 d=(fract(p*scale)-.15-.7*offset)/scale*resolution.y;
+    float r=length(d);
+    float lum=.15+.9*pow(1.-h/chance,3.);
+    float b=exp(-r*r/(size*size))+.085*exp(-r/(size*3.));
+    if (lum>.83 && size>1.)
+        b+=.34*(exp(-abs(d.x)*2.)+exp(-abs(d.y)*2.))*exp(-r*.15)+.1*exp(-r*.06);
+    return mix(vec3(.45,.68,1.),vec3(1.,.81,.62),offset.y)*lum*b;
+}
+
+vec3 field(vec2 p, float haze) {
+    return stars(p,186.,.27,.57)*(.48+haze*1.3)
+          + stars(p+8.,75.,.31,.79)*(.60+haze*.6)
+          + stars(p+2.,19.,.24,1.35);
+}
+void main() {
+    vec2 uv=(gl_FragCoord.xy-.5*resolution)/resolution.y;
+    vec3 dir=normalize(camera * vec3(uv,-1.35));
+    // Continuous direction coordinates keep the sky seamless during a full
+    // orbit. Fade between planar star fields before they stretch at the poles.
+    vec2 p=dir.xy*1.45 + vec2(.12*(dir.z+1.),.20);
+    float gas=cloud(p*4.2+7.);
+    float dust=cloud(p*13.5+3.*gas);
+    float band=p.y-.39*p.x-.065+.41*(gas-.48);
+    float haze=exp(-abs(band)*6.);
+    float ridge=pow(max(0.,dust+.38*gas-.38),2.);
+    vec3 sky=vec3(.016,.029,.068)+vec3(.014,.041,.078)*gas;
+    vec3 tint=mix(vec3(.36,.23,.56),vec3(.105,.39,.73),smoothstep(-.22,.24,p.x));
+    sky+=tint*haze*(.11+ridge*2.);
+    sky+=vec3(.22,.43,.62)*exp(-length((p-vec2(.34,.21))*vec2(3.2,6.)))*ridge*1.8;
+    sky+=vec3(.08,.2,.29)*exp(-length(uv*vec2(3.,2.4)))*.8;
+    vec3 w=smoothstep(vec3(.42),vec3(.82),abs(dir));
+    w/=dot(w,vec3(1.));
+    if(w.z>0.) sky+=w.z*field(p,haze);
+    if(w.x>0.) sky+=w.x*field(dir.yz*1.45+1.,haze);
+    if(w.y>0.) sky+=w.y*field(dir.xz*1.45-1.,haze);
+    sky*=1.-.55*smoothstep(.36,1.12,length(uv));
+    float glow=exp(-length((uv+vec2(0,.365))*vec2(2.4,10.))*2.);
+    sky+=vec3(.04,.32,.58)*glow;
+    color=vec4(sky,1);
+}

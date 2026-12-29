@@ -1,0 +1,204 @@
+{
+  "version": "0.5.0",
+  "coordinate_system": "OpenGL Right-Handed (+Y Up, +X Right, Character Faces +Z)",
+  "voxel_scale_cm": 2.5,
+  "default_height_voxels": 70,
+  "joints_24": [
+    {
+      "id": 0,
+      "name": "root",
+      "parent": -1,
+      "default_y_voxel": 0
+    },
+    {
+      "id": 1,
+      "name": "pelvis",
+      "parent": 0,
+      "default_y_voxel": 34
+    },
+    {
+      "id": 2,
+      "name": "spine_lower",
+      "parent": 1,
+      "default_y_voxel": 39
+    },
+    {
+      "id": 3,
+      "name": "spine_upper",
+      "parent": 2,
+      "default_y_voxel": 46
+    },
+    {
+      "id": 4,
+      "name": "chest",
+      "parent": 3,
+      "default_y_voxel": 52
+    },
+    {
+      "id": 5,
+      "name": "neck",
+      "parent": 4,
+      "default_y_voxel": 57
+    },
+    {
+      "id": 6,
+      "name": "head",
+      "parent": 5,
+      "default_y_voxel": 60
+    },
+    {
+      "id": 7,
+      "name": "clavicle_l",
+      "parent": 4,
+      "default_y_voxel": 54
+    },
+    {
+      "id": 8,
+      "name": "upper_arm_l",
+      "parent": 7,
+      "default_y_voxel": 53
+    },
+    {
+      "id": 9,
+      "name": "forearm_l",
+      "parent": 8,
+      "default_y_voxel": 43
+    },
+    {
+      "id": 10,
+      "name": "hand_l",
+      "parent": 9,
+      "default_y_voxel": 34
+    },
+    {
+      "id": 11,
+      "name": "clavicle_r",
+      "parent": 4,
+      "default_y_voxel": 54
+    },
+    {
+      "id": 12,
+      "name": "upper_arm_r",
+      "parent": 11,
+      "default_y_voxel": 53
+    },
+    {
+      "id": 13,
+      "name": "forearm_r",
+      "parent": 12,
+      "default_y_voxel": 43
+    },
+    {
+      "id": 14,
+      "name": "hand_r",
+      "parent": 13,
+      "default_y_voxel": 34
+    },
+    {
+      "id": 15,
+      "name": "thigh_l",
+      "parent": 1,
+      "default_y_voxel": 33
+    },
+    {
+      "id": 16,
+      "name": "shin_l",
+      "parent": 15,
+      "default_y_voxel": 18
+    },
+    {
+      "id": 17,
+      "name": "foot_l",
+      "parent": 16,
+      "default_y_voxel": 4
+    },
+    {
+      "id": 18,
+      "name": "toe_l",
+      "parent": 17,
+      "default_y_voxel": 1
+    },
+    {
+      "id": 19,
+      "name": "thigh_r",
+      "parent": 1,
+      "default_y_voxel": 33
+    },
+    {
+      "id": 20,
+      "name": "shin_r",
+      "parent": 19,
+      "default_y_voxel": 18
+    },
+    {
+      "id": 21,
+      "name": "foot_r",
+      "parent": 20,
+      "default_y_voxel": 4
+    },
+    {
+      "id": 22,
+      "name": "toe_r",
+      "parent": 21,
+      "default_y_voxel": 1
+    },
+    {
+      "id": 23,
+      "name": "appendage_back",
+      "parent": 4,
+      "default_y_voxel": 51
+    }
+  ],
+  "named_sockets": [
+    {
+      "socket_id": "socket_head",
+      "parent_bone": "head",
+      "slot": "Headwear / Antlers / Hair"
+    },
+    {
+      "socket_id": "socket_face",
+      "parent_bone": "head",
+      "slot": "Beard / Mask / Eyewear"
+    },
+    {
+      "socket_id": "socket_chest",
+      "parent_bone": "chest",
+      "slot": "Torso Armor / Tunic"
+    },
+    {
+      "socket_id": "socket_shoulder_l",
+      "parent_bone": "upper_arm_l",
+      "slot": "Left Pauldron"
+    },
+    {
+      "socket_id": "socket_shoulder_r",
+      "parent_bone": "upper_arm_r",
+      "slot": "Right Pauldron"
+    },
+    {
+      "socket_id": "socket_back",
+      "parent_bone": "appendage_back",
+      "slot": "Wings / Cloak / Backpack"
+    },
+    {
+      "socket_id": "socket_waist",
+      "parent_bone": "pelvis",
+      "slot": "Belt / Scabbard / Satchel"
+    },
+    {
+      "socket_id": "socket_legs",
+      "parent_bone": "pelvis",
+      "slot": "Greaves / Trousers"
+    },
+    {
+      "socket_id": "socket_hand_main",
+      "parent_bone": "hand_r",
+      "slot": "Main Hand Tool / Weapon"
+    },
+    {
+      "socket_id": "socket_hand_off",
+      "parent_bone": "hand_l",
+      "slot": "Offhand Shield / Torch"
+    }
+  ]
+}

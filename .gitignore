@@ -1,0 +1,12 @@
+/build*/
+/out/
+/output/
+/runs/
+/.vs/
+*.sqlite*
+*.user
+*.local.json
+CMakeUserPresets.json
+*.zip
+*.7z
+*.tmp

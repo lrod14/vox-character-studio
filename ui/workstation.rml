@@ -1,0 +1,81 @@
+<rml>
+<head>
+    <title>Voxel Character Studio</title>
+    <link type="text/rcss" href="workstation.rcss"/>
+</head>
+<body data-model="studio">
+    <div class="header row">
+        <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
+        <div class="brand">Voxel Character Studio</div>
+        <div class="version">v0.5.0</div>
+        <div class="vr"/>
+        <button data-event-click="action('new')"><i>&#xE710;</i><span>New</span></button>
+        <button data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
+        <button data-event-click="action('import')"><i>&#xE7B5;</i><span>Import .vox</span></button>
+        <div class="spring"/>
+        <button class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span>Save project</span></button>
+    </div>
+
+    <div class="panel asset">
+        <div class="heading row"><i>&#xE77B;</i><span>Character</span></div>
+        <div class="name">{{title}}</div>
+        <div class="muted">{{source}}</div>
+        <div class="rule"/>
+        <div class="pair row"><span>Height</span><b>{{meters}}</b></div>
+        <div class="pair row"><span>Voxel size</span><b>2.5 cm</b></div>
+        <div class="pair row"><span>Rig</span><b>24 joints</b></div>
+        <div class="pair row"><span>Sockets</span><b>{{sockets}}</b></div>
+        <div class="rule"/>
+        <div class="pair row"><span>Shell voxels</span><div class="row"><b>{{count}}</b><span class="dim"> / 20,000</span></div></div>
+        <div class="track"><div class="fill" data-style-width="percent"/></div>
+        <div class="rule"/>
+        <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
+        <div class="row palette">
+            <div class="chip" data-for="swatch : swatches" data-style-background-color="swatch"><span/></div>
+            <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
+        </div>
+    </div>
+
+    <div class="panel view">
+        <div class="heading row"><i>&#xE7B3;</i><span>Viewport</span></div>
+        <div class="muted">Environment</div>
+        <div class="environment row"><div class="planet"/><b>Starry Space</b></div>
+        <div class="rule"/>
+        <div class="muted">Camera</div>
+        <div class="row segments">
+            <button data-class-chosen="focus == 0" data-event-click="action('body')"><span>Full body</span></button>
+            <button data-class-chosen="focus == 1" data-event-click="action('torso')"><span>Torso</span></button>
+            <button data-class-chosen="focus == 2" data-event-click="action('face')"><span>Face</span></button>
+        </div>
+        <button class="switch" data-class-on="spin" data-event-click="action('spin')">
+            <i>&#xE7AD;</i>Auto-rotate<div class="spring"/><div class="track"><div/></div>
+        </button>
+        <div class="rule"/>
+        <div class="muted section">Overlays</div>
+        <button class="switch" data-class-on="ruler" data-event-click="action('ruler')">
+            <i>&#xE740;</i><span>Height ruler</span><div class="spring"/><div class="track"><div/></div>
+        </button>
+        <button class="switch" data-class-on="edges" data-event-click="action('edges')">
+            <i>&#xE809;</i><span>Voxel edges</span><div class="spring"/><div class="track"><div/></div>
+        </button>
+    </div>
+
+    <div id="scale">
+        <div class="mark first"/><div class="mark" style="top:10%"/><div class="mark" style="top:20%"/>
+        <div class="mark" style="top:30%"/><div class="mark" style="top:40%"/><div class="mark mid"/>
+        <div class="mark" style="top:60%"/><div class="mark" style="top:70%"/><div class="mark" style="top:80%"/>
+        <div class="mark" style="top:90%"/><div class="mark last"/>
+        <div class="measurement"><b>{{meters}}</b><div>{{units}} voxels</div></div>
+    </div>
+    <div class="dock row">
+        <div class="row"><i>&#xE7AD;</i><span>Drag to orbit</span></div>
+        <div class="row"><i>&#xE8A3;</i><span>Scroll to zoom</span></div>
+        <div class="vr"/>
+        <button data-event-click="action('reset')"><i>&#xE72C;</i><span>Reset view</span></button>
+    </div>
+    <div class="footer row">
+        <div class="dot"/><span>{{status}}</span><div class="spring"/>
+        <div>LOD 0</div><div class="vr"/><div>{{fps}} FPS</div>
+    </div>
+</body>
+</rml>
