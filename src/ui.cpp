@@ -25,6 +25,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("fps", &fps);
     data.Bind("focus", &controls.focus);
     data.Bind("slot",&controls.slot);
+    data.Bind("brushsize",&controls.brushSize);
+    data.Bind("shape",&controls.shape);
+    data.Bind("mirror",&controls.mirror);
     data.Bind("subtract",&controls.subtract);
     data.Bind("panel",&controls.panel);
     data.Bind("environment",&controls.environment);

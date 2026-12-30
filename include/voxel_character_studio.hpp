@@ -209,7 +209,8 @@ struct CellHit {
 class SculptHistory {
     std::vector<std::unique_ptr<IStudioCommand>> done, undone;
 public:
-    static bool CanApply(const StudioProject&, CellHit, SculptTool);
+    static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
+    bool Apply(StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, SculptTool);
     bool Undo(StudioProject&);
     bool Redo(StudioProject&);

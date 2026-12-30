@@ -1,11 +1,11 @@
 # NOW · M3 Sculpting
 
 - **Closed:** M2 Assembly merged in PR #3 at 74c064c after visual approval and freeze review.
-- **Goal:** Target a mannequin cell in Sculpt and add or subtract one rigid 2.5 cm voxel.
+- **Goal:** Add or subtract 1–3 voxel cube, sphere and cylinder brushes with optional X symmetry.
 - **Done when:** Wireframe matches edits, undo/redo restores them, and JSON reload preserves the result alongside M2 assembly and materials.
-- **Next within M3:** Other brushes, sizes, shapes, symmetry, full layer UI and live rig validation. Keep v0.5 scale. No Hero Grid conversion.
+- **Next within M3:** Other tools, full layer UI and live rig validation. Keep v0.5 scale. No Hero Grid conversion.
 - **Try it:** Run [Studio-Sculpt.cmd](Studio-Sculpt.cmd), choose Sculpt and Torso, then click a chest cell. Alt + drag orbits. Ctrl + Z / Y undo and redo.
-- **Checkpoint:** Pause for visual feedback before freeze or merge.
+- **Checkpoint:** Single-cell visual inspection complete. Check shaped and mirrored strokes next.
 - **Branch / PR:** feat/m3-sculpting · [draft PR #5](https://github.com/lrod14/vox-character-studio/pull/5)
 
 ## Open items from independent QA

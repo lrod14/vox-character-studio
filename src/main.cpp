@@ -135,6 +135,15 @@ class Workstation {
             controls.panel=3;
             controls.spin=false;
             ui.Status("Click the mannequin to sculpt");
+        } else if (action.starts_with("size")) {
+            controls.brushSize=action.at(4)-'0';
+            brush.brush_size_voxels=uint8_t(controls.brushSize);
+        } else if (action.starts_with("shape")) {
+            controls.shape=action.at(5)-'0';
+            brush.shape=BrushShape(controls.shape);
+        } else if (action=="mirror") {
+            controls.mirror=!controls.mirror;
+            brush.symmetry_x=controls.mirror;
         } else if (action=="add" || action=="subtract") {
             controls.subtract=action=="subtract";
             brush.active_tool=controls.subtract ? SculptTool::SubtractChisel : SculptTool::AddBrush;
@@ -213,8 +222,8 @@ class Workstation {
             if (a.controls.panel==3 && button==GLFW_MOUSE_BUTTON_LEFT && !(mods&GLFW_MOD_ALT)) {
                 auto hit=a.pick();
                 if (!hit) { a.ui.Status("Click a voxel on the mannequin"); return; }
-                if (a.history.Apply(a.project,*hit,a.brush.active_tool))
-                    a.refreshSculpt(a.controls.subtract ? "Voxel subtracted" : "Voxel added");
+                if (a.history.Apply(a.project,*hit,a.brush))
+                    a.refreshSculpt(a.controls.subtract ? "Subtracted stroke" : "Added stroke");
                 else a.ui.Status("Target unavailable. Try an exposed body cell.");
                 return;
             }
@@ -326,9 +335,7 @@ public:
             std::optional<CellHit> hit;
             if (controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
-            Vec3i target{};
-            if (hit) target=controls.subtract ? hit->position : hit->adjacent;
-            viewport->SetBrushPreview(brush,target,hit && history.CanApply(project,*hit,brush.active_tool));
+            viewport->SetBrushPreview(brush,hit ? history.Preview(project,*hit,brush) : std::vector<Vec3i>{});
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);
             context->Update();

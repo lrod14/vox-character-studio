@@ -64,6 +64,7 @@ class SculptCommand final : public IStudioCommand {
         }
     }
 public:
+    Vec3i Position() const { return pos; }
     SculptCommand(size_t index,Vec3i target,PackedVoxel v,bool adding,bool cutting)
         : layer(index),pos(target),voxel(v),add(adding),mask(cutting) {}
     const char* GetLabel() const override { return add ? "Add voxel" : "Subtract voxel"; }
@@ -71,35 +72,83 @@ public:
     void Undo(StudioProject& p) override { write(p,!add); }
 };
 
-std::optional<SculptCommand> plan(const StudioProject& p, CellHit hit, SculptTool tool) {
-    bool add=tool==SculptTool::AddBrush;
-    if (!add && tool!=SculptTool::SubtractChisel) return {};
+class Stroke final : public IStudioCommand {
+public:
+    std::vector<SculptCommand> edits;
+    const char* GetLabel() const override { return "Sculpt stroke"; }
+    void Execute(StudioProject& p) override {
+        for (auto& edit:edits) edit.Execute(p);
+    }
+    void Undo(StudioProject& p) override {
+        for (auto& edit:edits | std::views::reverse) edit.Undo(p);
+    }
+};
+
+Vec3i mirror(Vec3i pos) { return {-pos.x-1,pos.y,pos.z}; }
+
+Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) {
+    bool add=brush.active_tool==SculptTool::AddBrush;
+    int n=brush.brush_size_voxels;
+    if ((!add && brush.active_tool!=SculptTool::SubtractChisel) || n<1 || n>3) return {};
     auto l=std::ranges::find(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind);
     if (l==p.layers.end() || !l->visible || l->locked) return {};
-    auto source=surface(p,hit.position);
-    if (!source.layer || source.layer->locked || (source.voxel.flags&2) || source.layer > &*l) return {};
-    auto pos=add ? hit.adjacent : hit.position;
-    bool mask=!add && source.layer!=&*l;
-    if (mask && l->cuts.size()>=kMaxCharacterShellVoxels) return {};
-    if (add) {
-        auto a=hit.position;
-        if (std::abs(pos.x-a.x)+std::abs(pos.y-a.y)+std::abs(pos.z-a.z)!=1 ||
-            pos.y<0 || surface(p,pos).layer || p.integrity.total_shell_voxels>=kMaxCharacterShellVoxels)
-            return {};
-        source.voxel.color_jitter=detail::jitterAt(pos);
+    auto editable=[&](Surface s) {
+        return s.layer && s.layer<=&*l && !s.layer->locked && !(s.voxel.flags&2);
+    };
+    auto a=hit.position, b=hit.adjacent;
+    Vec3i normal{b.x-a.x,b.y-a.y,b.z-a.z};
+    if (std::abs(normal.x)+std::abs(normal.y)+std::abs(normal.z)!=1) return {};
+    auto source=surface(p,a);
+    if (!editable(source)) return {};
+    auto opposite=brush.symmetry_x ? surface(p,mirror(a)) : Surface{};
+    if (brush.symmetry_x && !editable(opposite)) return {};
+
+    // Anchor at the selected face. Add grows outwards, Subtract cuts inwards.
+    Stroke stroke;
+    std::set<Vec3i> seen;
+    size_t cuts=l->cuts.size(), count=p.integrity.total_shell_voxels;
+    for (int depth=0;depth<n;++depth) for (int u=0;u<n;++u) for (int v=0;v<n;++v) {
+        auto square=[](int x){ return x*x; };
+        int radius2=square(2*u-n+1)+square(2*v-n+1);
+        if (brush.shape==BrushShape::Sphere && radius2+square(2*depth-n+1)>n*n) continue;
+        if (brush.shape==BrushShape::Cylinder && radius2>n*(n-1)) continue;
+        int d=add ? depth+1 : -depth;
+        int i=u-(n-1)/2, j=v-(n-1)/2;
+        Vec3i pos{a.x+(normal.x ? d*normal.x : i),
+                  a.y+(normal.y ? d*normal.y : normal.x ? i : j),
+                  a.z+(normal.z ? d*normal.z : j)};
+        if (pos.y<0) continue;
+        for (int side=0;side<=(brush.symmetry_x ? 1 : 0);++side) {
+            Vec3i cell=side ? mirror(pos) : pos;
+            if (!seen.insert(cell).second) continue;
+            auto current=surface(p,cell);
+            if (add ? current.layer!=nullptr : !editable(current)) continue;
+            bool mask=!add && current.layer!=&*l;
+            if ((mask && ++cuts>kMaxCharacterShellVoxels) ||
+                (add && ++count>kMaxCharacterShellVoxels)) return {};
+            auto voxel=add ? (side ? opposite : source).voxel : current.voxel;
+            if (add) voxel.color_jitter=detail::jitterAt(cell);
+            stroke.edits.emplace_back(l-p.layers.begin(),cell,voxel,add,mask);
+        }
     }
-    return SculptCommand(l-p.layers.begin(),pos,source.voxel,add,mask);
+    return stroke;
 }
 } // namespace
 
-bool SculptHistory::CanApply(const StudioProject& p, CellHit hit, SculptTool tool) {
-    return plan(p,hit,tool).has_value();
+std::vector<Vec3i> SculptHistory::Preview(const StudioProject& p, CellHit hit, const SculptBrushState& brush) {
+    std::vector<Vec3i> cells;
+    for (auto& edit:plan(p,hit,brush).edits) cells.push_back(edit.Position());
+    return cells;
 }
 
 bool SculptHistory::Apply(StudioProject& p, CellHit hit, SculptTool tool) {
-    auto command=plan(p,hit,tool);
-    if (!command) return false;
-    done.push_back(std::make_unique<SculptCommand>(*command));
+    return Apply(p,hit,SculptBrushState{tool,1,BrushShape::Cube,false});
+}
+
+bool SculptHistory::Apply(StudioProject& p, CellHit hit, const SculptBrushState& brush) {
+    auto stroke=plan(p,hit,brush);
+    if (stroke.edits.empty()) return false;
+    done.push_back(std::make_unique<Stroke>(std::move(stroke)));
     done.back()->Execute(p);
     undone.clear();
     return true;

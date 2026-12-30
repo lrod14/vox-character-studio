@@ -6,6 +6,8 @@
 namespace wol::studio {
 struct ViewControls {
     bool subtract = false, ruler = true, edges = false, spin = false;
+    int brushSize = 1, shape = 0;
+    bool mirror = false;
     int focus = 0;
     int slot = 0, selection = 1;
     int panel = 0, environment = 0;

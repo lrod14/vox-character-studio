@@ -64,7 +64,7 @@ class Viewport final : public WorkstationViewport {
     GLuint vao{}, compute{}, sky{}, depth{}, surface{}, fbo{}, shadow{};
     GLuint buffers[4]{}, wire{};
     std::vector<Vec3i> visibleCells;
-    std::optional<Vec3i> target;
+    std::vector<Vec3i> targets;
     bool subtract{};
     int width = 1, height = 1;
     float bodyHeight = 1.75f, frameHeight = 1.75f;
@@ -161,8 +161,8 @@ public:
         }
         return hit;
     }
-    void SetBrushPreview(const SculptBrushState& brush, const Vec3i& pos, bool visible) override {
-        target=visible ? std::optional(pos) : std::nullopt;
+    void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells) override {
+        targets=cells;
         subtract=brush.active_tool==SculptTool::SubtractChisel;
     }
     float FramingHeight() const override { return frameHeight; }
@@ -288,15 +288,19 @@ public:
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         draw(surface,projection*view);
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-        if (target) {
+        if (!targets.empty()) {
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_CULL_FACE);
             glUseProgram(wire);
             matrix(wire,"viewProj",projection*view);
-            glUniform3f(glGetUniformLocation(wire,"cell"),float(target->x),float(target->y),float(target->z));
+            glUniform1i(glGetUniformLocation(wire,"cellCount"),int(targets.size()));
+            for (int i=0;i<int(targets.size());++i) {
+                auto c=targets[i];
+                glUniform3f(glGetUniformLocation(wire,"cells")+i,float(c.x),float(c.y),float(c.z));
+            }
             glUniform2f(glGetUniformLocation(wire,"screen"),float(width),float(height));
             glUniform1i(glGetUniformLocation(wire,"subtracting"),subtract);
-            glDrawArraysInstanced(GL_TRIANGLES,0,72,2);
+            glDrawArraysInstanced(GL_TRIANGLES,0,72,GLsizei(2*targets.size()));
         }
         glBindTextureUnit(0,0);
         glBindVertexArray(0);

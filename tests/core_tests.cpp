@@ -112,6 +112,48 @@ int main() try {
         check(core.MaterialAt(loaded,pos,false)>=0 && core.MaterialAt(loaded,next,false)<0,"reveal original body");
         std::cout << "Sculpt edits, history, layer visibility and reload passed.\n";
     }
+    {
+        auto model=p;
+        SculptHistory history;
+        auto a=cells.begin()->first; // outermost -X face
+        CellHit hit{a,{a.x-1,a.y,a.z}};
+        SculptBrushState brush{SculptTool::AddBrush,3,BrushShape::Cube,true};
+        auto preview=[&]{ return history.Preview(model,hit,brush); };
+        check(preview().size()==54,"two full cubes");
+        brush.shape=BrushShape::Cylinder;
+        check(preview().size()==30,"face-aligned cylinders");
+        brush.shape=BrushShape::Sphere;
+        auto targets=preview();
+        check(targets.size()==38,"mirrored spheres");
+        auto originalCount=model.integrity.total_shell_voxels;
+        model.integrity.total_shell_voxels=kMaxCharacterShellVoxels-37;
+        check(preview().empty() && !history.Apply(model,hit,brush),"atomic brush budget");
+        model.integrity.total_shell_voxels=originalCount;
+        check(history.Apply(model,hit,brush),"apply spheres");
+        for (auto pos:targets) {
+            check(core.MaterialAt(model,pos,false)>=0,"preview matches stroke");
+            check(std::ranges::find(targets,Vec3i{-pos.x-1,pos.y,pos.z})!=targets.end(),"mirror cell");
+        }
+        check(history.Undo(model) && model.layers[4].bricks.empty() && history.Redo(model),"one stroke history");
+        brush.active_tool=SculptTool::SubtractChisel;
+        CellHit tip{{a.x-3,a.y,a.z},{a.x-4,a.y,a.z}};
+        check(history.Apply(model,tip,brush) && model.layers[4].bricks.empty(),"subtract both spheres");
+        check(history.Undo(model) && model.integrity.total_shell_voxels==originalCount+38,"undo mirrored cut");
+        check(history.Undo(model),"undo mirrored add");
+        brush={SculptTool::AddBrush,2,BrushShape::Cube,false};
+        check(preview().size()==8,"two-cell width");
+        auto center=std::ranges::find_if(cells,[&](auto& entry) {
+            auto pos=entry.first;
+            return pos.x==0 && pos.y==69;
+        });
+        check(center!=cells.end(),"center of head");
+        auto topCell=center->first;
+        hit={topCell,{0,70,topCell.z}};
+        brush={SculptTool::AddBrush,3,BrushShape::Cube,true};
+        check(preview().size()==36 && history.Apply(model,hit,brush) &&
+              model.integrity.total_shell_voxels==originalCount+36,"deduplicate center overlap");
+        std::cout << "Brush shapes, symmetry, budget and grouped undo passed.\n";
+    }
     auto dressed = p;
     check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
     check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");

@@ -29,8 +29,20 @@
                 <button data-class-chosen="!subtract" data-event-click="action('add')"><span>Add</span></button>
                 <button data-class-chosen="subtract" data-event-click="action('subtract')"><span>Subtract</span></button>
             </div>
-            <div class="pair row"><span>Brush</span><b>1 voxel</b></div>
-            <div class="pair row"><span>Material</span><b>From surface</b></div>
+            <div class="pair row"><span>Brush width</span><b>{{brushsize * 2.5}} cm</b></div>
+            <div class="row segments">
+                <button data-class-chosen="brushsize == 1" data-event-click="action('size1')"><span>1</span></button>
+                <button data-class-chosen="brushsize == 2" data-event-click="action('size2')"><span>2</span></button>
+                <button data-class-chosen="brushsize == 3" data-event-click="action('size3')"><span>3</span></button>
+            </div>
+            <div class="row segments">
+                <button data-class-chosen="shape == 0" data-event-click="action('shape0')"><span>Cube</span></button>
+                <button data-class-chosen="shape == 1" data-event-click="action('shape1')"><span>Sphere</span></button>
+                <button data-class-chosen="shape == 2" data-event-click="action('shape2')"><span>Cylinder</span></button>
+            </div>
+            <button class="switch" data-class-on="mirror" data-event-click="action('mirror')">
+                <span>X symmetry</span><div class="spring"/><div class="track"><div/></div>
+            </button>
             <div class="rule"/>
             <div class="pair row"><span>Apply once</span><b>Click</b></div>
             <div class="pair row"><span>Orbit</span><b>Alt + drag</b></div>
