@@ -12,6 +12,19 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     sample="#ffffff";
     auto data = context.CreateDataModel("studio");
     data.RegisterArray<std::vector<std::string>>();
+    auto row=data.RegisterStruct<LayerRow>();
+    row.RegisterMember("label",&LayerRow::label);
+    row.RegisterMember("index",&LayerRow::index);
+    row.RegisterMember("visible",&LayerRow::visible);
+    row.RegisterMember("locked",&LayerRow::locked);
+    data.RegisterArray<std::vector<LayerRow>>();
+    data.Bind("stack",&layers);
+    data.Bind("layersopen",&controls.layersOpen);
+    data.Bind("selectedlayer",&controls.layer);
+    data.Bind("layerstat",&layerStat);
+    data.Bind("socketname",&socketName);
+    data.Bind("page",&page);
+    data.Bind("pages",&pages);
     data.Bind("title", &name);
     data.Bind("source", &source);
     data.Bind("count", &count);
@@ -45,7 +58,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("edges", &controls.edges);
     data.Bind("spin", &controls.spin);
     data.BindEventCallback("action", [dispatch](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        dispatch(args.at(0).Get<Rml::String>());
+        auto command=args.at(0).Get<Rml::String>();
+        if (args.size()>1) command+=std::to_string(args[1].Get<int>());
+        dispatch(command);
     });
     model = data.GetModelHandle();
     doc = context.LoadDocument(file);
@@ -55,6 +70,21 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
 
 void StudioUI::Project(const StudioProject& p, std::string message) {
     name = p.asset_name;
+    layers.clear();
+    layerStats.clear();
+    socketNames.clear();
+    for (auto& s:p.sockets) socketNames.push_back(s.socket_id);
+    for (auto& l:p.layers) {
+        int count=0;
+        for (auto& b:l.bricks) count+=b.occupied_count;
+        layers.push_back({l.name,int(layers.size()),l.visible,l.locked});
+        auto stat=std::to_string(count)+(l.kind==VoxelLayerKind::VoxelPaint ? " painted" : " voxels");
+        if (!l.cuts.empty()) stat+=" / "+std::to_string(l.cuts.size())+" cuts";
+        layerStats.push_back(stat);
+    }
+    std::reverse(layers.begin(),layers.end());
+    pages=(int(layers.size())+5)/6;
+    Controls(controls);
     worn.clear();
     for (size_t i=0;i<kSlots.size();++i) {
         auto& def=kSlots[i];
@@ -117,6 +147,9 @@ bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
 
 void StudioUI::Controls(const ViewControls& c) {
     controls = c;
+    page=1+std::max(0,int(layers.size())-1-c.layer)/6;
+    layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";
+    socketName=size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
     auto& def=kSlots.at(c.slot);
     first=def.first;
     second=def.second;

@@ -80,6 +80,8 @@ class Workstation {
         history={};
         project = std::move(next);
         controls.slot = 0;
+        controls.layer=std::max(0,int(project.layers.size())-2);
+        controls.socket=0;
         controls.panel = core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
         selectMaterial(0);
         controls.selection = core.GetHeadItem(project)==HeadItem::Circlet ? 2 : 1;
@@ -117,7 +119,17 @@ class Workstation {
         return viewport->PickCell(float(lastX/w),float(lastY/h));
     }
 
+    void selectLayer(int index) {
+        controls.layer=std::clamp(index,0,int(project.layers.size())-1);
+        auto& l=project.layers[controls.layer];
+        for (auto& slot:kSlots) if (l.name==std::string("Studio ")+slot.label) {
+            auto it=std::ranges::find(project.sockets,slot.socket,&NamedSocket::socket_id);
+            if (it!=project.sockets.end()) controls.socket=int(it-project.sockets.begin());
+        }
+    }
+
     void refreshSculpt(const char* message) {
+        if (controls.layer>=int(project.layers.size())) selectLayer(int(project.layers.size())-1);
         viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
         ui.Project(project,message);
     }
@@ -132,6 +144,31 @@ class Workstation {
             if (path.empty()) return;
             if (core.SaveProjectJson(project,desktop::utf8(path))) ui.Status("Project saved");
             else desktop::error(window,core.LastError());
+        } else if (action=="layers" || action=="viewport") {
+            controls.layersOpen=action=="layers";
+            if (controls.layersOpen) selectLayer(controls.layer);
+        } else if (action=="older" || action=="newer") {
+            selectLayer(controls.layer+(action=="older" ? -6 : 6));
+        } else if (action=="socketprev" || action=="socketnext") {
+            int n=int(project.sockets.size());
+            if (n) controls.socket=(controls.socket+n+(action=="socketnext" ? 1 : -1))%n;
+        } else if (action=="exportpart") {
+            auto path=desktop::chooseFile(window,true);
+            if (path.empty()) return;
+            if (core.ExportLayerJson(project,controls.layer,controls.socket,desktop::utf8(path)))
+                ui.Status("Layer exported as a JSON part");
+            else ui.Status(core.LastError());
+        } else if (action.starts_with("row") || action.starts_with("eye") || action.starts_with("key") || action=="clear") {
+            if (action!="clear") selectLayer(std::stoi(action.substr(3)));
+            if (!action.starts_with("row")) {
+                auto op=action=="clear" ? LayerAction::Clear :
+                        action.starts_with("eye") ? LayerAction::Visibility : LayerAction::Lock;
+                if (history.EditLayer(project,controls.layer,op)) {
+                    if (op==LayerAction::Clear) selectLayer(controls.layer);
+                    refreshSculpt(op==LayerAction::Clear ? "Layer cleared. Ctrl + Z restores it" :
+                                  op==LayerAction::Lock ? "Layer lock changed" : "Layer visibility changed");
+                } else ui.Status("Cannot clear a locked, empty or last geometry layer");
+            }
         } else if (action=="sculpt") {
             controls.panel=3;
             controls.spin=false;
@@ -155,9 +192,11 @@ class Workstation {
             else ui.Status("Click to apply the brush");
         } else if (action=="undo" || action=="redo") {
             bool undo=action=="undo";
-            if (undo ? history.Undo(project) : history.Redo(project))
-                refreshSculpt(undo ? "Sculpt undone" : "Sculpt redone");
-            else ui.Status(undo ? "Nothing to undo" : "Nothing to redo");
+            auto size=project.layers.size();
+            if (undo ? history.Undo(project) : history.Redo(project)) {
+                if (size!=project.layers.size()) selectLayer(controls.layer);
+                refreshSculpt(undo ? "Edit undone" : "Edit redone");
+            } else ui.Status(undo ? "Nothing to undo" : "Nothing to redo");
         } else if (action == "details" || action == "assembly" || action == "materials") {
             controls.panel = action=="assembly" ? 0 : action=="details" ? 1 : 2;
         } else if (action.starts_with("light")) {
@@ -188,6 +227,7 @@ class Workstation {
             }
             history={};
             project=std::move(next);
+            selectLayer(controls.layer);
             selectMaterial(0);
             viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
             auto& def=kSlots.at(controls.slot);

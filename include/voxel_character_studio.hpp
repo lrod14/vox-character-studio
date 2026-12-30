@@ -206,12 +206,15 @@ struct CellHit {
     Vec3i position, adjacent;
 };
 
+enum class LayerAction { Visibility, Lock, Clear };
+
 class SculptHistory {
     std::vector<std::unique_ptr<IStudioCommand>> done, undone;
 public:
     static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, SculptTool);
+    bool EditLayer(StudioProject&, size_t index, LayerAction);
     bool Undo(StudioProject&);
     bool Redo(StudioProject&);
 };
@@ -247,6 +250,7 @@ public:
     bool SetHeadItem(StudioProject& project, HeadItem item);
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
     bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);
+    bool ExportLayerJson(const StudioProject&, size_t index, size_t socket, const std::string& path) const;
     bool SaveProjectJson(const StudioProject& project, const std::string& json_path) const;
     bool LoadProjectJson(const std::string& json_path, StudioProject& out_project) const;
     const std::string& LastError() const { return last_error; }

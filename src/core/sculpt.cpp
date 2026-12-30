@@ -122,7 +122,7 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
     if (paint && std::ranges::find(p.material_lut,brush.active_material_id,&VoxelMaterialDef::id)==p.material_lut.end())
         return {};
     auto l=std::ranges::find(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind);
-    if (l==p.layers.end() || !l->visible || l->locked) return {};
+    if (l==p.layers.end() || ((!paint && !erase) && (!l->visible || l->locked))) return {};
     auto editable=[&](Surface s) {
         return s.layer && s.layer<=&*l && !s.layer->locked && !(s.voxel.flags&2);
     };

@@ -222,6 +222,34 @@ int main() try {
         check(history.Preview(model,face(4),brush).size()==10,"skip unsupported extrusion cells");
         std::cout << "Face extrusion, paint inheritance and mirrored erosion passed.\n";
     }
+    {
+        auto model=p;
+        SculptHistory history;
+        auto a=cells.begin()->first;
+        CellHit hit{a,{a.x-1,a.y,a.z}};
+        check(!history.EditLayer(model,0,LayerAction::Clear),"keep last geometry");
+        check(history.Apply(model,hit,SculptTool::AddBrush),"layer test stroke");
+        check(history.EditLayer(model,4,LayerAction::Visibility) &&
+              core.MaterialAt(model,hit.adjacent,false)<0,"hidden sculpt");
+        check(history.EditLayer(model,4,LayerAction::Lock) &&
+              !history.EditLayer(model,4,LayerAction::Clear),"locked layer");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded) &&
+              !loaded.layers[4].visible && loaded.layers[4].locked,"visibility and lock reload");
+        check(history.Undo(model) && history.Undo(model) && history.EditLayer(model,4,LayerAction::Clear) &&
+              model.layers[4].bricks.empty() && history.Undo(model) && history.Undo(model) &&
+              history.Redo(model) && history.Redo(model) && model.integrity.total_shell_voxels==cells.size(),
+              "layer and stroke history");
+        check(core.Equip(model,Slot::Arms,1),core.LastError());
+        auto idx=model.layers.size()-1;
+        check(core.ExportLayerJson(model,idx,3,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.asset_category=="modular_part" && loaded.sockets.size()==1 &&
+              loaded.sockets[0].socket_id==model.sockets[3].socket_id &&
+              loaded.layers[0].bricks==model.layers[idx].bricks,"standalone socketed part");
+        check(history.EditLayer(model,idx,LayerAction::Clear) && core.Equipped(model,Slot::Arms)==0 &&
+              history.Undo(model) && core.Equipped(model,Slot::Arms)==1 && history.Redo(model) &&
+              core.Equip(model,Slot::Arms,2),"clear paired sockets, undo and re-equip");
+        std::cout << "Layer controls, history, socketed part export and reload passed.\n";
+    }
     auto dressed = p;
     check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
     check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");

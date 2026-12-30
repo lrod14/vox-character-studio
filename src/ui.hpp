@@ -5,6 +5,8 @@
 
 namespace wol::studio {
 struct ViewControls {
+    bool layersOpen = false;
+    int layer = 0, socket = 0;
     int tool = 0;
     bool ruler = true, edges = false, spin = false;
     int brushSize = 1, shape = 0;
@@ -29,6 +31,15 @@ public:
 private:
     Rml::DataModelHandle model;
     Rml::ElementDocument* doc{};
+    struct LayerRow {
+        std::string label;
+        int index;
+        bool visible, locked;
+    };
+    std::vector<LayerRow> layers;
+    std::vector<std::string> layerStats, socketNames;
+    std::string layerStat, socketName;
+    int page{}, pages{};
     ViewControls controls;
     std::string name, source, count, meters, units, percent = "0%", status;
     int sockets{}, materials{}, fps{}, equipped{};

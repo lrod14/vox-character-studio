@@ -138,7 +138,39 @@
     </div>
 
     <div class="panel view">
-        <div class="heading row"><i>&#xE7B3;</i><span>Viewport</span></div>
+        <div class="row segments tabs">
+            <button data-class-chosen="!layersopen" data-event-click="action('viewport')"><span>Viewport</span></button>
+            <button data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
+        </div>
+        <div data-if="layersopen">
+            <div class="pair row"><b>Layer stack</b><div class="spring"/>
+                <button class="mini" data-if="page > 1" data-event-click="action('newer')"><span>&#x2039;</span></button>
+                <span>{{page}} / {{pages}}</span>
+                <button class="mini" data-if="page &lt; pages" data-event-click="action('older')"><span>&#x203A;</span></button>
+            </div>
+            <div data-for="entry : stack">
+                <div class="row layerrow" data-if="it_index >= (page - 1) * 6 &amp;&amp; it_index &lt; page * 6" data-class-chosen="selectedlayer == entry.index">
+                    <button class="mini" data-class-lit="entry.visible" data-event-click="action('eye',entry.index)">
+                        <i data-if="entry.visible">&#xE7B3;</i><i data-if="!entry.visible">&#xED1A;</i>
+                    </button>
+                    <button class="layername" data-event-click="action('row',entry.index)"><span>{{entry.label}}</span></button>
+                    <button class="mini" data-class-protected="entry.locked" data-event-click="action('key',entry.index)">
+                        <i data-if="entry.locked">&#xE72E;</i><i data-if="!entry.locked">&#xE785;</i>
+                    </button>
+                </div>
+            </div>
+            <div class="rule"/>
+            <div class="pair row"><b>{{layerstat}}</b><div class="spring"/><button class="clear" data-event-click="action('clear')"><span>Clear</span></button></div>
+            <div class="rule"/>
+            <div class="muted">Attachment socket</div>
+            <div class="row matnav socketnav">
+                <button data-event-click="action('socketprev')"><span>&#x2039;</span></button>
+                <span class="spring">{{socketname}}</span>
+                <button data-event-click="action('socketnext')"><span>&#x203A;</span></button>
+            </div>
+            <button class="set" data-event-click="action('exportpart')"><span>Export layer as JSON part</span></button>
+        </div>
+        <div data-if="!layersopen">
         <div class="muted">Environment</div>
         <div class="lights">
             <button class="slot" data-class-chosen="environment == 0" data-event-click="action('light0')"><div class="orb env0"/><span>Starry Space</span><div class="spring"/><i data-if="environment == 0">&#xE73E;</i></button>
@@ -165,6 +197,7 @@
         <button class="switch" data-class-on="edges" data-event-click="action('edges')">
             <i>&#xE809;</i><span>Voxel edges</span><div class="spring"/><div class="track"><div/></div>
         </button>
+        </div>
     </div>
 
     <div id="scale">
