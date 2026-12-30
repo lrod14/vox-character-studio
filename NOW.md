@@ -1,10 +1,10 @@
 # NOW · M2 Assembly
 
-- **Goal:** Select, equip and remove a modular head item on the mannequin.
-- **Done when:** The item snaps to socket_head, stays rigid while orbiting and comes off cleanly. M1 controls still work.
-- **Status:** M1 approved and closed via PR #2 at c409c6d. User checked and approved all M2 headwear inspection points at 2ae90fb.
-- **Try it:** Run [studio.cmd](studio.cmd) and choose Headwear → Equip → Face.
-- **Remaining M2 scope:** Other assembly slots, full material editing and five lighting presets. Freeze audit and merge pending.
+- **Goal:** Inspect a combined eight-slot outfit on the 70-voxel mannequin.
+- **Done when:** Each slot snaps to its named socket, swaps independently and survives JSON reload. Preserve M1 controls and rigid bones.
+- **Status:** M1 approved and closed via PR #2 at c409c6d. User checked and approved all M2 headwear inspection points at 2ae90fb. Solar and Dusk sets ready for inspection.
+- **Try it:** Run [studio.cmd](studio.cmd) and choose Equip set, then select a slot to swap or remove.
+- **Remaining M2 scope:** Combined outfit inspection, full material editing and five lighting presets. Freeze audit and merge pending.
 - **Branch / PR:** feat/m2-assembly · [draft PR #3](https://github.com/lrod14/vox-character-studio/pull/3)
 
 ## Open items from independent QA

@@ -21,6 +21,12 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("status", &status);
     data.Bind("fps", &fps);
     data.Bind("focus", &controls.focus);
+    data.Bind("slot",&controls.slot);
+    data.Bind("details",&controls.details);
+    data.Bind("worn",&worn);
+    data.Bind("first",&first);
+    data.Bind("second",&second);
+    data.Bind("anchor",&anchor);
     data.Bind("selection", &controls.selection);
     data.Bind("equipped", &equipped);
     data.Bind("ruler", &controls.ruler);
@@ -37,7 +43,12 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
 
 void StudioUI::Project(const StudioProject& p, std::string message) {
     name = p.asset_name;
-    equipped = int(StudioCore::GetHeadItem(p));
+    worn.clear();
+    for (size_t i=0;i<kSlots.size();++i) {
+        auto& def=kSlots[i];
+        int v=variants[i]=StudioCore::Equipped(p,Slot(i));
+        worn.push_back(v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
+    }
     source = p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" : "Procedural base";
     auto size = p.integrity.total_shell_voxels;
     count = std::to_string(size);
@@ -60,6 +71,11 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
 
 void StudioUI::Controls(const ViewControls& c) {
     controls = c;
+    auto& def=kSlots.at(c.slot);
+    first=def.first;
+    second=def.second;
+    anchor=c.slot==int(Slot::Arms) ? "socket_shoulder_l + r" : def.socket;
+    equipped=variants.at(c.slot);
     model.DirtyAllVariables();
 }
 void StudioUI::Status(std::string message) {

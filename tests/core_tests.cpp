@@ -97,6 +97,47 @@ int main() try {
     check(core.SetHeadItem(loaded,HeadItem::Circlet) && loaded.layers.size() == 7, "replace crown");
     check(core.SetHeadItem(loaded,HeadItem::None) && loaded.attached_modular_parts.empty() &&
           loaded.layers.size() == 6 && loaded.material_lut.size() == 3 && unpack(loaded) == cells, "remove circlet");
+    auto shifted=p;
+    for (auto& socket:shifted.sockets)
+        if (socket.socket_id=="socket_back") socket.local_voxel_offset.z-=8;
+    auto standard=p;
+    check(core.Equip(standard,Slot::Back,1) && core.Equip(shifted,Slot::Back,1),"back socket");
+    auto expected=standard.layers.back().bricks;
+    for (auto& b:expected) {
+        --b.brick_coord.z;
+        for (auto& v:b.voxels) v.color_jitter=0;
+    }
+    for (auto& b:shifted.layers.back().bricks) for (auto& v:b.voxels) v.color_jitter=0;
+    check(expected==shifted.layers.back().bricks,"back socket translation");
+    auto outfit=p;
+    for (int variant : {1,2}) {
+        for (int i=0;i<int(Slot::Count);++i) {
+            check(core.Equip(outfit,Slot(i),variant),core.LastError());
+            for (int j=0;j<int(Slot::Count);++j)
+                check(core.Equipped(outfit,Slot(j))==(j<=i ? variant : variant-1),"independent slot");
+        }
+        check(outfit.attached_modular_parts.size()==9 && outfit.layers.size()==14,"combined outfit");
+        check(core.SaveProjectJson(outfit,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        check(loaded.attached_modular_parts==outfit.attached_modular_parts &&
+              loaded.integrity.total_shell_voxels==outfit.integrity.total_shell_voxels,"loadout reload");
+        for (size_t i=6;i<14;++i) {
+            auto& layer=loaded.layers.at(i);
+            check(!layer.bricks.empty() && layer.bricks==outfit.layers[i].bricks,"outfit bricks");
+            for (auto& b:layer.bricks) {
+                int bone=-1;
+                for (auto v:b.voxels) if (v.material_id) {
+                    if (bone<0) bone=v.bone_id;
+                    check(bone==v.bone_id && bone>0 && bone<24,"rigid segment");
+                }
+            }
+        }
+        std::cout << "Outfit " << variant << " reloaded, " << loaded.integrity.total_shell_voxels << " cells\n";
+        outfit=loaded;
+    }
+    for (int i=0;i<int(Slot::Count);++i)
+        check(core.Equip(outfit,Slot(i),0) && outfit.layers.size()==13-i,"independent removal");
+    check(outfit.attached_modular_parts.empty() && outfit.material_lut.size()==3 &&
+          unpack(outfit)==cells,"outfit removal");
     check(core.SaveProjectJson(p,json), core.LastError());
     check(core.LoadProjectJson(json,loaded), core.LastError());
     check(p.layers[0].bricks == loaded.layers[0].bricks && loaded.sockets.size() == 10, "JSON roundtrip");

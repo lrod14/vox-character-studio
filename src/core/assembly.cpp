@@ -1,0 +1,233 @@
+#include "model.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace wol::studio {
+namespace {
+using detail::require;
+enum Color : uint8_t { Navy=6, Blue, Gold, Ice, Copper, Wine };
+const std::array<VoxelMaterialDef,6> palette{{
+    {Navy,"kit_ink","Midnight","cloth",{.08f,.14f,.25f}},
+    {Blue,"kit_blue","Ocean steel","metal",{.12f,.38f,.61f},.4f,.45f},
+    {Gold,"kit_brass","Brass","metal",{1.f,.65f,.22f},.35f,.6f},
+    {Ice,"kit_ice","Sky crystal","mineral",{.32f,.92f,1.f},.24f,.15f,.24f},
+    {Copper,"kit_copper","Copper","organic",{.71f,.25f,.11f}},
+    {Wine,"kit_wine","Mulberry","cloth",{.52f,.13f,.28f}}
+}};
+
+const NamedSocket* findSocket(const StudioProject& p, const char* id, int bone) {
+    auto it = std::ranges::find(p.sockets,id,&NamedSocket::socket_id);
+    if (it == p.sockets.end() || it->parent_bone_id != bone) return nullptr;
+    auto r = it->local_euler_deg;
+    auto [x,y,z] = it->local_voxel_offset;
+    if (r.x || r.y || r.z || x < -32 || x > 32 || y < -32 || y > 32 || z < -32 || z > 32)
+        return nullptr;
+    return &*it;
+}
+
+// Geometry is authored in the mannequin rest pose. Rebase each piece from
+// its canonical anchor to the project's socket, preserving segment weights.
+detail::Grid generate(const StudioProject& p, Slot slot, bool alt) {
+    auto def = kSlots.at(size_t(slot));
+    auto left = findSocket(p,def.socket,def.bone);
+    auto right = findSocket(p,"socket_shoulder_r",12);
+    require(left && (slot != Slot::Arms || right), "Missing or rotated outfit socket.");
+    detail::Grid grid;
+    auto put = [&](int x,int y,int z,Color color,int bone=0) {
+        auto socket = slot == Slot::Arms && x < 0 ? right : left;
+        auto t = socket->local_voxel_offset;
+        if (slot==Slot::MainHand) z+=4;
+        auto a = def.restOffset;
+        Vec3i pos{x+t.x-a.x,y+t.y-a.y,z+t.z-a.z};
+        grid[pos] = {color,detail::jitterAt(pos),uint8_t(bone ? bone : socket->parent_bone_id)};
+    };
+    if (slot == Slot::Chest || slot == Slot::Legs || slot == Slot::Arms) {
+        auto base = std::ranges::find(p.layers,VoxelLayerKind::BaseBody,&VoxelLayer::kind);
+        require(base != p.layers.end(),"Missing mannequin body.");
+        for (auto& brick : base->bricks) for (int i=0;i<512;++i) {
+            auto v = brick.voxels[i];
+            if (!v.material_id) continue;
+            auto c = brick.brick_coord;
+            int x=c.x*8+i%8, y=c.y*8+i/8%8, z=c.z*8+i/64;
+            int a = x<0 ? -x-1 : x, side = x<0 ? 4 : 0;
+            int bone = v.bone_id;
+            Color color = alt ? Wine : Blue;
+            bool raised = false;
+            if (slot == Slot::Chest) {
+                if (!((bone>=1 && bone<=4) || bone==7 || bone==11) || y<34) continue;
+                if (y<46 || y>=55) color=Navy;
+                if (y==36 || y==38 || y==54 || y==46+a/2) color=Gold;
+                if (z>=3 && a+std::abs(y-50)<=2) color=a+std::abs(y-50)==2 ? Gold : Ice;
+                raised = y>=46 && y<=53 && std::abs(z)>=3;
+            } else if (slot == Slot::Arms) {
+                if (bone!=8+side && bone!=9+side) continue;
+                if (y<34) continue;
+                if (y>41 && (alt || y<48)) {
+                    put(x,y,z,Navy,bone);
+                    continue;
+                }
+                if (y==34 || y==41 || y==48 || y==52) color=Gold;
+                if (y>=53 || y==36) color=Navy;
+                raised = a>=11 && y>=48;
+            } else {
+                if (bone==1 && y<34) {
+                    put(x,y,z,Navy,bone);
+                    continue;
+                }
+                if (bone<15 || bone>22) continue;
+                if (y>=21 || y<=4) color=Navy;
+                if (y==20 || y==5 || y==31 || y==1) color=Gold;
+                if (alt && y>15 && y<31) color=Wine;
+                raised = !alt && y>=15 && y<=20 && z>=1;
+            }
+            put(x,y,z,color,bone);
+            if (raised) {
+                if (slot==Slot::Arms) put(x+(x<0?-1:1),y,z,color,bone);
+                else put(x,y,z+(z<0?-1:1),color,bone);
+            }
+        }
+    } else if (slot == Slot::Hair) {
+        for (int x=-5;x<5;++x) for (int z=-6;z<5;++z) {
+            int a=std::abs(2*x+1), b=std::abs(2*z+1), r=a*a+b*b;
+            if (r>122) continue;
+            int top=70-r/32;
+            int bottom=z<-2 ? 58+a/3 : a>=7 && z<=2 ? 61+z : 66+a/4;
+            for (int y=bottom;y<=top;++y)
+                if (y>=68 || r>=74 || (z<-2 && y<=61))
+                    put(x,y,z,alt ? Navy : (a==7 ? Wine : Copper));
+        }
+        if (alt) for (int y=48;y<=61;++y) for (int x=-2;x<2;++x)
+            for (int z=-8;z<=-6;++z) put(x+(y/2)%2,y,z,y%5==0 ? Gold : Navy);
+    } else if (slot == Slot::Back) {
+        if (alt) {
+            for (int y=13;y<=53;++y) {
+                int w=7+(53-y)/6;
+                for (int x=-w;x<w;++x) {
+                    int a=x<0?-x-1:x;
+                    int z=-6-(53-y)/7;
+                    for (int d=0;d<=1;++d)
+                        put(x,y,z-d,y==14 || a==w-1 ? Gold : a%4==0 ? Navy : Wine);
+                }
+            }
+        } else {
+            for (int sign : {-1,1}) for (int a=0;a<28;++a) {
+                int ridge=51+a*2/3;
+                for (int y=43-a/3;y<=ridge;++y) {
+                    int distance=ridge-y;
+                    if (distance>5 && (a+distance/3)%6==0) continue;
+                    if (distance>5 && a+distance/3>27) continue;
+                    for (int d=0;d<=1;++d)
+                        put(sign>0?a:-1-a,y,-6-a/5-d,distance==0 ? Gold : distance<4 ? Navy :
+                            (a+distance/3)%6==1 ? Ice : Blue);
+                }
+            }
+        }
+    } else if (slot == Slot::Offhand) {
+        for (int z=1;z<=5;++z) for (int y=30;y<=32;++y) put(16,y,z,Navy);
+        for (int x=-7;x<=7;++x) for (int y=-12;y<=10;++y) {
+            int a=std::abs(x);
+            int edge=alt ? 64-x*x-y*y : std::min({7-a,10-y-a/2,12+y-a*2});
+            if (edge<0) continue;
+            Color c=edge<(alt?14:1) ? Gold : alt ? Wine : Blue;
+            if (a*2+std::abs(y)<=6) c=a*2+std::abs(y)<=3 ? Ice : Gold;
+            for (int z=5;z<=7-a/4;++z) put(16+x,31+y,z,c);
+        }
+    } else if (slot == Slot::MainHand) {
+        for (int z=-3;z<=1;++z) for (int y=30;y<=32;++y) put(-16,y,z,Gold);
+        for (int y=alt?2:25;y<=(alt?58:36);++y)
+            for (int x=-17;x<=-16;++x) put(x,y,1,y%9==0 ? Gold : Navy);
+        if (alt) {
+            for (int y=-6;y<=6;++y) for (int x=-4;x<=4;++x) {
+                int r=std::abs(x)*3+std::abs(y)*2;
+                if (r<=13) put(-16+x,61+y,1,r>=9 ? Gold : Ice);
+            }
+        } else {
+            for (int x=-5;x<=5;++x) for (int z=0;z<=2;++z)
+                for (int y=36;y<=36+std::abs(x)/4;++y) put(-16+x,y,z,Gold);
+            for (int y=37;y<=62;++y) for (int x=-2;x<=2;++x)
+                if (std::abs(x)*2<=62-y) for (int z=0;z<=1;++z)
+                    put(-16+x,y,z,x==0 ? Ice : std::abs(x)==1 ? Blue : Ice);
+        }
+    }
+    return grid;
+}
+} // namespace
+
+int StudioCore::Equipped(const StudioProject& p, Slot slot) {
+    if (slot==Slot::Head) return int(GetHeadItem(p));
+    auto def=kSlots.at(size_t(slot));
+    if (p.base_source!=BaseAssetSource::ProceduralPlaceholder || p.height_voxels!=70) return 3;
+    auto get=[&](const char* id) {
+        auto it=p.attached_modular_parts.find(id);
+        if (it==p.attached_modular_parts.end()) return 0;
+        return it->second==def.first ? 1 : it->second==def.second ? 2 : 3;
+    };
+    int value=get(def.socket);
+    if (slot==Slot::Arms && get("socket_shoulder_r")!=value) return 3;
+    return value;
+}
+
+bool StudioCore::Equip(StudioProject& project, Slot slot, int variant) {
+    last_error.clear();
+    try {
+        require(variant>=0 && variant<=2 && slot<Slot::Count && int(slot)>=0,"Invalid outfit selection.");
+        if (slot==Slot::Head) return SetHeadItem(project,HeadItem(variant));
+        int current=Equipped(project,slot);
+        require(current!=3,"This slot is unavailable.");
+        if (current==variant) return true;
+        auto p=project;
+        auto def=kSlots.at(size_t(slot));
+        std::string name=std::string("Studio ")+def.label;
+        auto old=std::ranges::find(p.layers,name,&VoxelLayer::name);
+        if (current) {
+            require(old!=p.layers.end() && old->kind==VoxelLayerKind::ModularOutfit && !old->locked,
+                    "Outfit layer missing or locked.");
+            for (auto& b : old->bricks) p.integrity.total_shell_voxels-=b.occupied_count;
+            p.layers.erase(old);
+            p.attached_modular_parts.erase(def.socket);
+            if (slot==Slot::Arms) p.attached_modular_parts.erase("socket_shoulder_r");
+        }
+        if (variant) {
+            require(std::ranges::find(p.layers,name,&VoxelLayer::name)==p.layers.end(),"Layer name in use.");
+            // Older mannequins have a single head anchor. Add a sibling for independent hair.
+            if (slot==Slot::Hair && std::ranges::find(p.sockets,def.socket,&NamedSocket::socket_id)==p.sockets.end()) {
+                auto head=findSocket(p,"socket_head",6);
+                require(head!=nullptr,"Missing head socket.");
+                p.sockets.push_back({def.socket,6,head->local_voxel_offset});
+            }
+            auto grid=generate(p,slot,variant==2);
+            StudioProject kit;
+            kit.layers.push_back({name,VoxelLayerKind::ModularOutfit});
+            kit.integrity.total_shell_voxels=p.integrity.total_shell_voxels;
+            detail::packShell(kit,grid,true);
+            p.integrity.total_shell_voxels=kit.integrity.total_shell_voxels;
+            // Stable overlap priority, independent of the order of swaps.
+            auto rank=[](const VoxelLayer& l) {
+                if (l.kind==VoxelLayerKind::ModularOutfit)
+                    for (size_t i=0;i<kSlots.size();++i)
+                        if (l.name==std::string("Studio ")+kSlots[i].label) return int(i);
+                return int(Slot::Count);
+            };
+            auto at=std::ranges::find_if(p.layers,[&](const auto& l){ return rank(l)<int(slot); });
+            p.layers.insert(at,std::move(kit.layers.front()));
+            p.attached_modular_parts[def.socket]=variant==1 ? def.first : def.second;
+            if (slot==Slot::Arms) p.attached_modular_parts["socket_shoulder_r"]=p.attached_modular_parts.at(def.socket);
+        }
+        std::array<bool,256> used{};
+        for (auto& layer:p.layers) for (auto& b:layer.bricks)
+            for (auto v:b.voxels) used[v.material_id]=true;
+        for (auto& m:palette) {
+            auto it=std::ranges::find(p.material_lut,m.id,&VoxelMaterialDef::id);
+            if (used[m.id]) {
+                if (it==p.material_lut.end()) p.material_lut.push_back(m);
+                else require(it->key==m.key,"Outfit palette conflict.");
+            } else if (it!=p.material_lut.end() && it->key==m.key) p.material_lut.erase(it);
+        }
+        project=std::move(p);
+        return true;
+    } catch (const std::exception& e) {
+        last_error=e.what();
+        return false;
+    }
+}
+} // namespace wol::studio

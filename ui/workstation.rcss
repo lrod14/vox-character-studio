@@ -117,3 +117,11 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .footer .vr { height: 13dp; margin: 0 12dp; }
 .dot { background-color: #5ee2ba; width: 7dp; height: 7dp; border-radius: 4dp; margin-right: 9dp; }
 .asset .rule { margin: 11dp 0; }
+
+.tabs { margin: 16dp 0; }
+.slot, .set { width: 100%; box-sizing: border-box; padding: 0 9dp; }
+.slot { height: 37dp; font-weight: normal; color: #abbcd3; }
+.slot b { color: #e1ebfd; font-size: 13dp; }
+.slot.chosen { background-color: #204363; color: #87dfff; }
+.set { border: 1dp #587699; margin-top: 14dp; color: #97e0ff; }
+.asset .segments button { padding: 0 6dp; }

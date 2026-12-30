@@ -68,7 +68,9 @@ class Workstation {
 
     void replace(StudioProject next, const std::string& status) {
         project = std::move(next);
-        controls.selection = core.GetHeadItem(project) == HeadItem::Circlet ? 2 : 1;
+        controls.slot = 0;
+        controls.details = core.GetHeadItem(project)==HeadItem::Unsupported;
+        controls.selection = core.GetHeadItem(project)==HeadItem::Circlet ? 2 : 1;
         viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
         ui.Project(project,status);
         reset();
@@ -106,16 +108,30 @@ class Workstation {
             if (path.empty()) return;
             if (core.SaveProjectJson(project,desktop::utf8(path))) ui.Status("Project saved");
             else desktop::error(window,core.LastError());
-        } else if (action == "crown" || action == "circlet") {
-            controls.selection = action == "crown" ? 1 : 2;
-            ui.Status(action == "crown" ? "Solar crown selected" : "Tide circlet selected");
-        } else if (action == "equip" || action == "remove") {
-            auto item = action == "remove" ? HeadItem::None : HeadItem(controls.selection);
-            if (core.SetHeadItem(project,item)) {
-                viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
-                ui.Project(project, item == HeadItem::None ? "Headwear removed" :
-                                    item == HeadItem::Crown ? "Solar crown equipped" : "Tide circlet equipped");
-            } else ui.Status(core.LastError());
+        } else if (action == "details" || action == "assembly") {
+            controls.details = action=="details";
+        } else if (action.starts_with("slot")) {
+            controls.slot = action.at(4)-'0';
+            controls.selection = core.Equipped(project,Slot(controls.slot))==2 ? 2 : 1;
+        } else if (action == "first" || action == "second") {
+            controls.selection = action == "first" ? 1 : 2;
+        } else if (action == "equip" || action == "remove" || action == "set") {
+            bool set = action=="set";
+            int variant = action=="remove" ? 0 : controls.selection;
+            auto next = project;
+            for (int i=0;i<int(Slot::Count);++i) {
+                if (!set && i!=controls.slot) continue;
+                if (!core.Equip(next,Slot(i),variant)) {
+                    ui.Status(core.LastError());
+                    return;
+                }
+            }
+            project=std::move(next);
+            viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+            auto& def=kSlots.at(controls.slot);
+            ui.Project(project,set ? (variant==1 ? "Solar set equipped" : "Dusk set equipped") :
+                       variant==0 ? std::string(def.label)+" removed" :
+                       std::string(variant==1 ? def.first : def.second)+" equipped");
         } else if (action == "reset") reset();
         else if (action == "body") focus(0);
         else if (action == "torso") focus(1);

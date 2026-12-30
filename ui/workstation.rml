@@ -17,7 +17,11 @@
     </div>
 
     <div class="panel asset">
-        <div class="heading row"><i>&#xE77B;</i><span>Character</span></div>
+        <div class="row segments tabs">
+            <button data-class-chosen="!details" data-event-click="action('assembly')"><span>Assembly</span></button>
+            <button data-class-chosen="details" data-event-click="action('details')"><span>Character</span></button>
+        </div>
+        <div data-if="details">
         <div class="name">{{title}}</div>
         <div class="muted">{{source}}</div>
         <div class="rule"/>
@@ -34,12 +38,22 @@
             <div class="chip" data-for="swatch : swatches" data-style-background-color="swatch"><span/></div>
             <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
         </div>
+        </div>
+        <div data-if="!details">
+        <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Headwear</span><div class="spring"/><b>{{worn[0]}}</b></button>
+        <button class="slot" data-class-chosen="slot == 1" data-event-click="action('slot1')"><span>Hair</span><div class="spring"/><b>{{worn[1]}}</b></button>
+        <button class="slot" data-class-chosen="slot == 2" data-event-click="action('slot2')"><span>Chest</span><div class="spring"/><b>{{worn[2]}}</b></button>
+        <button class="slot" data-class-chosen="slot == 3" data-event-click="action('slot3')"><span>Arms</span><div class="spring"/><b>{{worn[3]}}</b></button>
+        <button class="slot" data-class-chosen="slot == 4" data-event-click="action('slot4')"><span>Legs</span><div class="spring"/><b>{{worn[4]}}</b></button>
+        <button class="slot" data-class-chosen="slot == 5" data-event-click="action('slot5')"><span>Back</span><div class="spring"/><b>{{worn[5]}}</b></button>
+        <button class="slot" data-class-chosen="slot == 6" data-event-click="action('slot6')"><span>Offhand</span><div class="spring"/><b>{{worn[6]}}</b></button>
+        <button class="slot" data-class-chosen="slot == 7" data-event-click="action('slot7')"><span>Main hand</span><div class="spring"/><b>{{worn[7]}}</b></button>
         <div class="rule"/>
-        <div class="pair row"><b>Headwear</b><span class="muted">socket_head</span></div>
+        <div class="muted">{{anchor}}</div>
         <div data-if="equipped != 3">
             <div class="row segments">
-                <button data-class-chosen="selection == 1" data-event-click="action('crown')"><span>Solar crown</span></button>
-                <button data-class-chosen="selection == 2" data-event-click="action('circlet')"><span>Tide circlet</span></button>
+                <button data-class-chosen="selection == 1" data-event-click="action('first')"><span>{{first}}</span></button>
+                <button data-class-chosen="selection == 2" data-event-click="action('second')"><span>{{second}}</span></button>
             </div>
             <div class="row">
                 <button class="primary" data-if="selection != equipped" data-event-click="action('equip')"><span>Equip</span></button>
@@ -48,8 +62,10 @@
                 <button data-if="equipped != 0" data-event-click="action('remove')"><span>Remove</span></button>
                 <span class="muted" data-if="equipped == 0">Empty slot</span>
             </div>
+            <button class="set" data-event-click="action('set')"><i>&#xE710;</i><span data-if="selection == 1">Equip set · Solar</span><span data-if="selection == 2">Equip set · Dusk</span></button>
         </div>
-        <div class="muted" data-if="equipped == 3">Use New for compatible headwear.</div>
+        <div class="muted" data-if="equipped == 3">Use New for a compatible mannequin.</div>
+        </div>
     </div>
 
     <div class="panel view">
