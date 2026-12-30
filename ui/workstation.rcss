@@ -150,3 +150,6 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .history { width: 88dp; padding: 0 3dp; font-size: 13dp; }
 .history i { margin-right: 6dp; color: #87dfff; }
 .history.empty, .history.empty i { color: #8294ad; }
+
+.rigstate { color: #6ce2bb; }
+.rigstate.alert, .pair b.alert { color: #ffb07a; }

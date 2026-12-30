@@ -5,7 +5,7 @@
 
 namespace wol::studio {
 struct ViewControls {
-    bool layersOpen = false;
+    bool layersOpen = false, rigOpen = false;
     int layer = 0, socket = 0;
     int tool = 0;
     bool ruler = true, edges = false, spin = false;
@@ -26,6 +26,7 @@ public:
     void Status(std::string message);
     void Controls(const ViewControls& controls);
     void PositionRuler(Ruler r, float dp, int height);
+    void Rig(const RigIntegrityReport*);
     void History(const CommandHistory&);
     void Fps(int value);
 
@@ -43,6 +44,9 @@ private:
     int page{}, pages{};
     ViewControls controls;
     std::string name, source, count, meters, units, percent = "0%", status;
+    int joints{}, bridges{}, orphans{}, visibleCells{};
+    bool rigBusy=true, rigWarning=false, floating=false;
+    std::string bridgeZone, rigStatus="Checking rig";
     int undoCount{}, redoCount{};
     int sockets{}, materials{}, fps{}, equipped{};
     std::vector<std::string> swatches, worn;

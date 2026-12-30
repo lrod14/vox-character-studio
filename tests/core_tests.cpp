@@ -289,6 +289,40 @@ int main() try {
               serialize()==locked,"failed set preserves project and history");
         std::cout << "60 mixed edits, full undo/redo and failed set rollback passed.\n";
     }
+    {
+        auto model=p;
+        CommandHistory history;
+        auto base=core.ValidateRig(model);
+        check(base.IsValidForExport() && base.visible_voxels==cells.size(),"clean mannequin rig");
+        for (auto& [pos,v]:cells) if (v.bone_id==10) model.layers[4].cuts.insert(pos);
+        check(core.ValidateRig(model).valid_joints==23,"masked hand loses joint coverage");
+        model.layers[4].cuts.clear();
+        Vec3i elbow{};
+        for (auto& [pos,v]:cells)
+            if (v.bone_id==8 && pos.y==43 && pos.z>elbow.z) elbow=pos;
+        check(elbow.y==43,"find left elbow");
+        CellHit hit{elbow,{elbow.x,43,elbow.z+1}};
+        SculptBrushState brush{SculptTool::AddBrush,3,BrushShape::Cube,false};
+        check(history.Apply(model,hit,brush),"build elbow bridge");
+        auto warning=core.ValidateRig(model);
+        check(warning.has_joint_bridge_warning && warning.first_bridge &&
+              warning.bridge_zone=="Left elbow" && !warning.IsValidForExport(),"elbow pivot warning");
+        check(history.Undo(model) && core.ValidateRig(model).IsValidForExport(),"undo bridge");
+        auto a=cells.begin()->first;
+        Vec3i support{a.x-1,a.y,a.z}, tip{a.x-2,a.y,a.z};
+        check(history.Apply(model,{a,support},SculptTool::AddBrush) &&
+              history.Apply(model,{support,tip},SculptTool::AddBrush) &&
+              history.Apply(model,{support,tip},SculptTool::SubtractChisel),"detach tip");
+        auto orphan=core.ValidateRig(model);
+        check(orphan.orphan_voxel_count==1 && orphan.first_orphan==tip && !orphan.IsValidForExport(),"isolated tip");
+        model.allow_floating_voxels=true;
+        check(core.ValidateRig(model).IsValidForExport(),"intentional floating geometry");
+        model.allow_floating_voxels=false;
+        check(history.Undo(model) && core.ValidateRig(model).IsValidForExport(),"undo detachment");
+        check(history.EditLayer(model,0,LayerAction::Visibility) &&
+              core.ValidateRig(model).valid_joints<24,"hidden body loses coverage");
+        std::cout << "Rig coverage, elbow warning, disconnected cells and undo passed.\n";
+    }
     auto dressed = p;
     check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
     check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");

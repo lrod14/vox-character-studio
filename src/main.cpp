@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <future>
 #include <stdexcept>
 #include <utility>
 
@@ -29,6 +30,35 @@ struct Platform : SystemInterface_GLFW {
 
 class Workstation {
     StudioCore core;
+    std::future<RigIntegrityReport> validation;
+    bool rigDirty=false;
+    std::optional<RigIntegrityReport> report;
+    std::optional<Vec3i> marker;
+
+    void upload() {
+        viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+        rigDirty=true;
+        report.reset();
+        marker.reset();
+        ui.Rig(nullptr);
+    }
+
+    void pollRig() {
+        if (validation.valid()) {
+            if (validation.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+            auto result=validation.get();
+            if (!rigDirty) {
+                project.integrity=result;
+                report=std::move(result);
+                ui.Rig(&*report);
+            }
+        }
+        // At most one worker. Coalesce rapid edits and discard stale results.
+        if (rigDirty) {
+            rigDirty=false;
+            validation=std::async(std::launch::async,StudioCore::ValidateRig,project);
+        }
+    }
     CommandHistory history;
     SculptBrushState brush{SculptTool::AddBrush,1,BrushShape::Cube,false};
     StudioProject project;
@@ -73,6 +103,8 @@ class Workstation {
 
     void focus(int index) {
         controls.focus = index;
+        marker.reset();
+        camera.target_m.x=camera.target_m.z=0;
         auto height = project.height_voxels*kBaseVoxelSizeMeters;
         // Leave room for swapping headwear without moving the camera on equip.
         bool headwear = core.GetHeadItem(project) != HeadItem::Unsupported;
@@ -100,7 +132,7 @@ class Workstation {
         controls.panel = core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
         selectMaterial(0);
         controls.selection = core.GetHeadItem(project)==HeadItem::Circlet ? 2 : 1;
-        viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+        upload();
         ui.Project(project,status);
         reset();
     }
@@ -145,7 +177,7 @@ class Workstation {
 
     void refreshSculpt(const std::string& message) {
         if (controls.layer>=int(project.layers.size())) selectLayer(int(project.layers.size())-1);
-        viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+        upload();
         ui.Project(project,message);
     }
 
@@ -159,7 +191,18 @@ class Workstation {
             if (path.empty()) return;
             if (core.SaveProjectJson(project,desktop::utf8(path))) ui.Status("Project saved");
             else desktop::error(window,core.LastError());
-        } else if (action=="layers" || action=="viewport") {
+        } else if (action=="findbridge" || action=="findorphan") {
+            if (!report) return;
+            marker=action=="findbridge" ? report->first_bridge : report->first_orphan;
+            if (!marker) return;
+            controls.spin=false;
+            controls.focus=-1;
+            camera.target_m={(marker->x+.5f)*kBaseVoxelSizeMeters,(marker->y+.5f)*kBaseVoxelSizeMeters,
+                             (marker->z+.5f)*kBaseVoxelSizeMeters};
+            camera.distance_m=.95f;
+        } else if (action=="layers" || action=="viewport" || action=="rig") {
+            marker.reset();
+            controls.rigOpen=action=="rig";
             controls.layersOpen=action=="layers";
             if (controls.layersOpen) selectLayer(controls.layer);
         } else if (action=="older" || action=="newer") {
@@ -247,7 +290,7 @@ class Workstation {
             }
             selectLayer(controls.layer);
             selectMaterial(0);
-            viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+            upload();
             auto& def=kSlots.at(controls.slot);
             ui.Project(project,set ? (variant==1 ? "Solar set equipped" : "Dusk set equipped") :
                        variant==0 ? std::string(def.label)+" removed" :
@@ -412,7 +455,12 @@ public:
             std::optional<CellHit> hit;
             if (controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
-            viewport->SetBrushPreview(brush,hit ? history.Preview(project,*hit,brush) : std::vector<Vec3i>{});
+            pollRig();
+            if (marker && !hit) {
+                SculptBrushState warning;
+                warning.active_tool=SculptTool::SubtractChisel;
+                viewport->SetBrushPreview(warning,{*marker});
+            } else viewport->SetBrushPreview(brush,hit ? history.Preview(project,*hit,brush) : std::vector<Vec3i>{});
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);
             ui.History(history);

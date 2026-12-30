@@ -161,6 +161,11 @@ struct RigIntegrityReport {
     uint32_t orphan_voxel_count = 0;
     bool allow_floating_voxels = false;
 
+    bool has_joint_bridge_warning = false;
+    std::optional<Vec3i> first_bridge, first_orphan;
+    std::string bridge_zone;
+    uint32_t visible_voxels = 0;
+
     bool IsValidForExport() const {
         return total_shell_voxels > 0 &&
                total_shell_voxels <= kMaxCharacterShellVoxels &&
@@ -255,6 +260,7 @@ enum class HeadItem { None, Crown, Circlet, Unsupported };
 class StudioCore {
 public:
     // 0 is empty, 1 and 2 select the catalog variants, 3 indicates unavailable.
+    static RigIntegrityReport ValidateRig(const StudioProject&);
     static int Equipped(const StudioProject&, Slot);
     bool Equip(StudioProject&, Slot, int variant);
     // Resolve the top visible layer. A unique edit duplicates the shared LUT entry.

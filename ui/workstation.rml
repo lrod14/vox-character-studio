@@ -142,8 +142,9 @@
 
     <div class="panel view">
         <div class="row segments tabs">
-            <button data-class-chosen="!layersopen" data-event-click="action('viewport')"><span>Viewport</span></button>
+            <button data-class-chosen="!layersopen &amp;&amp; !rigopen" data-event-click="action('viewport')"><span>Viewport</span></button>
             <button data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
+            <button data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
         </div>
         <div data-if="layersopen">
             <div class="pair row"><b>Layer stack</b><div class="spring"/>
@@ -173,7 +174,27 @@
             </div>
             <button class="set" data-event-click="action('exportpart')"><span>Export layer as JSON part</span></button>
         </div>
-        <div data-if="!layersopen">
+        <div data-if="rigopen">
+            <div class="pair row"><b>Rig integrity</b><span class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</span></div>
+            <div data-if="!rigbusy">
+                <div class="rule"/>
+                <div class="pair row"><span>Joint coverage</span><b>{{joints}} / 24</b></div>
+                <div class="pair row"><span>Visible cells</span><b>{{visiblecells}}</b></div>
+                <div class="pair row"><span>Stored voxels</span><b>{{count}} / 20,000</b></div>
+                <div class="rule"/>
+                <div class="pair row"><span>Bridge cells</span><b data-class-alert="bridges > 0">{{bridges}}</b></div>
+                <div class="muted" data-if="bridges == 0">No sculpt bridges detected</div>
+                <button class="slot" data-if="bridges > 0" data-event-click="action('findbridge')"><span>{{bridgezone}}</span><div class="spring"/><b>Locate</b></button>
+                <div class="rule"/>
+                <div class="pair row"><span>Detached cells</span><b data-class-alert="orphans > 0 &amp;&amp; !floating">{{orphans}}</b></div>
+                <div class="muted" data-if="floating">Floating voxels allowed</div>
+                <button class="slot" data-if="orphans > 0" data-event-click="action('findorphan')"><span>First detached cell</span><div class="spring"/><b>Locate</b></button>
+                <div class="rule"/>
+                <div class="muted">Checks visible geometry in the rest pose. Hidden layers still count toward storage.</div>
+                <button class="set" data-event-click="action('reset')"><span>Reset view</span></button>
+            </div>
+        </div>
+        <div data-if="!layersopen &amp;&amp; !rigopen">
         <div class="muted">Environment</div>
         <div class="lights">
             <button class="slot" data-class-chosen="environment == 0" data-event-click="action('light0')"><div class="orb env0"/><span>Starry Space</span><div class="spring"/><i data-if="environment == 0">&#xE73E;</i></button>
@@ -218,6 +239,7 @@
     </div>
     <div class="footer row">
         <div class="dot"/><span>{{status}}</span><div class="spring"/>
+        <div class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</div><div class="vr"/>
         <div>LOD 0</div><div class="vr"/><div>{{fps}} FPS</div>
     </div>
 </body>

@@ -19,6 +19,16 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     row.RegisterMember("locked",&LayerRow::locked);
     data.RegisterArray<std::vector<LayerRow>>();
     data.Bind("stack",&layers);
+    data.Bind("rigopen",&controls.rigOpen);
+    data.Bind("joints",&joints);
+    data.Bind("bridges",&bridges);
+    data.Bind("orphans",&orphans);
+    data.Bind("visiblecells",&visibleCells);
+    data.Bind("rigbusy",&rigBusy);
+    data.Bind("rigwarning",&rigWarning);
+    data.Bind("floating",&floating);
+    data.Bind("bridgezone",&bridgeZone);
+    data.Bind("rigstatus",&rigStatus);
     data.Bind("layersopen",&controls.layersOpen);
     data.Bind("selectedlayer",&controls.layer);
     data.Bind("layerstat",&layerStat);
@@ -163,6 +173,21 @@ void StudioUI::Status(std::string message) {
     status = std::move(message);
     model.DirtyVariable("status");
 }
+void StudioUI::Rig(const RigIntegrityReport* r) {
+    rigBusy=!r;
+    rigWarning=r && (!r->IsValidForExport() || !r->visible_voxels);
+    rigStatus=rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
+    if (r) {
+        joints=r->valid_joints;
+        bridges=r->joint_bridge_count;
+        orphans=r->orphan_voxel_count;
+        visibleCells=r->visible_voxels;
+        floating=r->allow_floating_voxels;
+        bridgeZone=r->bridge_zone;
+    }
+    model.DirtyAllVariables();
+}
+
 void StudioUI::History(const CommandHistory& history) {
     if (undoCount==int(history.UndoCount()) && redoCount==int(history.RedoCount())) return;
     undoCount=int(history.UndoCount());
