@@ -88,7 +88,7 @@ int main() try {
     StudioProject loaded;
     {
         auto model=p;
-        SculptHistory history;
+        CommandHistory history;
         auto [pos,source]=*cells.begin();
         Vec3i next{pos.x-1,pos.y,pos.z};
         CellHit hit{pos,next};
@@ -114,7 +114,7 @@ int main() try {
     }
     {
         auto model=p;
-        SculptHistory history;
+        CommandHistory history;
         auto a=cells.begin()->first; // outermost -X face
         CellHit hit{a,{a.x-1,a.y,a.z}};
         SculptBrushState brush{SculptTool::AddBrush,3,BrushShape::Cube,true};
@@ -159,7 +159,7 @@ int main() try {
         auto a=cells.begin()->first;
         Vec3i opposite{-a.x-1,a.y,a.z};
         CellHit hit{a,{a.x-1,a.y,a.z}};
-        SculptHistory history;
+        CommandHistory history;
         SculptBrushState brush{SculptTool::PaintColor,1,BrushShape::Cube,true};
         auto& paint=model.layers.at(5);
         auto base=core.MaterialAt(model,a,false);
@@ -190,7 +190,7 @@ int main() try {
     }
     {
         auto model=p;
-        SculptHistory history;
+        CommandHistory history;
         auto a=cells.begin()->first;
         auto face=[&](int n) { return CellHit{{a.x-n,a.y,a.z},{a.x-n-1,a.y,a.z}}; };
         SculptBrushState brush{SculptTool::AddBrush,3,BrushShape::Cube,true};
@@ -224,7 +224,7 @@ int main() try {
     }
     {
         auto model=p;
-        SculptHistory history;
+        CommandHistory history;
         auto a=cells.begin()->first;
         CellHit hit{a,{a.x-1,a.y,a.z}};
         check(!history.EditLayer(model,0,LayerAction::Clear),"keep last geometry");
@@ -249,6 +249,45 @@ int main() try {
               history.Undo(model) && core.Equipped(model,Slot::Arms)==1 && history.Redo(model) &&
               core.Equip(model,Slot::Arms,2),"clear paired sockets, undo and re-equip");
         std::cout << "Layer controls, history, socketed part export and reload passed.\n";
+    }
+    {
+        auto model=p;
+        CommandHistory history;
+        auto a=cells.begin()->first;
+        auto serialize=[&] {
+            check(core.SaveProjectJson(model,json),core.LastError());
+            std::ifstream in(json,std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in),{});
+        };
+        auto initial=serialize();
+        for (int step=0;step<10;++step) {
+            Vec3i next{a.x-1,a.y,a.z};
+            check(history.Apply(model,{a,next},SculptTool::AddBrush),"mixed stroke");
+            int index=history.MakeUnique(core,model,next);
+            check(index>=0,"mixed material assignment");
+            check(history.MakeUnique(core,model,next)==index,"repeat assignment");
+            auto material=model.material_lut.at(index);
+            material.roughness=.02f*(step+1);
+            check(history.EditMaterial(model,material),"mixed slider");
+            check(history.Equip(core,model,Slot::Head,1+step%2,true),"mixed set");
+            check(history.EditLayer(model,model.layers.size()-1,LayerAction::Visibility),"mixed visibility");
+            check(history.Equip(core,model,Slot::Head,0,true),"mixed removal");
+            a=next;
+        }
+        auto finalState=serialize();
+        check(history.UndoCount()==60,"six commands per iteration");
+        for (int i=0;i<60;++i) check(history.Undo(model),"mixed undo");
+        check(!history.Undo(model) && serialize()==initial && model.integrity.total_shell_voxels==cells.size(),
+              "restore initial project");
+        for (int i=0;i<60;++i) check(history.Redo(model),"mixed redo");
+        check(!history.Redo(model) && serialize()==finalState,"restore final project");
+        check(history.Undo(model) && history.EditLayer(model,model.layers.size()-1,LayerAction::Lock),
+              "branch from equipped state");
+        check(!history.Redo(model),"discard redo branch");
+        auto locked=serialize();
+        check(!history.Equip(core,model,Slot::Head,0,true) && history.UndoCount()==60 &&
+              serialize()==locked,"failed set preserves project and history");
+        std::cout << "60 mixed edits, full undo/redo and failed set rollback passed.\n";
     }
     auto dressed = p;
     check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());

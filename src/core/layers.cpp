@@ -49,7 +49,7 @@ public:
 };
 } // namespace
 
-bool SculptHistory::EditLayer(StudioProject& p,size_t index,LayerAction action) {
+bool CommandHistory::EditLayer(StudioProject& p,size_t index,LayerAction action) {
     if (index>=p.layers.size()) return false;
     auto& layer=p.layers[index];
     if (action==LayerAction::Clear) {
@@ -61,9 +61,7 @@ bool SculptHistory::EditLayer(StudioProject& p,size_t index,LayerAction action) 
         }
         if (layer.kind!=VoxelLayerKind::VoxelPaint && cells>=p.integrity.total_shell_voxels) return false;
     }
-    done.push_back(std::make_unique<LayerCommand>(index,action));
-    done.back()->Execute(p);
-    undone.clear();
+    Commit(p,std::make_unique<LayerCommand>(index,action));
     return true;
 }
 

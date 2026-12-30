@@ -13,6 +13,9 @@
         <button data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
         <button data-event-click="action('import')"><i>&#xE7B5;</i><span>Import .vox</span></button>
         <div class="spring"/>
+        <button class="history" data-class-empty="undos == 0" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
+        <button class="history" data-class-empty="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
+        <div class="vr"/>
         <button class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span>Save project</span></button>
     </div>
 
@@ -60,8 +63,8 @@
                 <span>X symmetry</span><div class="spring"/><div class="track"><div/></div>
             </button>
             <div class="rule"/>
-            <button class="slot row" data-event-click="action('undo')"><span>Undo</span><div class="spring"/><b>Ctrl + Z</b></button>
-            <button class="slot row" data-event-click="action('redo')"><span>Redo</span><div class="spring"/><b>Ctrl + Y</b></button>
+            <div class="pair row"><span>Orbit</span><b>Alt + drag</b></div>
+            <div class="pair row"><span>Pan</span><b>Right drag</b></div>
         </div>
         <div data-if="panel == 2">
             <div class="row matnav">

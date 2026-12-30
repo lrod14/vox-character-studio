@@ -35,6 +35,8 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("materials", &materials);
     data.Bind("swatches", &swatches);
     data.Bind("status", &status);
+    data.Bind("undos",&undoCount);
+    data.Bind("redos",&redoCount);
     data.Bind("fps", &fps);
     data.Bind("focus", &controls.focus);
     data.Bind("slot",&controls.slot);
@@ -160,6 +162,13 @@ void StudioUI::Controls(const ViewControls& c) {
 void StudioUI::Status(std::string message) {
     status = std::move(message);
     model.DirtyVariable("status");
+}
+void StudioUI::History(const CommandHistory& history) {
+    if (undoCount==int(history.UndoCount()) && redoCount==int(history.RedoCount())) return;
+    undoCount=int(history.UndoCount());
+    redoCount=int(history.RedoCount());
+    model.DirtyVariable("undos");
+    model.DirtyVariable("redos");
 }
 void StudioUI::Fps(int value) {
     fps = value;

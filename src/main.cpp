@@ -29,7 +29,7 @@ struct Platform : SystemInterface_GLFW {
 
 class Workstation {
     StudioCore core;
-    SculptHistory history;
+    CommandHistory history;
     SculptBrushState brush{SculptTool::AddBrush,1,BrushShape::Cube,false};
     StudioProject project;
     StudioUI ui;
@@ -43,6 +43,20 @@ class Workstation {
     bool screenshot{};
     int materialIndex=0;
     VoxelMaterialDef original;
+    std::optional<VoxelMaterialDef> previewMaterial;
+
+    void updateSliders(bool finish) {
+        auto value=previewMaterial ? *previewMaterial : project.material_lut.at(materialIndex);
+        if (ui.ApplySliders(value)) {
+            previewMaterial=value;
+            viewport->UpdateMaterial(value);
+            ui.Status("Updated "+value.display_name);
+        }
+        if (finish && previewMaterial) {
+            history.EditMaterial(project,*previewMaterial);
+            previewMaterial.reset();
+        }
+    }
     void selectMaterial(int i) {
         materialIndex=i;
         original=project.material_lut.at(i);
@@ -78,6 +92,7 @@ class Workstation {
 
     void replace(StudioProject next, const std::string& status) {
         history={};
+        previewMaterial.reset();
         project = std::move(next);
         controls.slot = 0;
         controls.layer=std::max(0,int(project.layers.size())-2);
@@ -128,7 +143,7 @@ class Workstation {
         }
     }
 
-    void refreshSculpt(const char* message) {
+    void refreshSculpt(const std::string& message) {
         if (controls.layer>=int(project.layers.size())) selectLayer(int(project.layers.size())-1);
         viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
         ui.Project(project,message);
@@ -192,10 +207,19 @@ class Workstation {
             else ui.Status("Click to apply the brush");
         } else if (action=="undo" || action=="redo") {
             bool undo=action=="undo";
+            std::string label=history.NextLabel(undo);
             auto size=project.layers.size();
             if (undo ? history.Undo(project) : history.Redo(project)) {
                 if (size!=project.layers.size()) selectLayer(controls.layer);
-                refreshSculpt(undo ? "Edit undone" : "Edit redone");
+                if (size_t(controls.socket)>=project.sockets.size()) controls.socket=0;
+                auto& lut=project.material_lut;
+                auto it=std::ranges::find(lut,brush.active_material_id,&VoxelMaterialDef::id);
+                if (it==lut.end() || it->key!=original.key) selectMaterial(0);
+                else {
+                    materialIndex=int(it-lut.begin());
+                    ui.SelectMaterial(project,materialIndex);
+                }
+                refreshSculpt(label+(undo ? " undone" : " redone"));
             } else ui.Status(undo ? "Nothing to undo" : "Nothing to redo");
         } else if (action == "details" || action == "assembly" || action == "materials") {
             controls.panel = action=="assembly" ? 0 : action=="details" ? 1 : 2;
@@ -205,7 +229,7 @@ class Workstation {
             int size=int(project.material_lut.size());
             selectMaterial((materialIndex+size+(action=="next"?1:-1))%size);
         } else if (action=="revert") {
-            project.material_lut.at(materialIndex)=original;
+            history.EditMaterial(project,original);
             viewport->UpdateMaterial(original);
             ui.Project(project,"Material reverted");
             ui.SelectMaterial(project,materialIndex);
@@ -217,16 +241,10 @@ class Workstation {
         } else if (action == "equip" || action == "remove" || action == "set") {
             bool set = action=="set";
             int variant = action=="remove" ? 0 : controls.selection;
-            auto next = project;
-            for (int i=0;i<int(Slot::Count);++i) {
-                if (!set && i!=controls.slot) continue;
-                if (!core.Equip(next,Slot(i),variant)) {
-                    ui.Status(core.LastError());
-                    return;
-                }
+            if (!history.Equip(core,project,Slot(controls.slot),variant,set)) {
+                ui.Status(core.LastError());
+                return;
             }
-            history={};
-            project=std::move(next);
             selectLayer(controls.layer);
             selectMaterial(0);
             viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
@@ -263,6 +281,7 @@ class Workstation {
         glfwSetMouseButtonCallback(window, [](GLFWwindow* w, int button, int action, int mods) {
             auto& a = app(w);
             RmlGLFW::ProcessMouseButtonCallback(a.context,button,action,mods);
+            if (button==GLFW_MOUSE_BUTTON_LEFT && action==GLFW_RELEASE) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
             if (a.controls.panel==3 && button==GLFW_MOUSE_BUTTON_LEFT && !(mods&GLFW_MOD_ALT)) {
@@ -292,9 +311,9 @@ class Workstation {
                 auto hit=a.pick();
                 if (!hit) { a.ui.Status("Click a voxel on the model"); return; }
                 bool unique=(mods&GLFW_MOD_CONTROL)!=0;
-                int index=a.core.MaterialAt(a.project,hit->position,unique);
+                int index=unique ? a.history.MakeUnique(a.core,a.project,hit->position) :
+                                   a.core.MaterialAt(a.project,hit->position,false);
                 if (index<0) { a.ui.Status(a.core.LastError()); return; }
-                if (unique) a.history={};
                 if (unique) a.viewport->UploadProjectVoxels(a.project,LodTier::Lod0_2_5cm);
                 a.selectMaterial(index);
                 a.ui.Project(a.project,unique ? "Single voxel material created" : "Shared material selected");
@@ -361,11 +380,8 @@ public:
         while (!glfwWindowShouldClose(window)) {
             const double frameStart = glfwGetTime();
             glfwPollEvents();
-            auto& material=project.material_lut.at(materialIndex);
-            if (ui.ApplySliders(material)) {
-                viewport->UpdateMaterial(material);
-                ui.Status("Updated "+material.display_name);
-            }
+            updateSliders(!pending.empty() || !dropped.empty() ||
+                          glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS);
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
             if (!dropped.empty()) {
                 try { openPath(std::exchange(dropped,{})); }
@@ -399,6 +415,7 @@ public:
             viewport->SetBrushPreview(brush,hit ? history.Preview(project,*hit,brush) : std::vector<Vec3i>{});
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);
+            ui.History(history);
             context->Update();
             renderer.BeginFrame();
             context->Render();

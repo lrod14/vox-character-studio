@@ -26,6 +26,7 @@ public:
     void Status(std::string message);
     void Controls(const ViewControls& controls);
     void PositionRuler(Ruler r, float dp, int height);
+    void History(const CommandHistory&);
     void Fps(int value);
 
 private:
@@ -42,6 +43,7 @@ private:
     int page{}, pages{};
     ViewControls controls;
     std::string name, source, count, meters, units, percent = "0%", status;
+    int undoCount{}, redoCount{};
     int sockets{}, materials{}, fps{}, equipped{};
     std::vector<std::string> swatches, worn;
     std::array<int,kSlots.size()> variants{};

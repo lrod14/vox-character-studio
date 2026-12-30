@@ -208,13 +208,26 @@ struct CellHit {
 
 enum class LayerAction { Visibility, Lock, Clear };
 
-class SculptHistory {
+class StudioCore;
+enum class Slot;
+
+class CommandHistory {
     std::vector<std::unique_ptr<IStudioCommand>> done, undone;
+    void Commit(StudioProject&,std::unique_ptr<IStudioCommand>);
 public:
     static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, SculptTool);
     bool EditLayer(StudioProject&, size_t index, LayerAction);
+    bool EditMaterial(StudioProject&,const VoxelMaterialDef&);
+    bool Equip(StudioCore&,StudioProject&,Slot,int variant,bool wholeSet=false);
+    int MakeUnique(StudioCore&,StudioProject&,Vec3i);
+    size_t UndoCount() const { return done.size(); }
+    size_t RedoCount() const { return undone.size(); }
+    const char* NextLabel(bool undo) const {
+        auto& commands=undo ? done : undone;
+        return commands.empty() ? "" : commands.back()->GetLabel();
+    }
     bool Undo(StudioProject&);
     bool Redo(StudioProject&);
 };

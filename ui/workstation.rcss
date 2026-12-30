@@ -146,3 +146,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .protected i { color: #ffbf80; }
 .clear { color: #ffb59e; height: 30dp; padding: 0 8dp; }
 .socketnav { margin-top: 8dp; text-align: center; font-size: 13dp; }
+
+.history { width: 88dp; padding: 0 3dp; font-size: 13dp; }
+.history i { margin-right: 6dp; color: #87dfff; }
+.history.empty, .history.empty i { color: #8294ad; }

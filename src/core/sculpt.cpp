@@ -31,7 +31,7 @@ Surface surface(const StudioProject& p, Vec3i pos) {
     return {};
 }
 
-// The host resets history when replacing the project or changing its layer layout.
+// Structural commands restore the layer order before earlier strokes replay.
 class SculptCommand final : public IStudioCommand {
     size_t layer;
     Vec3i pos;
@@ -201,7 +201,7 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
 }
 } // namespace
 
-std::vector<Vec3i> SculptHistory::Preview(const StudioProject& p, CellHit hit, const SculptBrushState& brush) {
+std::vector<Vec3i> CommandHistory::Preview(const StudioProject& p, CellHit hit, const SculptBrushState& brush) {
     std::vector<Vec3i> cells;
     if (brush.active_tool==SculptTool::Eyedropper) return {hit.position};
     for (auto& edit:plan(p,hit,brush).edits)
@@ -209,32 +209,15 @@ std::vector<Vec3i> SculptHistory::Preview(const StudioProject& p, CellHit hit, c
     return cells;
 }
 
-bool SculptHistory::Apply(StudioProject& p, CellHit hit, SculptTool tool) {
+bool CommandHistory::Apply(StudioProject& p, CellHit hit, SculptTool tool) {
     return Apply(p,hit,SculptBrushState{tool,1,BrushShape::Cube,false});
 }
 
-bool SculptHistory::Apply(StudioProject& p, CellHit hit, const SculptBrushState& brush) {
+bool CommandHistory::Apply(StudioProject& p, CellHit hit, const SculptBrushState& brush) {
     auto stroke=plan(p,hit,brush);
     if (stroke.edits.empty()) return false;
-    done.push_back(std::make_unique<Stroke>(std::move(stroke)));
-    done.back()->Execute(p);
-    undone.clear();
+    Commit(p,std::make_unique<Stroke>(std::move(stroke)));
     return true;
 }
 
-bool SculptHistory::Undo(StudioProject& p) {
-    if (done.empty()) return false;
-    done.back()->Undo(p);
-    undone.push_back(std::move(done.back()));
-    done.pop_back();
-    return true;
-}
-
-bool SculptHistory::Redo(StudioProject& p) {
-    if (undone.empty()) return false;
-    undone.back()->Execute(p);
-    done.push_back(std::move(undone.back()));
-    undone.pop_back();
-    return true;
-}
 } // namespace wol::studio

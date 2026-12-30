@@ -22,7 +22,7 @@ endmacro()
 set(JSON_BuildTests OFF CACHE BOOL "")
 studio_dependency(nlohmann_json nlohmann/json v3.12.0
     4B92EB0C06D10683F7447CE9406CB97CD4B453BE18D7279320F7B2F025C10187)
-add_library(StudioCore STATIC src/core/layers.cpp src/core/sculpt.cpp src/core/assembly.cpp src/core/project.cpp src/core/vox.cpp src/core/json.cpp)
+add_library(StudioCore STATIC src/core/history.cpp src/core/layers.cpp src/core/sculpt.cpp src/core/assembly.cpp src/core/project.cpp src/core/vox.cpp src/core/json.cpp)
 target_include_directories(StudioCore PUBLIC include)
 target_link_libraries(StudioCore PRIVATE nlohmann_json::nlohmann_json)
 if(BUILD_TESTING)
