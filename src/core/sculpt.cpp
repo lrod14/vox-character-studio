@@ -175,7 +175,7 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
                 voxel=side ? visibleVoxel(opposite,mirror(a)) : visibleVoxel(source,a);
             }
             auto previous=overlay!=p.layers.end() ? cellAt(*overlay,cell) : PackedVoxel{};
-            if (previous.material_id && (overlay->locked || (previous.flags&2))) continue;
+            if (previous.material_id && (!overlay->visible || overlay->locked || (previous.flags&2))) return {};
             if (paint && (previous.material_id ? previous : current.voxel).material_id==brush.active_material_id)
                 continue;
             // Remove an existing override before repainting or cutting its supporting cell.

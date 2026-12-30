@@ -225,7 +225,7 @@ class Workstation {
                     if (op==LayerAction::Clear) selectLayer(controls.layer);
                     refreshSculpt(op==LayerAction::Clear ? "Layer cleared. Ctrl + Z restores it" :
                                   op==LayerAction::Lock ? "Layer lock changed" : "Layer visibility changed");
-                } else ui.Status("Cannot clear a locked, empty or last geometry layer");
+                } else ui.Status("Cannot clear. Check locks, hidden paint and remaining geometry.");
             }
         } else if (action=="sculpt") {
             controls.panel=3;
@@ -345,9 +345,11 @@ class Workstation {
                         case SculptTool::SubtractChisel: a.refreshSculpt("Subtracted stroke"); break;
                         default: a.refreshSculpt("Added stroke"); break;
                     }
+                } else if (a.brush.symmetry_x) {
+                    a.ui.Status("No change. X symmetry needs editable surfaces on both sides.");
                 } else if (a.brush.active_tool==SculptTool::SmoothErode) {
                     a.ui.Status("No raised tips or corners to trim here");
-                } else a.ui.Status("No change. Check the material and brush target.");
+                } else a.ui.Status("No change. Check the target, material and hidden or locked paint.");
                 return;
             }
             if (a.controls.panel==2 && button==GLFW_MOUSE_BUTTON_LEFT && (mods & (GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))) {

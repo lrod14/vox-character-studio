@@ -104,6 +104,8 @@
           "visible",
           "locked"
         ],
+        "if": { "required": ["cuts"] },
+        "then": { "properties": { "kind": { "const": "custom_sculpt" } } },
         "properties": {
           "name": {
             "type": "string"
@@ -124,6 +126,17 @@
           },
           "locked": {
             "type": "boolean"
+          },
+          "cuts": {
+            "type": "array",
+            "maxItems": 20000,
+            "uniqueItems": true,
+            "items": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "type": "integer", "minimum": -8000000, "maximum": 8000007 }
+            }
           },
           "delta_blob_path": {
             "type": [

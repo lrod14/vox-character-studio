@@ -323,6 +323,33 @@ int main() try {
               core.ValidateRig(model).valid_joints<24,"hidden body loses coverage");
         std::cout << "Rig coverage, elbow warning, disconnected cells and undo passed.\n";
     }
+    {
+        auto model=p;
+        CommandHistory history;
+        auto base=cells.begin()->first;
+        Vec3i tip{base.x-1,base.y,base.z};
+        CellHit hit{tip,base};
+        check(history.Apply(model,{base,tip},SculptTool::AddBrush),"paint support");
+        SculptBrushState brush{SculptTool::PaintColor,1,BrushShape::Cube,false};
+        brush.active_material_id=model.material_lut[(core.MaterialAt(model,tip,false)+1)%3].id;
+        check(history.Apply(model,hit,brush),"paint addition");
+        auto paint=model.layers[5].bricks;
+        for (auto op:{LayerAction::Visibility,LayerAction::Lock}) {
+            check(history.EditLayer(model,5,op) && !history.EditLayer(model,4,LayerAction::Clear) &&
+                  !history.Apply(model,hit,SculptTool::SubtractChisel) && model.layers[5].bricks==paint &&
+                  history.Undo(model),"protect hidden or locked paint");
+        }
+        check(history.EditLayer(model,4,LayerAction::Clear) && model.layers[5].bricks.empty() &&
+              history.Undo(model) && model.layers[5].bricks==paint && history.Redo(model) &&
+              model.layers[5].bricks.empty(),"clear and restore supported paint");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.layers[5].bricks.empty(),"no stale paint on reload");
+        check(history.Apply(model,{base,tip},SculptTool::AddBrush) &&
+              core.MaterialAt(model,tip,false)==core.MaterialAt(model,base,false),"no paint resurrection");
+        brush.symmetry_x=true;
+        check(!history.Apply(model,hit,brush),"missing mirror rejects whole stroke");
+        std::cout << "Protected paint and reversible orphan cleanup passed.\n";
+    }
     auto dressed = p;
     check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
     check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");

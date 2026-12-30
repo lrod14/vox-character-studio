@@ -162,6 +162,7 @@ public:
         return hit;
     }
     void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells) override {
+        if (cells.size()>54) throw std::runtime_error("Brush exceeds preview capacity.");
         targets=cells;
         subtract=brush.active_tool==SculptTool::SubtractChisel || brush.active_tool==SculptTool::Erase ||
                  brush.active_tool==SculptTool::SmoothErode;
@@ -296,10 +297,14 @@ public:
             glUseProgram(wire);
             matrix(wire,"viewProj",projection*view);
             glUniform1i(glGetUniformLocation(wire,"cellCount"),int(targets.size()));
-            for (int i=0;i<int(targets.size());++i) {
-                auto c=targets[i];
-                glUniform3f(glGetUniformLocation(wire,"cells")+i,float(c.x),float(c.y),float(c.z));
+            std::array<GLfloat,54*3> coords{};
+            size_t i=0;
+            for (auto c:targets) {
+                coords[i++]=float(c.x);
+                coords[i++]=float(c.y);
+                coords[i++]=float(c.z);
             }
+            glUniform3fv(glGetUniformLocation(wire,"cells[0]"),GLsizei(targets.size()),coords.data());
             glUniform2f(glGetUniformLocation(wire,"screen"),float(width),float(height));
             glUniform1i(glGetUniformLocation(wire,"subtracting"),subtract);
             glDrawArraysInstanced(GL_TRIANGLES,0,72,GLsizei(2*targets.size()));
