@@ -29,7 +29,7 @@ public:
     void PositionRuler(Ruler r, float dp, int height);
     void Rig(const RigIntegrityReport*);
     void History(const CommandHistory&);
-    void Fps(int value);
+    void FrameStats(double fps, bool hidden);
 
 private:
     Rml::DataModelHandle model;
@@ -50,7 +50,8 @@ private:
     bool rigBusy=true, rigWarning=false, floating=false;
     std::string bridgeZone, rigStatus="Checking rig";
     int undoCount{}, redoCount{};
-    int sockets{}, materials{}, fps{}, equipped{};
+    int sockets{}, materials{}, equipped{};
+    std::string frameStats;
     std::vector<std::string> swatches, worn;
     std::array<int,kSlots.size()> variants{};
     std::array<int,8> sliders{}, previous{};

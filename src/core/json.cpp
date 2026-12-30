@@ -2,7 +2,9 @@
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <string_view>
 #include <set>
 
 namespace wol::studio {
@@ -106,20 +108,37 @@ StudioProject decode(const Json& data) {
     p.integrity.allow_floating_voxels = p.allow_floating_voxels;
     if (data.contains("modular_attachments")) data.at("modular_attachments").get_to(p.attached_modular_parts);
 
+    require(data.at("materials").is_array() && data.at("sockets").is_array() &&
+            data.at("layers").is_array(),"Expected inline project arrays.");
+    if (data.contains("rig_integrity")) {
+        const auto& rig=data.at("rig_integrity");
+        require(rig.is_object(),"Invalid optional rig summary.");
+        for (auto field:{"total_shell_voxels","joint_bridge_count","orphan_voxel_count","valid_joints"})
+            if (rig.contains(field)) number(rig.at(field),0,std::string_view(field)=="valid_joints" ? 24 : 20000);
+    }
     std::set<int> ids;
     for (auto& m : data.at("materials")) {
         int id = number(m.at("id"),1,255);
         require(ids.insert(id).second, "Duplicate material.");
+        require(m.at("albedo").is_array() && m.at("albedo").size()==3,"Invalid RGB triple.");
         p.material_lut.push_back({uint8_t(id), m.at("key"), m.at("name"), m.at("category"),
             m.at("albedo").get<std::array<float,3>>(), m.at("roughness"), m.at("metallic"),
             m.at("emissive"), m.at("translucency"), m.at("color_jitter")});
         validateMaterial(p.material_lut.back());
     }
+    std::set<std::string> socketIds;
     for (auto& s : data.at("sockets")) {
         auto& t = s.at("offset");
         auto& r = s.at("rotation");
-        p.sockets.push_back({s.at("id"), uint8_t(number(s.at("bone"),0,23)),
-            {t.at(0), t.at(1), t.at(2)}, {r.at(0), r.at(1), r.at(2)}});
+        auto id=s.at("id").get<std::string>();
+        require(!id.empty() && socketIds.insert(id).second && t.is_array() && t.size()==3 &&
+                r.is_array() && r.size()==3,"Invalid socket ID or transform.");
+        auto offset=[](const Json& v){return number(v,-8000000,8000007);};
+        Vec3f rotation{r.at(0),r.at(1),r.at(2)};
+        require(std::isfinite(rotation.x) && std::isfinite(rotation.y) && std::isfinite(rotation.z),
+                "Invalid socket rotation.");
+        p.sockets.push_back({id, uint8_t(number(s.at("bone"),0,23)),
+            {offset(t.at(0)),offset(t.at(1)),offset(t.at(2))},rotation});
     }
     uint32_t overrides=0;
     for (auto& l : data.at("layers")) {
@@ -139,12 +158,16 @@ StudioProject decode(const Json& data) {
                         "Invalid sculpt cut.");
             }
         }
+        require(l.at("bricks").is_array(),"Expected layer bricks.");
         for (auto& b : l.at("bricks")) {
             auto& c = b.at("coord");
+            require(c.is_array() && c.size()==3 && b.at("cells").is_array() &&
+                    b.at("cells").size()<=512,"Invalid brick.");
             SparseBrick8x8x8 brick;
             auto coord = [](auto& v) { return number(v, -1000000, 1000000); };
             brick.brick_coord = {coord(c.at(0)), coord(c.at(1)), coord(c.at(2))};
             for (auto& entry : b.at("cells")) {
+                require(entry.is_array() && entry.size()==5,"Invalid packed cell.");
                 int i = number(entry.at(0),0,511);
                 int material = number(entry.at(1),1,255);
                 require(ids.contains(material), "Unknown voxel material.");
@@ -170,10 +193,20 @@ bool StudioCore::SaveProjectJson(const StudioProject& p, const std::string& name
     last_error.clear();
     try {
         auto json = encode(p);
+        decode(json); // Reject invalid inline references before replacing a good save.
         auto dest = detail::path(name);
-        auto temp = dest;
-        temp += ".tmp";
-        require(!std::filesystem::exists(temp), "Temporary save file already exists.");
+        // Claim a private sibling directory atomically. A previous interrupted
+        // save (including the original .tmp file) remains available for recovery.
+        std::filesystem::path stage;
+        for (unsigned i=0;;++i) {
+            stage=dest;
+            stage+=".save-"+std::to_string(i)+".tmp";
+            std::error_code ec;
+            if (std::filesystem::create_directory(stage,ec)) break;
+            if (ec && ec!=std::errc::file_exists) throw std::filesystem::filesystem_error("Cannot stage save",stage,ec);
+        }
+        auto temp=stage/"project.json";
+        std::error_code cleanup;
         try {
             std::ofstream stream(temp, std::ios::binary);
             stream.exceptions(std::ios::badbit | std::ios::failbit);
@@ -181,10 +214,11 @@ bool StudioCore::SaveProjectJson(const StudioProject& p, const std::string& name
             stream.close();
             std::filesystem::rename(temp, dest);
         } catch (...) {
-            std::error_code ec;
-            std::filesystem::remove(temp, ec);
+            std::filesystem::remove(temp,cleanup);
+            std::filesystem::remove(stage,cleanup);
             throw;
         }
+        std::filesystem::remove(stage,cleanup);
         return true;
     } catch (const std::exception& e) {
         last_error = e.what();

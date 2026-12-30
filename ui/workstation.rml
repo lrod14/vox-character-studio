@@ -248,7 +248,7 @@
     <div class="footer row">
         <div class="dot"/><span>{{status}}</span><div class="spring"/>
         <div class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</div><div class="vr"/>
-        <div>LOD {{lod}} · {{spacing}}</div><div class="vr"/><div>{{fps}} FPS</div>
+        <div>LOD {{lod}} · {{spacing}}</div><div class="vr"/><div>{{framestats}}</div>
     </div>
 </body>
 </rml>

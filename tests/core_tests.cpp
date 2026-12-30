@@ -1,5 +1,6 @@
 #include "voxel_character_studio.hpp"
 #include <algorithm>
+#include <nlohmann/json.hpp>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -41,13 +42,13 @@ std::string chunk(std::string id, std::string bytes) {
 }
 std::string str(std::string s) { return word(int(s.size())) + s; }
 
-std::string fixture() {
+std::string fixture(int root=0,int rotation=4) {
     std::string colors(1024, 0);
     colors[0] = colors[3] = colors[5] = colors[7] = char(255);
-    auto nodes = chunk("nTRN",word(0)+word(0)+word(1)+word(-1)+word(-1)+word(1)+word(0)) +
+    auto nodes = chunk("nTRN",word(root)+word(0)+word(1)+word(-1)+word(-1)+word(1)+word(0)) +
                  chunk("nGRP",word(1)+word(0)+word(1)+word(2)) +
                  chunk("nTRN",word(2)+word(0)+word(3)+word(-1)+word(-1)+word(1)+
-                       word(2)+str("_t")+str("4 6 9")+str("_r")+str("4")) +
+                       word(2)+str("_t")+str("4 6 9")+str("_r")+str(std::to_string(rotation))) +
                  chunk("nSHP",word(3)+word(0)+word(1)+word(0)+word(0));
     auto chunks = chunk("SIZE",word(4)+word(5)+word(48)) +
                   chunk("XYZI",word(2)+std::string{1,1,3,1, 3,4,42,2}) +
@@ -127,6 +128,73 @@ int main() try {
     fs::create_directory(temp);
     auto json = (temp/"test.json").string(), vox = (temp/"test.vox").string();
     StudioProject loaded;
+    {
+        check(core.SaveProjectJson(p,json),core.LastError());
+        auto old=json+".tmp",stage=json+".save-0.tmp";
+        fs::create_directory(stage);
+        auto recovery=fs::path(stage)/"project.json";
+        std::ofstream(old)<<"legacy";
+        std::ofstream(recovery)<<"interrupted";
+        auto changed=p;
+        changed.asset_name="Recovered";
+        check(core.SaveProjectJson(changed,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.asset_name=="Recovered","save past interrupted files");
+        std::string a,b;
+        std::ifstream(old)>>a;
+        std::ifstream(recovery)>>b;
+        check(a=="legacy" && b=="interrupted" && !fs::exists(json+".save-1.tmp"),"preserve recovery data");
+        fs::remove(old);
+        fs::remove(recovery);
+        fs::remove(stage);
+        changed.material_lut.clear();
+        check(!core.SaveProjectJson(changed,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.asset_name=="Recovered","failed save preserves prior file");
+        using Json=nlohmann::json;
+        auto doc=Json::parse(std::ifstream(json));
+        auto reject=[&](Json bad) {
+            std::ofstream(json)<<bad;
+            check(!core.LoadProjectJson(json,loaded) && loaded.asset_name=="Recovered","invalid inline data");
+        };
+        auto bad=doc;
+        bad["materials"][0]["albedo"].push_back(0);
+        reject(bad);
+        bad=doc;
+        bad["sockets"][0]["offset"][0]=1.5;
+        reject(bad);
+        bad=doc;
+        bad["layers"][0]["bricks"][0]["cells"][0].push_back(0);
+        reject(bad);
+        bad=doc;
+        bad["rig_integrity"]={{"valid_joints",25}};
+        reject(bad);
+        doc["rig_integrity"]={{"valid_joints",0}};
+        std::ofstream(json)<<doc;
+        check(core.LoadProjectJson(json,loaded) && core.ValidateRig(loaded).valid_joints==24,"advisory rig summary");
+        std::cout<<"Interrupted saves and inline validation passed.\n";
+    }
+    {
+        auto shared=p;
+        auto& bricks=shared.layers[0].bricks;
+        bricks.clear();
+        for (int i=0;i<2;++i) {
+            auto& brick=bricks.emplace_back();
+            brick.brick_coord={-1,1,0};
+            brick.occupied_count=1;
+            brick.voxels[6+i]={uint8_t(i+1),128,uint8_t(15+i)};
+        }
+        shared.integrity.total_shell_voxels=2;
+        check(core.SaveProjectJson(shared,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        auto grid=BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells;
+        check(grid.size()==2 && grid.at({-2,8,0}).bone_id==15 && grid.at({-1,8,0}).bone_id==16 &&
+              core.MaterialAt(loaded,{-1,8,0},false)==1 && core.ValidateRig(loaded).visible_voxels==2,
+              "shared brick coordinate preserves distinct bones");
+        CommandHistory history;
+        check(history.Apply(loaded,{{-1,8,0},{0,8,0}},SculptTool::SubtractChisel) &&
+              core.MaterialAt(loaded,{-2,8,0},false)==0 && core.MaterialAt(loaded,{-1,8,0},false)<0 &&
+              history.Undo(loaded) && BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==grid,
+              "edit second bone and undo");
+        std::cout<<"Shared brick coordinate passed.\n";
+    }
     {
         auto model=p;
         CommandHistory history;
@@ -565,6 +633,18 @@ int main() try {
     check(core.SaveProjectJson(p,json), core.LastError());
     check(core.LoadProjectJson(json,loaded), core.LastError());
     check(p.layers[0].bricks == loaded.layers[0].bricks && loaded.sockets.size() == 10, "JSON roundtrip");
+    for (int height:{31,32,96,97}) {
+        auto model=p;
+        model.height_voxels=uint16_t(height);
+        check(core.SaveProjectJson(model,json)==(height==32 || height==96),"saved height limits");
+    }
+    std::ofstream(vox,std::ios::binary)<<fixture(77,17);
+    check(core.ImportVoxIntoProject(vox,{},loaded),core.LastError());
+    auto rotated=unpack(loaded);
+    check(rotated.at({1,0,1}).material_id==1 && rotated.at({-2,39,-1}).material_id==2,
+          "nonzero root and quarter turn");
+    std::ofstream(vox,std::ios::binary)<<fixture(77,128);
+    check(!core.ImportVoxIntoProject(vox,{},loaded),"invalid VOX rotation");
     std::ofstream(vox,std::ios::binary) << fixture();
     check(core.ImportVoxIntoProject(vox,{},p), core.LastError());
     auto g = unpack(p);

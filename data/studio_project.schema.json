@@ -10,9 +10,69 @@
     "voxel_scale_cm",
     "base_source",
     "height_voxels",
+    "materials",
+    "sockets",
     "layers"
   ],
+  "$defs": {
+    "unit": { "type": "number", "minimum": 0, "maximum": 1 },
+    "material": {
+      "type": "object",
+      "required": ["id", "key", "name", "category", "albedo", "roughness", "metallic", "emissive", "translucency", "color_jitter"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 1, "maximum": 255 },
+        "key": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "albedo": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/unit" } },
+        "roughness": { "$ref": "#/$defs/unit" },
+        "metallic": { "$ref": "#/$defs/unit" },
+        "translucency": { "$ref": "#/$defs/unit" },
+        "color_jitter": { "$ref": "#/$defs/unit" },
+        "emissive": { "type": "number", "minimum": 0, "maximum": 4 }
+      }
+    },
+    "socket": {
+      "type": "object",
+      "required": ["id", "bone", "offset", "rotation"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "bone": { "type": "integer", "minimum": 0, "maximum": 23 },
+        "offset": {
+          "type": "array", "minItems": 3, "maxItems": 3,
+          "items": { "type": "integer", "minimum": -8000000, "maximum": 8000007 }
+        },
+        "rotation": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+      }
+    },
+    "brick": {
+      "type": "object",
+      "required": ["coord", "cells"],
+      "properties": {
+        "coord": {
+          "type": "array", "minItems": 3, "maxItems": 3,
+          "items": { "type": "integer", "minimum": -1000000, "maximum": 1000000 }
+        },
+        "cells": {
+          "type": "array", "minItems": 1, "maxItems": 512,
+          "items": {
+            "description": "Local index, material ID, color jitter, rigid bone ID and flags. Studio checks material references and unique occupied positions across all bricks of a layer.",
+            "type": "array", "minItems": 5, "maxItems": 5,
+            "prefixItems": [
+              { "type": "integer", "minimum": 0, "maximum": 511 },
+              { "type": "integer", "minimum": 1, "maximum": 255 },
+              { "type": "integer", "minimum": 0, "maximum": 255 },
+              { "type": "integer", "minimum": 0, "maximum": 23 },
+              { "type": "integer", "minimum": 0, "maximum": 255 }
+            ]
+          }
+        }
+      }
+    }
+  },
   "properties": {
+    "materials": { "type": "array", "minItems": 1, "maxItems": 255, "items": { "$ref": "#/$defs/material" } },
+    "sockets": { "type": "array", "items": { "$ref": "#/$defs/socket" } },
     "schema_version": {
       "type": "string",
       "const": "0.5.0"
@@ -96,6 +156,7 @@
       }
     },
     "layers": {
+      "minItems": 1,
       "type": "array",
       "items": {
         "type": "object",
@@ -103,7 +164,8 @@
           "name",
           "kind",
           "visible",
-          "locked"
+          "locked",
+          "bricks"
         ],
         "if": { "required": ["cuts"] },
         "then": { "properties": { "kind": { "const": "custom_sculpt" } } },
@@ -139,12 +201,8 @@
               "items": { "type": "integer", "minimum": -8000000, "maximum": 8000007 }
             }
           },
-          "delta_blob_path": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
+          "bricks": { "type": "array", "items": { "$ref": "#/$defs/brick" } },
+          "delta_blob_path": { "type": "null" }
         }
       }
     },
@@ -168,21 +226,13 @@
       }
     },
     "rig_integrity": {
+      "description": "Optional advisory snapshot. Studio recomputes rig integrity from the current geometry before export.",
       "type": "object",
       "properties": {
-        "total_shell_voxels": {
-          "type": "integer",
-          "maximum": 20000
-        },
-        "valid_joints": {
-          "type": "integer"
-        },
-        "joint_bridge_count": {
-          "type": "integer"
-        },
-        "orphan_voxel_count": {
-          "type": "integer"
-        }
+        "total_shell_voxels": { "type": "integer", "minimum": 0, "maximum": 20000 },
+        "valid_joints": { "type": "integer", "minimum": 0, "maximum": 24 },
+        "joint_bridge_count": { "type": "integer", "minimum": 0, "maximum": 20000 },
+        "orphan_voxel_count": { "type": "integer", "minimum": 0, "maximum": 20000 }
       }
     }
   }

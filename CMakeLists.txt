@@ -31,7 +31,7 @@ target_include_directories(StudioCore PUBLIC include)
 target_link_libraries(StudioCore PRIVATE StudioLz4 nlohmann_json::nlohmann_json)
 if(BUILD_TESTING)
     add_executable(StudioCoreTests tests/core_tests.cpp)
-    target_link_libraries(StudioCoreTests PRIVATE StudioCore)
+    target_link_libraries(StudioCoreTests PRIVATE StudioCore nlohmann_json::nlohmann_json)
     add_test(NAME StudioCoreTests COMMAND StudioCoreTests)
 endif()
 

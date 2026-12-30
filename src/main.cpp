@@ -506,10 +506,12 @@ public:
             if (!warmed && now-start > .35) {
                 frames = 0; start = now; warmed = true;
             } else if (warmed && now-start >= 1.) {
-                int fps = int(std::round(frames/(now-start)));
-                ui.Fps(fps);
+                double fps=frames/(now-start);
+                ui.FrameStats(fps,!capture.empty());
                 if (captureMode) {
-                    logFile << width << " x " << height << "   " << fps << " FPS   "
+                    logFile << "Hidden capture (uncapped request, swap interval 0, no host limiter)   "
+                            << width << " x " << height << "   " << std::round(fps) << " FPS   "
+                            << 1000.0/fps << " ms/frame   "
                             << project.integrity.total_shell_voxels << " shell voxels\n";
                     if (glGetError() != GL_NO_ERROR) throw std::runtime_error("OpenGL error during capture.");
                     captureMode = false;
@@ -544,7 +546,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);
+    glfwSwapInterval(capture.empty() ? 1 : 0);
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress) || !GLAD_GL_VERSION_4_6)
         throw std::runtime_error("Could not load OpenGL 4.6.");
     logFile << glGetString(GL_RENDERER) << "   " << glGetString(GL_VERSION) << std::endl;

@@ -47,7 +47,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("status", &status);
     data.Bind("undos",&undoCount);
     data.Bind("redos",&redoCount);
-    data.Bind("fps", &fps);
+    data.Bind("framestats", &frameStats);
     data.Bind("lod",&controls.lod);
     data.Bind("spacing",&spacing);
     data.Bind("focus", &controls.focus);
@@ -199,9 +199,10 @@ void StudioUI::History(const CommandHistory& history) {
     model.DirtyVariable("undos");
     model.DirtyVariable("redos");
 }
-void StudioUI::Fps(int value) {
-    fps = value;
-    model.DirtyVariable("fps");
+void StudioUI::FrameStats(double fps,bool hidden) {
+    frameStats=std::format("{:.0f} FPS / {:.2f} ms / {}",fps,1000.0/fps,
+                           hidden ? "Hidden, uncapped request" : "VSync requested, 120 cap");
+    model.DirtyVariable("framestats");
 }
 void StudioUI::PositionRuler(Ruler r, float dp, int height) {
     auto* scale = doc->GetElementById("scale");
