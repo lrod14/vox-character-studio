@@ -163,7 +163,8 @@ public:
     }
     void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells) override {
         targets=cells;
-        subtract=brush.active_tool==SculptTool::SubtractChisel || brush.active_tool==SculptTool::Erase;
+        subtract=brush.active_tool==SculptTool::SubtractChisel || brush.active_tool==SculptTool::Erase ||
+                 brush.active_tool==SculptTool::SmoothErode;
     }
     float FramingHeight() const override { return frameHeight; }
     Ruler Measure() const override {

@@ -93,12 +93,30 @@ public:
 
 Vec3i mirror(Vec3i pos) { return {-pos.x-1,pos.y,pos.z}; }
 
+// Only trim exposed tips and corners with solid backing on the same segment.
+// A flat, hollow mannequin shell and straight ridges must survive smoothing.
+bool canErode(const StudioProject& p, Vec3i cell, Vec3i normal, uint8_t bone) {
+    auto at=[&](Vec3i delta,int sign) {
+        return surface(p,{cell.x+sign*delta.x,cell.y+sign*delta.y,cell.z+sign*delta.z});
+    };
+    auto backing=at(normal,-1);
+    if (!backing.layer || backing.voxel.bone_id!=bone || at(normal,1).layer) return false;
+    constexpr Vec3i axes[]={{1,0,0},{0,1,0},{0,0,1}};
+    for (auto axis:axes) {
+        if (axis.x*normal.x || axis.y*normal.y || axis.z*normal.z) continue;
+        if (at(axis,-1).layer && at(axis,1).layer) return false;
+    }
+    return true;
+}
+
 Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) {
-    bool add=brush.active_tool==SculptTool::AddBrush;
+    bool extrude=brush.active_tool==SculptTool::Extrude;
+    bool smooth=brush.active_tool==SculptTool::SmoothErode;
+    bool add=brush.active_tool==SculptTool::AddBrush || extrude;
     int n=brush.brush_size_voxels;
     bool paint=brush.active_tool==SculptTool::PaintColor;
     bool erase=brush.active_tool==SculptTool::Erase;
-    if ((!add && !paint && !erase && brush.active_tool!=SculptTool::SubtractChisel) || n<1 || n>3) return {};
+    if ((!add && !smooth && !paint && !erase && brush.active_tool!=SculptTool::SubtractChisel) || n<1 || n>3) return {};
     auto overlay=std::ranges::find(p.layers,VoxelLayerKind::VoxelPaint,&VoxelLayer::kind);
     if ((paint || erase) && (overlay==p.layers.end() || !overlay->visible || overlay->locked)) return {};
     if (paint && std::ranges::find(p.material_lut,brush.active_material_id,&VoxelMaterialDef::id)==p.material_lut.end())
@@ -116,16 +134,19 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
     auto opposite=brush.symmetry_x ? surface(p,mirror(a)) : Surface{};
     if (brush.symmetry_x && !editable(opposite)) return {};
 
-    // An addition inherits the visible material, while its bone comes from geometry.
-    if (add && overlay!=p.layers.end() && overlay->visible) {
-        if (auto v=cellAt(*overlay,a); v.material_id) source.voxel.material_id=v.material_id;
-        if (auto v=cellAt(*overlay,mirror(a)); v.material_id) opposite.voxel.material_id=v.material_id;
-    }
+    auto visibleVoxel=[&](Surface s,Vec3i pos) {
+        if (overlay!=p.layers.end() && overlay->visible) {
+            if (auto v=cellAt(*overlay,pos); v.material_id) s.voxel.material_id=v.material_id;
+        }
+        return s.voxel;
+    };
     // Anchor at the selected face. Add grows outwards, Subtract cuts inwards.
     Stroke stroke;
     std::set<Vec3i> seen;
     size_t cuts=l->cuts.size(), count=p.integrity.total_shell_voxels;
-    for (int depth=0;depth<n;++depth) for (int u=0;u<n;++u) for (int v=0;v<n;++v) {
+    // Face tools use just the contact slice of the brush, one grid step per click.
+    int slices=(extrude || smooth) ? 1 : n;
+    for (int depth=0;depth<slices;++depth) for (int u=0;u<n;++u) for (int v=0;v<n;++v) {
         auto square=[](int x){ return x*x; };
         int radius2=square(2*u-n+1)+square(2*v-n+1);
         if (brush.shape==BrushShape::Sphere && radius2+square(2*depth-n+1)>n*n) continue;
@@ -141,6 +162,18 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
             if (!seen.insert(cell).second) continue;
             auto current=surface(p,cell);
             if (add ? current.layer!=nullptr : !editable(current)) continue;
+            Vec3i outward{side ? -normal.x : normal.x,normal.y,normal.z};
+            if (smooth && !canErode(p,cell,outward,current.voxel.bone_id)) continue;
+            auto voxel=current.voxel;
+            if (extrude) {
+                // Each destination needs its own backing face. Never span gaps.
+                Vec3i base{cell.x-outward.x,cell.y-outward.y,cell.z-outward.z};
+                auto support=surface(p,base);
+                if (!editable(support)) continue;
+                voxel=visibleVoxel(support,base);
+            } else if (add) {
+                voxel=side ? visibleVoxel(opposite,mirror(a)) : visibleVoxel(source,a);
+            }
             auto previous=overlay!=p.layers.end() ? cellAt(*overlay,cell) : PackedVoxel{};
             if (previous.material_id && (overlay->locked || (previous.flags&2))) continue;
             if (paint && (previous.material_id ? previous : current.voxel).material_id==brush.active_material_id)
@@ -160,7 +193,6 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
             bool mask=!add && current.layer!=&*l;
             if ((mask && ++cuts>kMaxCharacterShellVoxels) ||
                 (add && ++count>kMaxCharacterShellVoxels)) return {};
-            auto voxel=add ? (side ? opposite : source).voxel : current.voxel;
             if (add) voxel.color_jitter=detail::jitterAt(cell);
             stroke.edits.emplace_back(l-p.layers.begin(),cell,voxel,add,mask);
         }

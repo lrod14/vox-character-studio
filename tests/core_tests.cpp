@@ -188,6 +188,40 @@ int main() try {
               history.Undo(model) && core.MaterialAt(model,a,false)==next,"restore painted cut");
         std::cout << "Mirrored paint, erase, sampling, history and reload passed.\n";
     }
+    {
+        auto model=p;
+        SculptHistory history;
+        auto a=cells.begin()->first;
+        auto face=[&](int n) { return CellHit{{a.x-n,a.y,a.z},{a.x-n-1,a.y,a.z}}; };
+        SculptBrushState brush{SculptTool::AddBrush,3,BrushShape::Cube,true};
+        check(history.Apply(model,face(0),brush),"build paired test blocks");
+        auto before=model.integrity.total_shell_voxels;
+        auto center=face(3).position;
+        int original=core.MaterialAt(model,center,false);
+        int color=(original+1)%3;
+        SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,true};
+        paint.active_material_id=model.material_lut[color].id;
+        check(history.Apply(model,face(3),paint),"paint block centers");
+        brush.active_tool=SculptTool::Extrude;
+        check(history.Preview(model,face(3),brush).size()==18 && history.Apply(model,face(3),brush) &&
+              model.integrity.total_shell_voxels==before+18,"extrude one plane on both sides");
+        auto tip=face(4).position;
+        check(core.MaterialAt(model,tip,false)==color &&
+              core.MaterialAt(model,{tip.x,tip.y+1,tip.z},false)==original,"per-face paint inheritance");
+        check(!history.Apply(model,face(3),brush),"blocked extrusion");
+        brush.active_tool=SculptTool::SmoothErode;
+        check(history.Preview(model,face(4),brush).size()==8 && history.Apply(model,face(4),brush) &&
+              model.integrity.total_shell_voxels==before+10,"trim only four corners per side");
+        check(core.MaterialAt(model,tip,false)==color && core.MaterialAt(model,{tip.x,tip.y+1,tip.z+1},false)<0,
+              "preserve center and remove corners");
+        check(history.Undo(model) && model.integrity.total_shell_voxels==before+18 && history.Redo(model),
+              "group mirrored erosion");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.layers[4].bricks==model.layers[4].bricks,"extrusion and erosion reload");
+        brush.active_tool=SculptTool::Extrude;
+        check(history.Preview(model,face(4),brush).size()==10,"skip unsupported extrusion cells");
+        std::cout << "Face extrusion, paint inheritance and mirrored erosion passed.\n";
+    }
     auto dressed = p;
     check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
     check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");

@@ -149,6 +149,8 @@ class Workstation {
             controls.tool=action.at(4)-'0';
             brush.active_tool=SculptTool(controls.tool);
             if (brush.active_tool==SculptTool::Eyedropper) ui.Status("Click a voxel to sample its material");
+            else if (brush.active_tool==SculptTool::Extrude) ui.Status("Extend the selected face by 2.5 cm per click");
+            else if (brush.active_tool==SculptTool::SmoothErode) ui.Status("Trim raised tips and corners with solid backing");
             else if (brush.active_tool==SculptTool::Erase) ui.Status("Erase paint to reveal the underlying material");
             else ui.Status("Click to apply the brush");
         } else if (action=="undo" || action=="redo") {
@@ -236,9 +238,13 @@ class Workstation {
                     switch (a.brush.active_tool) {
                         case SculptTool::PaintColor: a.refreshSculpt("Paint applied"); break;
                         case SculptTool::Erase: a.refreshSculpt("Paint erased"); break;
+                        case SculptTool::Extrude: a.refreshSculpt("Extended surface by 2.5 cm"); break;
+                        case SculptTool::SmoothErode: a.refreshSculpt("Trimmed raised edges"); break;
                         case SculptTool::SubtractChisel: a.refreshSculpt("Subtracted stroke"); break;
                         default: a.refreshSculpt("Added stroke"); break;
                     }
+                } else if (a.brush.active_tool==SculptTool::SmoothErode) {
+                    a.ui.Status("No raised tips or corners to trim here");
                 } else a.ui.Status("No change. Check the material and brush target.");
                 return;
             }
