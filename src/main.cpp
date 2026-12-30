@@ -83,7 +83,8 @@ class Workstation {
             ui.Status("Updated "+value.display_name);
         }
         if (finish && previewMaterial) {
-            history.EditMaterial(project,*previewMaterial);
+            if (history.EditMaterial(project,*previewMaterial) && controls.lod)
+                viewport->UploadProjectVoxels(project,LodTier(controls.lod));
             previewMaterial.reset();
         }
     }
@@ -285,7 +286,8 @@ class Workstation {
             selectMaterial((materialIndex+size+(action=="next"?1:-1))%size);
         } else if (action=="revert") {
             history.EditMaterial(project,original);
-            viewport->UpdateMaterial(original);
+            if (controls.lod) viewport->UploadProjectVoxels(project,LodTier(controls.lod));
+            else viewport->UpdateMaterial(original);
             ui.Project(project,"Material reverted");
             ui.SelectMaterial(project,materialIndex);
         } else if (action.starts_with("slot")) {

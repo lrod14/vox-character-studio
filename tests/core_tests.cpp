@@ -85,6 +85,25 @@ int main() try {
     }
     check(unpack(p)==cells,"LOD preserves source");
     {
+        auto scene=p;
+        scene.layers.resize(1);
+        scene.layers.front().bricks.assign(1,{});
+        auto& v=scene.layers.front().bricks.front().voxels;
+        auto sample=[&](LodTier tier) {return BuildLodPreview(scene,tier).cells.at({0,0,0});};
+        v[0]={1,100,3};
+        v[1]={3,110,6};
+        check(sample(LodTier::Lod1_5_0cm)==v[1],"eye tie");
+        scene.material_lut[0].emissive=1;
+        check(sample(LodTier::Lod1_5_0cm)==v[0],"emissive tie");
+        scene.material_lut[0].emissive=0;
+        v[1]={2,111,5};
+        scene.material_lut[1].metallic=.5f;
+        check(sample(LodTier::Lod1_5_0cm)==v[1],"metallic tie");
+        v[1]=v[8]=v[9]=v[0];
+        v[2]=v[16]={2,115,5};
+        check(sample(LodTier::Lod2_10_0cm)==v[2],"two sparse child cells outvote one dense cell");
+    }
+    {
         StudioProject scene;
         scene.layers.resize(3);
         for (auto& layer:scene.layers) layer.bricks.resize(1);
@@ -193,6 +212,23 @@ int main() try {
               core.MaterialAt(loaded,{-2,8,0},false)==0 && core.MaterialAt(loaded,{-1,8,0},false)<0 &&
               history.Undo(loaded) && BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==grid,
               "edit second bone and undo");
+        // Keep full rig coverage and add two deliberately floating samples
+        // to a separate brick coordinate shared by both rigid bindings.
+        auto full=p;
+        for (auto brick:bricks) {
+            brick.brick_coord={-10,1,0};
+            for (auto& v:brick.voxels) if (v.material_id) v.flags|=4;
+            full.layers.front().bricks.push_back(brick);
+            ++full.integrity.total_shell_voxels;
+        }
+        auto package=temp/"shared.WOLCHAR";
+        check(!core.ExportPair(full,(temp/".wolchar").string()),"extension without filename");
+        check(core.ExportPair(full,package.string()) && core.LoadRuntime(package.string(),loaded),core.LastError());
+        auto restored=BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells;
+        check(restored.at({-74,8,0}).bone_id==15 && restored.at({-73,8,0}).bone_id==16,
+              "runtime keeps both bones at one brick coordinate");
+        fs::remove(package);
+        fs::remove(temp/"shared.json");
         std::cout<<"Shared brick coordinate passed.\n";
     }
     {

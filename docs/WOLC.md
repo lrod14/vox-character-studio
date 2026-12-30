@@ -20,12 +20,18 @@ Triples are XYZ in right-handed model space, +Y up and +Z facing forward.
 
 | Section | Fields in stream order |
 | --- | --- |
-| Header | ASCII WOLC, u32 version 1, u32 flags (bit 0 allows floating cells), u32 level count 4, float 2.5 cm, float 0.025 m |
+| Header | ASCII WOLC, u32 version 1, u32 flags (bit 0 allows floating cells, bit 1 selects cascaded LODs), u32 level count 4, float 2.5 cm, float 0.025 m |
 | Model | Inclusive LOD 0 cell minimum and maximum as two i32 triples, u16 authored height in cells, text asset name |
 | Materials | u8 count, then each nonzero u8 ID, eight floats (RGB, roughness, metallic, emissive, translucency, jitter), text key, name and category |
 | Rest pose | u32 count 24, then each i32 parent (-1 for root), float triple absolute pivot in LOD 0 units, float triple Euler degrees (zero in v1) |
 | Sockets | u8 count, then text ID, u8 parent joint, i32 triple local offset in LOD 0 units, float triple local Euler degrees |
 | Levels 0 through 3 | Each has float meters per voxel, u32 occupied count, u32 raw bytes, u32 compressed bytes and one raw LZ4 block |
+
+New writers set bit 1. Each 2×2×2 reduction votes on material and bone together.
+Emissive samples win count ties, followed by metallic and eye details, then
+ascending material and bone IDs. Earlier v1 packages with bit 1 clear are
+checked with the original direct LOD 0 vote. On open, Studio regenerates
+their coarse previews with the current filter. Authored LOD 0 stays intact.
 
 Each decompressed block starts with a u32 brick count. Each brick stores a u8
 bone ID, i32 coordinate triple, u16 occupied count and that many records.

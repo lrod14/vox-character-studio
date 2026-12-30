@@ -212,6 +212,7 @@ bool StudioCore::SaveProjectJson(const StudioProject& p, const std::string& name
             stream.exceptions(std::ios::badbit | std::ios::failbit);
             stream << json.dump(2) << '\n';
             stream.close();
+            require(std::filesystem::file_size(temp)<=32*1024*1024,"Project exceeds the 32 MiB reload limit.");
             std::filesystem::rename(temp, dest);
         } catch (...) {
             std::filesystem::remove(temp,cleanup);

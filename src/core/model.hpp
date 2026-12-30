@@ -17,6 +17,7 @@ inline void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
 
+LodPreview buildLod(const StudioProject&, LodTier, bool legacyDirect);
 void validateMaterial(const VoxelMaterialDef&);
 StudioProject baseProject(uint16_t height);
 void removePartLayer(StudioProject& project, std::vector<VoxelLayer>::iterator layer);

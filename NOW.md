@@ -4,8 +4,9 @@
 - **Locked scale** — Studio v0.5 LOD 0 stays 0.025 m (70 voxels = 1.75 m). Reserve the 5.678 mm Hero Grid for v0.6. Carry explicit meters-per-voxel metadata in JSON and GPU-neutral .wolchar. No implicit rescaling or changes to World of Legend's native grid.
 - **Approved** — Live LOD preview, paired export and Studio reload passed visual inspection.
 - **Scope decision** — Skip World of Legend integration for M4 at user request. Engine loading remains unverified.
-- **Goal** — Resolve M1-01 through M1-05 with regression checks.
-- **Branch / PR** — feat/m4-runtime · [Draft PR #6](https://github.com/lrod14/vox-character-studio/pull/6)
+- **Status** — M4 frozen for merge approval. Release build, CTest, schema checks, Solar and Dusk round trips, OpenGL reloads and temporary build cleanup passed.
+- **Review** — Gemini found no blockers on bfe2de0. Follow-up tests cover extension handling and shared rigid bricks. The freeze also corrected LOD reduction and material tie priority. Earlier v1 packages remain readable.
+- **Branch / PR** — feat/m4-runtime · [PR #6](https://github.com/lrod14/vox-character-studio/pull/6)
 - **Try it** — Run [Studio-LOD.cmd](Studio-LOD.cmd), equip Solar, use Ctrl + E with a fresh name and open each file. See [WOLC v1](docs/WOLC.md).
 
 ## Independent QA debts closed after fixes and regression checks

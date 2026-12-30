@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cctype>
 #include <fstream>
 #include <sstream>
 
@@ -12,6 +13,7 @@ namespace {
 namespace fs = std::filesystem;
 using detail::require;
 using detail::Grid;
+constexpr uint32_t floatingFlag=1, cascadeFlag=2;
 static_assert(std::endian::native==std::endian::little && sizeof(float)==4);
 
 // WOLC v1 writes individual scalars, never compiler-dependent struct layouts.
@@ -150,7 +152,7 @@ void compile(const StudioProject& p,const fs::path& path) {
     Writer w{file};
     file.write("WOLC",4);
     w.scalar(uint32_t(1));
-    w.scalar(uint32_t(p.allow_floating_voxels));
+    w.scalar(cascadeFlag | (p.allow_floating_voxels ? floatingFlag : 0u));
     w.scalar(uint32_t(LodTier::Count));
     w.scalar(kBaseVoxelSizeCm);
     w.scalar(kBaseVoxelSizeMeters);
@@ -197,7 +199,7 @@ StudioProject readPackage(const fs::path& path) {
     Reader r(file);
     require(r.bytes(4)=="WOLC" && r.scalar<uint32_t>()==1,"Unsupported WOLC package.");
     auto flags=r.scalar<uint32_t>();
-    require(flags<=1 && r.scalar<uint32_t>()==4 && r.scalar<float>()==kBaseVoxelSizeCm &&
+    require((flags & ~(floatingFlag|cascadeFlag))==0 && r.scalar<uint32_t>()==4 && r.scalar<float>()==kBaseVoxelSizeCm &&
             r.scalar<float>()==kBaseVoxelSizeMeters,"Incompatible runtime grid.");
     auto lo=r.point(),hi=r.point();
     auto height=r.scalar<uint16_t>();
@@ -206,7 +208,7 @@ StudioProject readPackage(const fs::path& path) {
     p.base_source=BaseAssetSource::LoadedProject;
     p.asset_name=r.text();
     require(!p.asset_name.empty() && p.asset_name.size()<=64,"Invalid runtime name.");
-    p.allow_floating_voxels=flags!=0;
+    p.allow_floating_voxels=(flags&floatingFlag)!=0;
     std::set<uint8_t> ids;
     for (int n=r.scalar<uint8_t>();n>0;--n) {
         auto& m=p.material_lut.emplace_back();
@@ -242,7 +244,7 @@ StudioProject readPackage(const fs::path& path) {
         require(LZ4_decompress_safe(block.data(),raw.data(),int(size),int(length))==int(length),
                 "Corrupt runtime brick block.");
         if (!i) unpackBase(p,raw,count);
-        auto lod=BuildLodPreview(p,LodTier(i));
+        auto lod=detail::buildLod(p,LodTier(i),(flags&cascadeFlag)==0);
         require(lod.meters_per_voxel==scale && lod.cells.size()==count && pack(lod.cells)==raw,
                 "Stored LOD does not match the visible character.");
         if (!i) require(bounds(lod.cells)==std::pair{lo,hi},"Invalid runtime bounds.");
@@ -271,7 +273,9 @@ bool StudioCore::ExportPair(const StudioProject& p,const std::string& name) cons
         auto package=detail::path(name);
         auto json=package;
         json.replace_extension(".json");
-        require(package.extension()==".wolchar","Choose a .wolchar filename.");
+        auto extension=package.extension().generic_u8string();
+        for (auto& c:extension) c=char8_t(std::tolower(static_cast<unsigned char>(c)));
+        require(extension==u8".wolchar" && !package.stem().empty(),"Choose a .wolchar filename.");
         require(!fs::exists(package) && !fs::exists(json),"Choose a new name. A paired file already exists.");
         auto stage=package;
         stage+=".staging";

@@ -3,7 +3,32 @@
 #include <cmath>
 
 namespace wol::studio {
-LodPreview BuildLodPreview(const StudioProject& p, LodTier tier) {
+namespace {
+void reduce(detail::Grid& cells,int shift,const std::array<int,256>& priority,bool legacy) {
+    // Each candidate is a real rigid binding. Signed shifts floor negative coordinates.
+    struct Vote { int count{},rank{}; PackedVoxel sample{}; };
+    using Binding=std::pair<uint8_t,uint8_t>;
+    std::map<Vec3i,std::map<Binding,Vote>> bins;
+    for (const auto& [pos,v]:cells) {
+        Vec3i q{pos.x>>shift,pos.y>>shift,pos.z>>shift};
+        auto& vote=bins[q][{v.material_id,v.bone_id}];
+        int rank=legacy ? 0 : (v.flags&1) ? 2 : priority[v.material_id];
+        if (++vote.count==1 || rank>vote.rank) {
+            vote.rank=rank;
+            vote.sample=v;
+        }
+    }
+    cells.clear();
+    for (const auto& [pos,votes]:bins) {
+        auto winner=std::ranges::max_element(votes,{},[](const auto& entry){
+            return std::pair{entry.second.count,entry.second.rank};
+        });
+        cells.emplace(pos,winner->second.sample);
+    }
+}
+} // namespace
+
+LodPreview detail::buildLod(const StudioProject& p, LodTier tier,bool legacyDirect) {
     detail::require(tier<LodTier::Count,"Invalid preview LOD.");
     const int shift=int(tier);
     LodPreview result{kBaseVoxelSizeMeters*(1<<shift),p.height_voxels*kBaseVoxelSizeMeters,{}};
@@ -29,22 +54,17 @@ LodPreview BuildLodPreview(const StudioProject& p, LodTier tier) {
             3*kBaseVoxelSizeMeters*std::max(std::abs(pos.x+.5f),std::abs(pos.z+.5f)));
     if (!shift) return result;
 
-    // Always vote directly from the visible shell. Signed shifts round down
-    // across the mirror plane. Keep a real source sample for each rigid pair.
-    struct Vote { int count{}; PackedVoxel sample{}; };
-    using Binding=std::pair<uint8_t,uint8_t>;
-    std::map<Vec3i,std::map<Binding,Vote>> bins;
-    for (const auto& [pos,v]:cells) {
-        Vec3i q{pos.x>>shift,pos.y>>shift,pos.z>>shift};
-        auto& vote=bins[q][{v.material_id,v.bone_id}];
-        if (++vote.count==1) vote.sample=v;
+    std::array<int,256> priority{};
+    for (const auto& m:p.material_lut) {
+        bool eye=m.key=="inset" || m.key=="eye" || m.category=="eye";
+        priority[m.id]=m.emissive>0 ? 2 : (eye || m.metallic>0 ? 1 : 0);
     }
-    cells.clear();
-    for (const auto& [pos,votes]:bins) {
-        // Ordered keys break ties consistently across layers and frames.
-        auto winner=std::ranges::max_element(votes,{},[](const auto& entry){return entry.second.count;});
-        cells.emplace(pos,winner->second.sample);
-    }
+    if (legacyDirect) reduce(cells,shift,priority,true);
+    else for (int i=0;i<shift;++i) reduce(cells,1,priority,false);
     return result;
+}
+
+LodPreview BuildLodPreview(const StudioProject& p,LodTier tier) {
+    return detail::buildLod(p,tier,false);
 }
 } // namespace wol::studio
