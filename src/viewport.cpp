@@ -170,7 +170,7 @@ public:
     }
 
     void UploadProjectVoxels(const StudioProject& p, LodTier tier) override {
-        if (tier != LodTier::Lod0_2_5cm) throw std::runtime_error("M1 supports LOD 0 only.");
+        if (tier != LodTier::Lod0_2_5cm) throw std::runtime_error("Studio currently supports LOD 0 only.");
         std::array<Material,256> lut{};
         for (auto& m : p.material_lut) {
             auto rgb = m.albedo_rgb;

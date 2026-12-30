@@ -2,10 +2,10 @@
 
 - **Goal:** Edit voxel materials live and compare the outfit under all five lighting presets.
 - **Done when:** Color and surface changes preview immediately and survive JSON reload. All five environments change illumination.
-- **Status:** M1 approved and closed via PR #2 at c409c6d. User checked and approved all M2 headwear inspection points at 2ae90fb. User inspected the combined outfit and verified project save/reopen. M2 relaunch verified. Material and lighting Release build ready for inspection.
+- **Status:** M1 closed in PR #2 at c409c6d. User approved all M2 visual checks at 528ecd2, including picking, lighting and project reopen.
 - **Try it:** Run [Studio-Assembly.cmd](Studio-Assembly.cmd) in this worktree. Equip a set, open Materials and select a lighting preset.
-- **Remaining M2 scope:** Visual inspection of materials and lighting. Freeze audit and merge pending.
-- **Branch / PR:** feat/m2-assembly · [draft PR #3](https://github.com/lrod14/vox-character-studio/pull/3)
+- **Freeze:** Independent Gemini review approved 528ecd2 with minor follow-ups. Fixed palette cleanup, emissive packing, material ranges and launcher freshness. Clean Release, core tests, JSON reopen and hidden GL launch passed. Merge requires explicit approval.
+- **Branch / PR:** feat/m2-assembly · [PR #3](https://github.com/lrod14/vox-character-studio/pull/3)
 
 ## Open items from independent QA
 

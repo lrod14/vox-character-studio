@@ -7,6 +7,9 @@
 namespace wol::studio {
 void StudioUI::Initialize(Rml::Context& context, const std::string& file,
                           std::function<void(std::string)> dispatch) {
+    // RmlUi evaluates bindings while loading the document, before Project().
+    worn.resize(kSlots.size());
+    sample="#ffffff";
     auto data = context.CreateDataModel("studio");
     data.RegisterArray<std::vector<std::string>>();
     data.Bind("title", &name);

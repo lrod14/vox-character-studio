@@ -18,6 +18,7 @@ inline void require(bool ok, const char* message) {
 }
 
 StudioProject baseProject(uint16_t height);
+void removePartLayer(StudioProject& project, std::vector<VoxelLayer>::iterator layer);
 void packShell(StudioProject& project, const Grid& solid, bool jointCaps);
 uint8_t nearestBone(Vec3i point, int height);
 uint8_t jitterAt(Vec3i point);

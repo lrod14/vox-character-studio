@@ -124,6 +124,44 @@ int main() try {
     check(core.Equip(edited,Slot::Head,2) &&
           std::find(edited.material_lut.begin(),edited.material_lut.end(),custom)!=edited.material_lut.end(),
           "retain edited headwear material");
+    // An isolated outfit cell survives reload but must not consume an ID
+    // forever once its owning part has been replaced.
+    for (Slot slot : {Slot::Head,Slot::Back}) {
+        auto kit=p;
+        check(core.Equip(kit,slot,1),"equip for isolation");
+        auto& b=kit.layers.back().bricks.front();
+        auto c=b.brick_coord;
+        int i=0;
+        while (i<512 && !b.voxels[i].material_id) ++i;
+        check(i<512,"empty kit brick");
+        Vec3i pos{8*c.x+i%8,8*c.y+i/8%8,8*c.z+i/64};
+        int entry=core.MaterialAt(kit,pos,true);
+        check(entry>=0,"isolate outfit cell");
+        kit.material_lut.at(entry).emissive=1.5f;
+        check(core.SaveProjectJson(kit,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        check(loaded.material_lut.at(core.MaterialAt(loaded,pos,false)).emissive==1.5f,"outfit edit reload");
+        check(core.Equip(loaded,slot,2) && core.Equip(loaded,slot,0),"replace and remove edited part");
+        check(loaded.material_lut==p.material_lut,"orphaned single-voxel material after swap");
+    }
+    auto shield=p;
+    check(core.Equip(shield,Slot::Offhand,1),"equip shield");
+    int gem=core.MaterialAt(shield,{16,31,6},false);
+    check(gem>=0 && shield.material_lut.at(gem).emissive>0,"enclosed shield crystal");
+    shield.layers.back().locked=true;
+    check(!core.Equip(shield,Slot::Offhand,2) && core.Equipped(shield,Slot::Offhand)==1,"locked swap");
+    auto invalid=p;
+    invalid.material_lut.front().translucency=-2.f;
+    check(!core.SaveProjectJson(invalid,json),"reject negative translucency");
+    std::ifstream saved(json,std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(saved)),{});
+    saved.close();
+    std::string field="\"emissive\": ";
+    auto start=bytes.find(field);
+    check(start!=std::string::npos,"material field");
+    start+=field.size();
+    bytes.replace(start,bytes.find(',',start)-start,"50.0");
+    std::ofstream(json,std::ios::binary)<<bytes;
+    check(!core.LoadProjectJson(json,loaded) && loaded.material_lut==p.material_lut,"reject invalid emission atomically");
     auto shifted=p;
     for (auto& socket:shifted.sockets)
         if (socket.socket_id=="socket_back") socket.local_voxel_offset.z-=8;

@@ -29,6 +29,20 @@ StudioProject baseProject(uint16_t height) {
     return project;
 }
 
+void removePartLayer(StudioProject& p, std::vector<VoxelLayer>::iterator layer) {
+    std::array<bool,256> orphan{};
+    for (auto& b:layer->bricks) {
+        p.integrity.total_shell_voxels-=b.occupied_count;
+        for (auto v:b.voxels) orphan[v.material_id]=true;
+    }
+    p.layers.erase(layer);
+    for (auto& remaining:p.layers) for (auto& b:remaining.bricks)
+        for (auto v:b.voxels) orphan[v.material_id]=false;
+    std::erase_if(p.material_lut,[&](const auto& m) {
+        return orphan[m.id] && m.key=="voxel_"+std::to_string(m.id);
+    });
+}
+
 uint8_t jitterAt(Vec3i p) {
     uint32_t h = p.x * 73856093u ^ p.y * 19349663u ^ p.z * 83492791u;
     return uint8_t((h ^ (h >> 16)) * 0x45d9f3bu >> 24);
@@ -224,8 +238,7 @@ bool StudioCore::SetHeadItem(StudioProject& project, HeadItem item) {
         if (current != HeadItem::None) {
             detail::require(layer != p.layers.end() && layer->kind == VoxelLayerKind::ModularOutfit &&
                             !layer->locked, "Headwear layer missing or locked.");
-            for (auto& b : layer->bricks) p.integrity.total_shell_voxels -= b.occupied_count;
-            p.layers.erase(layer);
+            detail::removePartLayer(p,layer);
             std::array<bool,256> used{};
             for (auto& l : p.layers) for (auto& b : l.bricks)
                 for (auto v : b.voxels) used[v.material_id] = true;
@@ -261,6 +274,7 @@ bool StudioCore::SetHeadItem(StudioProject& project, HeadItem item) {
                 }
             }
             StudioProject kit;
+            kit.material_lut=p.material_lut;
             kit.layers.push_back({layerName,VoxelLayerKind::ModularOutfit});
             kit.integrity.total_shell_voxels = p.integrity.total_shell_voxels;
             detail::packShell(kit,solid,false);

@@ -182,8 +182,7 @@ bool StudioCore::Equip(StudioProject& project, Slot slot, int variant) {
         if (current) {
             require(old!=p.layers.end() && old->kind==VoxelLayerKind::ModularOutfit && !old->locked,
                     "Outfit layer missing or locked.");
-            for (auto& b : old->bricks) p.integrity.total_shell_voxels-=b.occupied_count;
-            p.layers.erase(old);
+            detail::removePartLayer(p,old);
             p.attached_modular_parts.erase(def.socket);
             if (slot==Slot::Arms) p.attached_modular_parts.erase("socket_shoulder_r");
         }
@@ -197,6 +196,11 @@ bool StudioCore::Equip(StudioProject& project, Slot slot, int variant) {
             }
             auto grid=generate(p,slot,variant==2);
             StudioProject kit;
+            // Retain enclosed emissive and translucent cells, including edited materials.
+            kit.material_lut=p.material_lut;
+            for (auto& m:palette)
+                if (std::ranges::find(kit.material_lut,m.id,&VoxelMaterialDef::id)==kit.material_lut.end())
+                    kit.material_lut.push_back(m);
             kit.layers.push_back({name,VoxelLayerKind::ModularOutfit});
             kit.integrity.total_shell_voxels=p.integrity.total_shell_voxels;
             detail::packShell(kit,grid,true);

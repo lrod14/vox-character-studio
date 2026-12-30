@@ -1,6 +1,6 @@
 # Run the M2 Assembly workstation
 
-Double-click [Studio-Assembly.cmd](../Studio-Assembly.cmd) in the M2 worktree. The window title should say **M2 Assembly**. Each checkout runs its own build. The launcher uses the local `studio.cmd` and rebuilds if the executable or Assembly UI is missing. After code changes, close the studio and run `build.cmd` to rebuild and run the focused core checks.
+Double-click [Studio-Assembly.cmd](../Studio-Assembly.cmd) in the M2 worktree. The window title should say **M2 Assembly**. Each checkout runs its own build. The launcher uses the local `studio.cmd` and rebuilds when the executable is missing, source files are newer, or the packaged UI or shaders differ. After code changes, close the studio and run `build.cmd` to rebuild and run the focused core checks.
 
 Select **Assembly → Equip set** to dress a new mannequin. To restore a saved outfit, open its JSON project with Ctrl+O.
 

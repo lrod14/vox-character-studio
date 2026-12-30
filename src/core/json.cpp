@@ -33,6 +33,13 @@ void validateMetadata(const StudioProject& p) {
             "Studio projects require 32 to 96 voxels in height. Import with Normalize to 70 to save this model.");
 }
 
+void validateMaterial(const VoxelMaterialDef& m) {
+    auto unit=[](float v){ return v>=0.f && v<=1.f; };
+    require(std::ranges::all_of(m.albedo_rgb,unit) && unit(m.roughness) && unit(m.metallic) &&
+            unit(m.translucency) && unit(m.color_jitter) && m.emissive>=0.f && m.emissive<=4.f,
+            "Material properties must be between 0 and 1, except emission (0 to 4).");
+}
+
 Json encode(const StudioProject& p) {
     validateMetadata(p);
     Json result = {{"schema_version",p.schema_version}, {"asset_name",p.asset_name},
@@ -43,6 +50,7 @@ Json encode(const StudioProject& p) {
         {"layers",Json::array()}, {"materials",Json::array()}, {"sockets",Json::array()}};
     if (p.imported_source_path) result["imported_source_path"] = *p.imported_source_path;
     for (auto& m : p.material_lut) {
+        validateMaterial(m);
         result["materials"].push_back({{"id",m.id}, {"key",m.key}, {"name",m.display_name},
             {"category",m.category}, {"albedo",m.albedo_rgb}, {"roughness",m.roughness},
             {"metallic",m.metallic}, {"emissive",m.emissive}, {"translucency",m.translucency},
@@ -98,6 +106,7 @@ StudioProject decode(const Json& data) {
         p.material_lut.push_back({uint8_t(id), m.at("key"), m.at("name"), m.at("category"),
             m.at("albedo").get<std::array<float,3>>(), m.at("roughness"), m.at("metallic"),
             m.at("emissive"), m.at("translucency"), m.at("color_jitter")});
+        validateMaterial(p.material_lut.back());
     }
     for (auto& s : data.at("sockets")) {
         auto& t = s.at("offset");
