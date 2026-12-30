@@ -76,6 +76,9 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .segments { background-color: #080f1b; border-radius: 8dp; padding: 4dp; margin: 9dp 0 10dp; }
 .segments button { padding: 0 11dp; height: 30dp; flex-grow: 1; font-size: 13dp; font-weight: normal; color: #b6c3d8; }
 .segments .chosen { background-color: #244766; color: #9ee4ff; }
+.lod button { padding: 0 5dp; }
+.view .rule { margin: 11dp 0; }
+.view .muted b { color: #9ee4ff; }
 .switch { width: 100%; padding: 0; height: 36dp; font-weight: normal; }
 .switch i { color: #97abc7; }
 .switch .track { width: 33dp; height: 18dp; border-radius: 10dp; margin: 0; }

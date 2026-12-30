@@ -7,7 +7,7 @@
     <div class="header row">
         <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
         <div class="brand">Voxel Character Studio</div>
-        <div class="version">v0.5.0 · M3 Sculpting</div>
+        <div class="version">v0.5.0 · M4 Runtime</div>
         <div class="vr"/>
         <button data-event-click="action('new')"><i>&#xE710;</i><span>New</span></button>
         <button data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
@@ -16,6 +16,7 @@
         <button class="history" data-class-empty="undos == 0" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
         <button class="history" data-class-empty="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
         <div class="vr"/>
+        <button data-event-click="action('pair')"><span>Export pair</span></button>
         <button class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span>Save project</span></button>
     </div>
 
@@ -98,11 +99,11 @@
         <div class="muted">{{source}}</div>
         <div class="rule"/>
         <div class="pair row"><span>Height</span><b>{{meters}}</b></div>
-        <div class="pair row"><span>Voxel size</span><b>2.5 cm</b></div>
+        <div class="pair row"><span>LOD 0 voxel</span><b>2.5 cm</b></div>
         <div class="pair row"><span>Rig</span><b>24 joints</b></div>
         <div class="pair row"><span>Sockets</span><b>{{sockets}}</b></div>
         <div class="rule"/>
-        <div class="pair row"><span>Shell voxels</span><div class="row"><b>{{count}}</b><span class="dim"> / 20,000</span></div></div>
+        <div class="pair row"><span>LOD 0 storage</span><div class="row"><b>{{count}}</b><span class="dim"> / 20,000</span></div></div>
         <div class="track"><div class="fill" data-style-width="percent"/></div>
         <div class="rule"/>
         <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
@@ -195,6 +196,13 @@
             </div>
         </div>
         <div data-if="!layersopen &amp;&amp; !rigopen">
+        <div class="row muted"><span>Level of detail</span><div class="spring"/><b>{{spacing}}</b></div>
+        <div class="lod segments row">
+            <button data-class-chosen="lod == 0" data-event-click="action('lod0')"><span>LOD 0</span></button>
+            <button data-class-chosen="lod == 1" data-event-click="action('lod1')"><span>LOD 1</span></button>
+            <button data-class-chosen="lod == 2" data-event-click="action('lod2')"><span>LOD 2</span></button>
+            <button data-class-chosen="lod == 3" data-event-click="action('lod3')"><span>LOD 3</span></button>
+        </div>
         <div class="muted">Environment</div>
         <div class="lights">
             <button class="slot" data-class-chosen="environment == 0" data-event-click="action('light0')"><div class="orb env0"/><span>Starry Space</span><div class="spring"/><i data-if="environment == 0">&#xE73E;</i></button>
@@ -229,7 +237,7 @@
         <div class="mark" style="top:30%"/><div class="mark" style="top:40%"/><div class="mark mid"/>
         <div class="mark" style="top:60%"/><div class="mark" style="top:70%"/><div class="mark" style="top:80%"/>
         <div class="mark" style="top:90%"/><div class="mark last"/>
-        <div class="measurement"><b>{{meters}}</b><div>{{units}} voxels</div></div>
+        <div class="measurement"><b>{{meters}}</b><div>{{units}} at LOD 0</div></div>
     </div>
     <div class="dock row">
         <div class="row"><i>&#xE7AD;</i><span data-if="panel != 3">Drag to orbit</span><span data-if="panel == 3">Alt + drag</span></div>
@@ -240,7 +248,7 @@
     <div class="footer row">
         <div class="dot"/><span>{{status}}</span><div class="spring"/>
         <div class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</div><div class="vr"/>
-        <div>LOD 0</div><div class="vr"/><div>{{fps}} FPS</div>
+        <div>LOD {{lod}} · {{spacing}}</div><div class="vr"/><div>{{framestats}}</div>
     </div>
 </body>
 </rml>

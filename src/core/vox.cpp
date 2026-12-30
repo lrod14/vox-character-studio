@@ -147,7 +147,13 @@ struct Scene {
                 n.layer = int(r.u32());
                 require(r.u32() > 0, "Missing VOX transform.");
                 auto d = r.dict();
-                if (d.contains("_r")) n.rotation = std::stoi(d["_r"]);
+                if (d.contains("_r")) {
+                    const auto& value=d.at("_r");
+                    auto end=value.data()+value.size();
+                    auto [ptr,ec]=std::from_chars(value.data(),end,n.rotation);
+                    require(ec==std::errc{} && ptr==end && n.rotation>=0 && n.rotation<128,
+                            "Invalid VOX rotation.");
+                }
                 if (d.contains("_t")) {
                     std::istringstream stream(d["_t"]);
                     auto& t = n.offset;
@@ -172,6 +178,28 @@ struct Scene {
             chunks.take(children);
         }
         require(!models.empty(), "No VOX models were found.");
+    }
+
+    uint32_t root() const {
+        if (nodes.empty()) return 0; // Legacy single-model file.
+        std::set<uint32_t> roots;
+        for (auto& [id,node]:nodes) roots.insert(id);
+        for (auto& [id,node]:nodes) for (auto child:node.children) {
+            require(nodes.contains(child),"Missing VOX scene node.");
+            roots.erase(child);
+        }
+        require(roots.size()==1,"Expected a single VOX scene root.");
+        std::set<uint32_t> visited;
+        std::vector<uint32_t> pending{*roots.begin()};
+        while (!pending.empty()) {
+            auto id=pending.back();
+            pending.pop_back();
+            if (!visited.insert(id).second) continue;
+            auto& children=nodes.at(id).children;
+            pending.insert(pending.end(),children.begin(),children.end());
+        }
+        require(visited.size()==nodes.size(),"Disconnected VOX scene.");
+        return *roots.begin();
     }
 
     void flatten(uint32_t id, std::vector<const Node*>& stack, detail::Grid& grid, bool zUp) {
@@ -221,7 +249,7 @@ bool StudioCore::ImportVoxIntoProject(const std::string& name, const VoxImportOp
         scene.read({data});
         detail::Grid grid, result;
         std::vector<const Node*> stack;
-        scene.flatten(0, stack, grid, options.convert_z_up_to_opengl_y_up);
+        scene.flatten(scene.root(), stack, grid, options.convert_z_up_to_opengl_y_up);
         require(!grid.empty(), "No visible voxels in scene.");
         auto lo = grid.begin()->first, hi = lo;
         for (auto& [p,v] : grid) {

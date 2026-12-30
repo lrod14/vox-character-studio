@@ -47,7 +47,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("status", &status);
     data.Bind("undos",&undoCount);
     data.Bind("redos",&redoCount);
-    data.Bind("fps", &fps);
+    data.Bind("framestats", &frameStats);
+    data.Bind("lod",&controls.lod);
+    data.Bind("spacing",&spacing);
     data.Bind("focus", &controls.focus);
     data.Bind("slot",&controls.slot);
     data.Bind("brushsize",&controls.brushSize);
@@ -103,7 +105,8 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
         int v=variants[i]=StudioCore::Equipped(p,Slot(i));
         worn.push_back(v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
     }
-    source = p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" : "Procedural base";
+    source = p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
+             p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
     auto size = p.integrity.total_shell_voxels;
     count = std::to_string(size);
     if (size >= 1000) count.insert(count.size()-3, ",");
@@ -159,6 +162,7 @@ bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
 
 void StudioUI::Controls(const ViewControls& c) {
     controls = c;
+    spacing=std::format("{} cm",kBaseVoxelSizeCm*(1<<c.lod));
     page=1+std::max(0,int(layers.size())-1-c.layer)/6;
     layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";
     socketName=size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
@@ -195,9 +199,10 @@ void StudioUI::History(const CommandHistory& history) {
     model.DirtyVariable("undos");
     model.DirtyVariable("redos");
 }
-void StudioUI::Fps(int value) {
-    fps = value;
-    model.DirtyVariable("fps");
+void StudioUI::FrameStats(double fps,bool hidden) {
+    frameStats=std::format("{:.0f} FPS / {:.2f} ms / {}",fps,1000.0/fps,
+                           hidden ? "Hidden, uncapped request" : "VSync requested, 120 cap");
+    model.DirtyVariable("framestats");
 }
 void StudioUI::PositionRuler(Ruler r, float dp, int height) {
     auto* scale = doc->GetElementById("scale");

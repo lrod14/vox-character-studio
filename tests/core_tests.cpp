@@ -1,5 +1,6 @@
 #include "voxel_character_studio.hpp"
 #include <algorithm>
+#include <nlohmann/json.hpp>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -41,13 +42,13 @@ std::string chunk(std::string id, std::string bytes) {
 }
 std::string str(std::string s) { return word(int(s.size())) + s; }
 
-std::string fixture() {
+std::string fixture(int root=0,int rotation=4) {
     std::string colors(1024, 0);
     colors[0] = colors[3] = colors[5] = colors[7] = char(255);
-    auto nodes = chunk("nTRN",word(0)+word(0)+word(1)+word(-1)+word(-1)+word(1)+word(0)) +
+    auto nodes = chunk("nTRN",word(root)+word(0)+word(1)+word(-1)+word(-1)+word(1)+word(0)) +
                  chunk("nGRP",word(1)+word(0)+word(1)+word(2)) +
                  chunk("nTRN",word(2)+word(0)+word(3)+word(-1)+word(-1)+word(1)+
-                       word(2)+str("_t")+str("4 6 9")+str("_r")+str("4")) +
+                       word(2)+str("_t")+str("4 6 9")+str("_r")+str(std::to_string(rotation))) +
                  chunk("nSHP",word(3)+word(0)+word(1)+word(0)+word(0));
     auto chunks = chunk("SIZE",word(4)+word(5)+word(48)) +
                   chunk("XYZI",word(2)+std::string{1,1,3,1, 3,4,42,2}) +
@@ -60,6 +61,66 @@ int main() try {
     StudioCore core;
     auto p = core.CreateDefaultPlaceholderProject();
     auto cells = unpack(p);
+    check(BuildLodPreview(p,LodTier::Lod0_2_5cm).cells==cells,"exact authored preview");
+    auto previousCount=cells.size();
+    for (int level=1;level<4;++level) {
+        auto preview=BuildLodPreview(p,LodTier(level));
+        check(preview.meters_per_voxel==kBaseVoxelSizeMeters*(1<<level) &&
+              preview.framing_height_m==1.75f && preview.cells.size()<previousCount,"LOD scale and reduction");
+        previousCount=preview.cells.size();
+        bool grounded=false, crown=false;
+        for (const auto& [q,v]:preview.cells) {
+            grounded|=q.y==0;
+            crown|=q.y==(69>>level);
+            check(preview.cells.contains({-q.x-1,q.y,q.z}),"signed LOD symmetry");
+            bool found=false;
+            int step=1<<level;
+            for (int i=0;i<step*step*step && !found;++i) {
+                auto it=cells.find({q.x*step+i%step,q.y*step+i/step%step,q.z*step+i/step/step});
+                found=it!=cells.end() && it->second==v;
+            }
+            check(found,"real rigid source sample");
+        }
+        check(grounded && crown,"ground and crown placement");
+    }
+    check(unpack(p)==cells,"LOD preserves source");
+    {
+        auto scene=p;
+        scene.layers.resize(1);
+        scene.layers.front().bricks.assign(1,{});
+        auto& v=scene.layers.front().bricks.front().voxels;
+        auto sample=[&](LodTier tier) {return BuildLodPreview(scene,tier).cells.at({0,0,0});};
+        v[0]={1,100,3};
+        v[1]={3,110,6};
+        check(sample(LodTier::Lod1_5_0cm)==v[1],"eye tie");
+        scene.material_lut[0].emissive=1;
+        check(sample(LodTier::Lod1_5_0cm)==v[0],"emissive tie");
+        scene.material_lut[0].emissive=0;
+        v[1]={2,111,5};
+        scene.material_lut[1].metallic=.5f;
+        check(sample(LodTier::Lod1_5_0cm)==v[1],"metallic tie");
+        v[1]=v[8]=v[9]=v[0];
+        v[2]=v[16]={2,115,5};
+        check(sample(LodTier::Lod2_10_0cm)==v[2],"two sparse child cells outvote one dense cell");
+    }
+    {
+        StudioProject scene;
+        scene.layers.resize(3);
+        for (auto& layer:scene.layers) layer.bricks.resize(1);
+        auto& base=scene.layers[0].bricks[0].voxels;
+        base[0]=base[1]={1,125,3};
+        base[8]={2,115,4};
+        scene.layers[1].cuts.insert({0,1,0});
+        auto& paint=scene.layers[2];
+        paint.kind=VoxelLayerKind::VoxelPaint;
+        paint.bricks[0].voxels[0]=paint.bricks[0].voxels[8]={5,111,9};
+        auto visible=BuildLodPreview(scene,LodTier::Lod0_2_5cm);
+        check(visible.cells.size()==2 && visible.cells.at({0,0,0})==PackedVoxel{5,125,3},"paint on supported cells only");
+        paint.visible=false;
+        auto coarse=BuildLodPreview(scene,LodTier::Lod1_5_0cm);
+        check(coarse.cells.size()==1 && coarse.cells.begin()->second==base[0],"hidden paint and cuts");
+    }
+    std::cout<<"LOD 0-3 scale, rigid binding, placement, paint and cuts passed.\n";
     int bottom = 100, top = 0;
     std::set<int> bones;
     for (auto& [a,v] : cells) {
@@ -86,6 +147,90 @@ int main() try {
     fs::create_directory(temp);
     auto json = (temp/"test.json").string(), vox = (temp/"test.vox").string();
     StudioProject loaded;
+    {
+        check(core.SaveProjectJson(p,json),core.LastError());
+        auto old=json+".tmp",stage=json+".save-0.tmp";
+        fs::create_directory(stage);
+        auto recovery=fs::path(stage)/"project.json";
+        std::ofstream(old)<<"legacy";
+        std::ofstream(recovery)<<"interrupted";
+        auto changed=p;
+        changed.asset_name="Recovered";
+        check(core.SaveProjectJson(changed,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.asset_name=="Recovered","save past interrupted files");
+        std::string a,b;
+        std::ifstream(old)>>a;
+        std::ifstream(recovery)>>b;
+        check(a=="legacy" && b=="interrupted" && !fs::exists(json+".save-1.tmp"),"preserve recovery data");
+        fs::remove(old);
+        fs::remove(recovery);
+        fs::remove(stage);
+        changed.material_lut.clear();
+        check(!core.SaveProjectJson(changed,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.asset_name=="Recovered","failed save preserves prior file");
+        using Json=nlohmann::json;
+        auto doc=Json::parse(std::ifstream(json));
+        auto reject=[&](Json bad) {
+            std::ofstream(json)<<bad;
+            check(!core.LoadProjectJson(json,loaded) && loaded.asset_name=="Recovered","invalid inline data");
+        };
+        auto bad=doc;
+        bad["materials"][0]["albedo"].push_back(0);
+        reject(bad);
+        bad=doc;
+        bad["sockets"][0]["offset"][0]=1.5;
+        reject(bad);
+        bad=doc;
+        bad["layers"][0]["bricks"][0]["cells"][0].push_back(0);
+        reject(bad);
+        bad=doc;
+        bad["rig_integrity"]={{"valid_joints",25}};
+        reject(bad);
+        doc["rig_integrity"]={{"valid_joints",0}};
+        std::ofstream(json)<<doc;
+        check(core.LoadProjectJson(json,loaded) && core.ValidateRig(loaded).valid_joints==24,"advisory rig summary");
+        std::cout<<"Interrupted saves and inline validation passed.\n";
+    }
+    {
+        auto shared=p;
+        auto& bricks=shared.layers[0].bricks;
+        bricks.clear();
+        for (int i=0;i<2;++i) {
+            auto& brick=bricks.emplace_back();
+            brick.brick_coord={-1,1,0};
+            brick.occupied_count=1;
+            brick.voxels[6+i]={uint8_t(i+1),128,uint8_t(15+i)};
+        }
+        shared.integrity.total_shell_voxels=2;
+        check(core.SaveProjectJson(shared,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        auto grid=BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells;
+        check(grid.size()==2 && grid.at({-2,8,0}).bone_id==15 && grid.at({-1,8,0}).bone_id==16 &&
+              core.MaterialAt(loaded,{-1,8,0},false)==1 && core.ValidateRig(loaded).visible_voxels==2,
+              "shared brick coordinate preserves distinct bones");
+        CommandHistory history;
+        check(history.Apply(loaded,{{-1,8,0},{0,8,0}},SculptTool::SubtractChisel) &&
+              core.MaterialAt(loaded,{-2,8,0},false)==0 && core.MaterialAt(loaded,{-1,8,0},false)<0 &&
+              history.Undo(loaded) && BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==grid,
+              "edit second bone and undo");
+        // Keep full rig coverage and add two deliberately floating samples
+        // to a separate brick coordinate shared by both rigid bindings.
+        auto full=p;
+        for (auto brick:bricks) {
+            brick.brick_coord={-10,1,0};
+            for (auto& v:brick.voxels) if (v.material_id) v.flags|=4;
+            full.layers.front().bricks.push_back(brick);
+            ++full.integrity.total_shell_voxels;
+        }
+        auto package=temp/"shared.WOLCHAR";
+        check(!core.ExportPair(full,(temp/".wolchar").string()),"extension without filename");
+        check(core.ExportPair(full,package.string()) && core.LoadRuntime(package.string(),loaded),core.LastError());
+        auto restored=BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells;
+        check(restored.at({-74,8,0}).bone_id==15 && restored.at({-73,8,0}).bone_id==16,
+              "runtime keeps both bones at one brick coordinate");
+        fs::remove(package);
+        fs::remove(temp/"shared.json");
+        std::cout<<"Shared brick coordinate passed.\n";
+    }
     {
         auto model=p;
         CommandHistory history;
@@ -460,6 +605,60 @@ int main() try {
                 }
             }
         }
+        auto package=temp/"paired.wolchar", editable=temp/"paired.json";
+        check(core.ExportPair(outfit,package.string()),core.LastError());
+        StudioProject runtime,authoring;
+        check(core.LoadRuntime(package.string(),runtime),core.LastError());
+        check(core.LoadProjectJson(editable.string(),authoring),core.LastError());
+        check(authoring.layers.size()==14 && authoring.attached_modular_parts==outfit.attached_modular_parts,
+              "paired JSON assembly");
+        check(runtime.integrity.IsValidForExport() && runtime.material_lut==outfit.material_lut &&
+              runtime.sockets.size()==outfit.sockets.size(),"runtime rig and materials");
+        for (size_t i=0;i<runtime.sockets.size();++i) {
+            auto& a=runtime.sockets[i];
+            auto& b=outfit.sockets[i];
+            check(a.socket_id==b.socket_id && a.parent_bone_id==b.parent_bone_id &&
+                  a.local_voxel_offset==b.local_voxel_offset && a.local_euler_deg.x==b.local_euler_deg.x &&
+                  a.local_euler_deg.y==b.local_euler_deg.y && a.local_euler_deg.z==b.local_euler_deg.z,"runtime socket");
+        }
+        for (int level=0;level<4;++level) {
+            auto expected=BuildLodPreview(outfit,LodTier(level));
+            auto actual=BuildLodPreview(runtime,LodTier(level));
+            check(actual.cells==expected.cells && actual.meters_per_voxel==expected.meters_per_voxel,"runtime grid");
+            check(actual.cells==BuildLodPreview(authoring,LodTier(level)).cells,"paired JSON grid");
+        }
+        check(!core.ExportPair(outfit,package.string()),"pair collision");
+        {
+            std::ifstream file(editable);
+            std::string content{std::istreambuf_iterator<char>(file),{}};
+            file.close();
+            auto at=content.find("\"meters_per_voxel\": 0.025");
+            check(at!=std::string::npos,"explicit JSON scale");
+            content.replace(content.find("0.025",at),5,"0.005678");
+            std::ofstream(editable)<<content;
+            check(!core.LoadProjectJson(editable.string(),authoring),"reject incompatible JSON scale");
+        }
+        {
+            std::fstream binary(package,std::ios::in|std::ios::out|std::ios::binary);
+            binary.seekp(20);
+            float wrong=.005678f;
+            binary.write(reinterpret_cast<const char*>(&wrong),sizeof(wrong));
+            binary.flush();
+            check(!core.LoadRuntime(package.string(),runtime),"reject incompatible WOLC scale");
+            binary.seekp(20);
+            binary.write(reinterpret_cast<const char*>(&kBaseVoxelSizeMeters),sizeof(float));
+        }
+        check(core.LoadRuntime(package.string(),runtime),"restored WOLC header");
+        fs::resize_file(package,fs::file_size(package)-1);
+        check(!core.LoadRuntime(package.string(),runtime) && runtime.integrity.IsValidForExport(),"truncated WOLC");
+        fs::remove(package);
+        check(!core.ExportPair(outfit,package.string()) && !fs::exists(package),"protect existing JSON");
+        fs::remove(editable);
+        auto invalid=outfit;
+        for (auto& layer:invalid.layers) layer.visible=false;
+        check(!core.ExportPair(invalid,package.string()) && !fs::exists(editable) &&
+              !fs::exists(package) && !fs::exists(package.string()+".staging"),"failed pair leaves no files");
+        std::cout<<"Paired JSON and WOLC round trip, scale guards and collision handling passed.\n";
         std::cout << "Outfit " << variant << " reloaded, " << loaded.integrity.total_shell_voxels << " cells\n";
         outfit=loaded;
     }
@@ -470,6 +669,18 @@ int main() try {
     check(core.SaveProjectJson(p,json), core.LastError());
     check(core.LoadProjectJson(json,loaded), core.LastError());
     check(p.layers[0].bricks == loaded.layers[0].bricks && loaded.sockets.size() == 10, "JSON roundtrip");
+    for (int height:{31,32,96,97}) {
+        auto model=p;
+        model.height_voxels=uint16_t(height);
+        check(core.SaveProjectJson(model,json)==(height==32 || height==96),"saved height limits");
+    }
+    std::ofstream(vox,std::ios::binary)<<fixture(77,17);
+    check(core.ImportVoxIntoProject(vox,{},loaded),core.LastError());
+    auto rotated=unpack(loaded);
+    check(rotated.at({1,0,1}).material_id==1 && rotated.at({-2,39,-1}).material_id==2,
+          "nonzero root and quarter turn");
+    std::ofstream(vox,std::ios::binary)<<fixture(77,128);
+    check(!core.ImportVoxIntoProject(vox,{},loaded),"invalid VOX rotation");
     std::ofstream(vox,std::ios::binary) << fixture();
     check(core.ImportVoxIntoProject(vox,{},p), core.LastError());
     auto g = unpack(p);

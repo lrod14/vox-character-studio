@@ -36,7 +36,7 @@ class Workstation {
     std::optional<Vec3i> marker;
 
     void upload() {
-        viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+        viewport->UploadProjectVoxels(project,LodTier(controls.lod));
         rigDirty=true;
         report.reset();
         marker.reset();
@@ -83,7 +83,8 @@ class Workstation {
             ui.Status("Updated "+value.display_name);
         }
         if (finish && previewMaterial) {
-            history.EditMaterial(project,*previewMaterial);
+            if (history.EditMaterial(project,*previewMaterial) && controls.lod)
+                viewport->UploadProjectVoxels(project,LodTier(controls.lod));
             previewMaterial.reset();
         }
     }
@@ -140,6 +141,7 @@ class Workstation {
     void load(const fs::path& path, bool import, bool prompt) {
         StudioProject next;
         bool ok;
+        bool runtime=!_wcsicmp(path.extension().c_str(),L".wolchar");
         if (import) {
             VoxImportOptions options;
             if (prompt) {
@@ -149,14 +151,14 @@ class Workstation {
             }
             ok = core.ImportVoxIntoProject(desktop::utf8(path),options,next);
         } else {
-            ok = core.LoadProjectJson(desktop::utf8(path),next);
+            ok = runtime ? core.LoadRuntime(desktop::utf8(path),next) : core.LoadProjectJson(desktop::utf8(path),next);
         }
         if (!ok) {
             if (captureMode) throw std::runtime_error(core.LastError());
             desktop::error(window, core.LastError());
             return;
         }
-        replace(std::move(next),import ? "Model imported" : "Project opened");
+        replace(std::move(next),import ? "Model imported" : runtime ? "Runtime base loaded - open JSON for editable layers" : "Project opened");
     }
 
     std::optional<CellHit> pick() const {
@@ -182,10 +184,20 @@ class Workstation {
     }
 
     void dispatch(std::string action) {
-        if (action == "new") replace(core.CreateDefaultPlaceholderProject(),"New project");
+        if (action.starts_with("lod")) {
+            controls.lod=action.at(3)-'0';
+            marker.reset();
+            viewport->UploadProjectVoxels(project,LodTier(controls.lod));
+            ui.Status(controls.lod ? "Preview only - choose LOD 0 to sculpt or pick" : "Authored detail");
+        } else if (action == "new") replace(core.CreateDefaultPlaceholderProject(),"New project");
         else if (action == "open" || action == "import") {
             auto path = desktop::chooseFile(window,false,action == "import");
             if (!path.empty()) load(path,action == "import",true);
+        } else if (action == "pair") {
+            auto path=desktop::chooseFile(window,true,false,true);
+            if (path.empty()) return;
+            if (core.ExportPair(project,desktop::utf8(path))) ui.Status("Exported JSON + WOLC and verified all four LODs");
+            else desktop::error(window,core.LastError());
         } else if (action == "save") {
             auto path = desktop::chooseFile(window,true);
             if (path.empty()) return;
@@ -193,6 +205,7 @@ class Workstation {
             else desktop::error(window,core.LastError());
         } else if (action=="findbridge" || action=="findorphan") {
             if (!report) return;
+            if (controls.lod) dispatch("lod0");
             marker=action=="findbridge" ? report->first_bridge : report->first_orphan;
             if (!marker) return;
             controls.spin=false;
@@ -273,7 +286,8 @@ class Workstation {
             selectMaterial((materialIndex+size+(action=="next"?1:-1))%size);
         } else if (action=="revert") {
             history.EditMaterial(project,original);
-            viewport->UpdateMaterial(original);
+            if (controls.lod) viewport->UploadProjectVoxels(project,LodTier(controls.lod));
+            else viewport->UpdateMaterial(original);
             ui.Project(project,"Material reverted");
             ui.SelectMaterial(project,materialIndex);
         } else if (action.starts_with("slot")) {
@@ -327,6 +341,12 @@ class Workstation {
             if (button==GLFW_MOUSE_BUTTON_LEFT && action==GLFW_RELEASE) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
+            if (a.controls.lod && button==GLFW_MOUSE_BUTTON_LEFT &&
+                ((a.controls.panel==3 && !(mods&GLFW_MOD_ALT)) ||
+                 (a.controls.panel==2 && (mods&(GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))))) {
+                a.ui.Status("Choose LOD 0 to sculpt or pick a voxel");
+                return;
+            }
             if (a.controls.panel==3 && button==GLFW_MOUSE_BUTTON_LEFT && !(mods&GLFW_MOD_ALT)) {
                 auto hit=a.pick();
                 if (!hit) { a.ui.Status("Click a voxel on the mannequin"); return; }
@@ -383,8 +403,10 @@ class Workstation {
                 if (key == GLFW_KEY_N) a.pending = "new";
                 if (key == GLFW_KEY_O) a.pending = "open";
                 if (key == GLFW_KEY_I) a.pending = "import";
+                if (key == GLFW_KEY_E) a.pending = "pair";
                 if (key == GLFW_KEY_S) a.pending = "save";
             } else {
+                if (key>=GLFW_KEY_F1 && key<=GLFW_KEY_F4) a.pending="lod"+std::to_string(key-GLFW_KEY_F1);
                 if (key == GLFW_KEY_R) a.pending = "reset";
                 if (key == GLFW_KEY_1) a.pending = "body";
                 if (key == GLFW_KEY_2) a.pending = "torso";
@@ -401,8 +423,8 @@ class Workstation {
     void openPath(const fs::path& file) {
         auto ext = file.extension().wstring();
         if (!_wcsicmp(ext.c_str(),L".vox")) load(file,true,!captureMode);
-        else if (!_wcsicmp(ext.c_str(),L".json")) load(file,false,false);
-        else throw std::runtime_error("Use a .vox model or .json studio project.");
+        else if (!_wcsicmp(ext.c_str(),L".json") || !_wcsicmp(ext.c_str(),L".wolchar")) load(file,false,false);
+        else throw std::runtime_error("Use a .vox model, .json project or .wolchar package.");
     }
 
 public:
@@ -449,6 +471,7 @@ public:
             float dt = float(std::min(.1,now-previous));
             previous = now;
             if (controls.spin) camera.yaw_deg += dt * 20;
+            state.preview_lod=LodTier(controls.lod);
             state.environment=ViewportEnvironment(controls.environment);
             state.show_scale_ruler = controls.ruler;
             state.show_voxel_edges = controls.edges;
@@ -458,7 +481,7 @@ public:
             if (controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             pollRig();
-            if (marker && !hit) {
+            if (!controls.lod && marker && !hit) {
                 SculptBrushState warning;
                 warning.active_tool=SculptTool::SubtractChisel;
                 viewport->SetBrushPreview(warning,{*marker});
@@ -485,10 +508,12 @@ public:
             if (!warmed && now-start > .35) {
                 frames = 0; start = now; warmed = true;
             } else if (warmed && now-start >= 1.) {
-                int fps = int(std::round(frames/(now-start)));
-                ui.Fps(fps);
+                double fps=frames/(now-start);
+                ui.FrameStats(fps,!capture.empty());
                 if (captureMode) {
-                    logFile << width << " x " << height << "   " << fps << " FPS   "
+                    logFile << "Hidden capture (uncapped request, swap interval 0, no host limiter)   "
+                            << width << " x " << height << "   " << std::round(fps) << " FPS   "
+                            << 1000.0/fps << " ms/frame   "
                             << project.integrity.total_shell_voxels << " shell voxels\n";
                     if (glGetError() != GL_NO_ERROR) throw std::runtime_error("OpenGL error during capture.");
                     captureMode = false;
@@ -519,11 +544,11 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
-    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - M3 Sculpting",nullptr,nullptr);
+    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - M4 Runtime",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);
+    glfwSwapInterval(capture.empty() ? 1 : 0);
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress) || !GLAD_GL_VERSION_4_6)
         throw std::runtime_error("Could not load OpenGL 4.6.");
     logFile << glGetString(GL_RENDERER) << "   " << glGetString(GL_VERSION) << std::endl;

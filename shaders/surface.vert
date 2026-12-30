@@ -3,6 +3,7 @@ struct Face { ivec4 origin; uint material; uint occlusion; };
 layout(std430,binding=1) readonly buffer Mesh { Face faces[]; };
 uniform mat4 viewProj;
 uniform float voxelSize;
+uniform float characterSize;
 out vec3 world;
 out vec2 uv;
 flat out vec3 normal;
@@ -22,6 +23,6 @@ void main() {
     packedCell = f.material;
     occlusion = unpackUnorm4x8(f.occlusion);
     vec3 p = vec3(f.origin.xyz)+0.5 + 0.5*normal + (uv.x-.5)*u + (uv.y-.5)*v;
-    world = p * ((packedCell & 0x80000000u) != 0u ? voxelSize : 0.025);
+    world = p * ((packedCell & 0x80000000u) != 0u ? voxelSize : characterSize);
     gl_Position = viewProj * vec4(world,1);
 }

@@ -11,6 +11,7 @@ struct ViewControls {
     bool ruler = true, edges = false, spin = false;
     int brushSize = 1, shape = 0;
     bool mirror = false;
+    int lod = 0;
     int focus = 0;
     int slot = 0, selection = 1;
     int panel = 0, environment = 0;
@@ -28,7 +29,7 @@ public:
     void PositionRuler(Ruler r, float dp, int height);
     void Rig(const RigIntegrityReport*);
     void History(const CommandHistory&);
-    void Fps(int value);
+    void FrameStats(double fps, bool hidden);
 
 private:
     Rml::DataModelHandle model;
@@ -43,12 +44,14 @@ private:
     std::string layerStat, socketName;
     int page{}, pages{};
     ViewControls controls;
+    std::string spacing;
     std::string name, source, count, meters, units, percent = "0%", status;
     int joints{}, bridges{}, orphans{}, visibleCells{};
     bool rigBusy=true, rigWarning=false, floating=false;
     std::string bridgeZone, rigStatus="Checking rig";
     int undoCount{}, redoCount{};
-    int sockets{}, materials{}, fps{}, equipped{};
+    int sockets{}, materials{}, equipped{};
+    std::string frameStats;
     std::vector<std::string> swatches, worn;
     std::array<int,kSlots.size()> variants{};
     std::array<int,8> sliders{}, previous{};

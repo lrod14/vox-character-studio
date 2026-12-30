@@ -67,6 +67,7 @@ class Viewport final : public WorkstationViewport {
     std::vector<Vec3i> targets;
     bool subtract{};
     int width = 1, height = 1;
+    float cellSize=kBaseVoxelSizeMeters;
     float bodyHeight = 1.75f, frameHeight = 1.75f;
     StudioViewportState state;
     CameraOrbitState orbit;
@@ -86,6 +87,7 @@ class Viewport final : public WorkstationViewport {
         glUseProgram(id);
         matrix(id,"viewProj",transform);
         glProgramUniform1f(id,glGetUniformLocation(id,"voxelSize"),frameHeight/70);
+        glProgramUniform1f(id,glGetUniformLocation(id,"characterSize"),cellSize);
         glBindVertexArray(vao);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER,1,buffers[1]);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER,3,buffers[3]);
@@ -178,14 +180,16 @@ public:
     }
 
     void UploadProjectVoxels(const StudioProject& p, LodTier tier) override {
-        if (tier != LodTier::Lod0_2_5cm) throw std::runtime_error("Studio currently supports LOD 0 only.");
         std::array<Material,256> lut{};
         for (auto& m : p.material_lut) {
             auto rgb = m.albedo_rgb;
             lut[m.id] = {{rgb[0],rgb[1],rgb[2],m.color_jitter},
                          {m.roughness,m.metallic,m.emissive,m.translucency}};
         }
-        bodyHeight = frameHeight = p.height_voxels*kBaseVoxelSizeMeters;
+        auto preview=BuildLodPreview(p,tier);
+        cellSize=preview.meters_per_voxel;
+        bodyHeight=p.height_voxels*kBaseVoxelSizeMeters;
+        frameHeight=preview.framing_height_m;
         std::map<Vec3i, int> index;
         std::vector<Brick> bricks;
         size_t occupied = 0;
@@ -200,25 +204,10 @@ public:
             if (!dst) ++occupied;
             dst = material;
         };
-        std::map<Vec3i,uint32_t> composed;
-        for (auto& layer : p.layers) if (layer.visible) {
-            for (auto pos : layer.cuts) composed.erase(pos);
-            for (auto& b : layer.bricks) {
-                auto c = b.brick_coord;
-                for (int i = 0; i < 512; ++i) {
-                    auto v = b.voxels[i];
-                    if (!v.material_id) continue;
-                    int x = c.x*8+i%8, y = c.y*8+i/8%8, z = c.z*8+i/64;
-                    if (layer.kind==VoxelLayerKind::VoxelPaint && !composed.contains({x,y,z})) continue;
-                    frameHeight = std::max(frameHeight, .075f*std::max(std::abs(x+.5f),std::abs(z+.5f)));
-                    composed[{x,y,z}]=std::bit_cast<uint32_t>(v) & 0x7fffffffu;
-                }
-            }
-        }
         visibleCells.clear();
-        for (auto [pos,value]:composed) {
-            visibleCells.push_back(pos);
-            write(pos.x,pos.y,pos.z,value);
+        for (auto [pos,value]:preview.cells) {
+            if (tier==LodTier::Lod0_2_5cm) visibleCells.push_back(pos);
+            write(pos.x,pos.y,pos.z,std::bit_cast<uint32_t>(value)&0x7fffffffu);
         }
         // Stepped, three-course turntable. Its display scale follows framing.
         for (int y=-3; y<0; ++y)
