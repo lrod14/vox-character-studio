@@ -33,18 +33,22 @@ void validateMetadata(const StudioProject& p) {
             "Studio projects require 32 to 96 voxels in height. Import with Normalize to 70 to save this model.");
 }
 
-void validateMaterial(const VoxelMaterialDef& m) {
+} // namespace
+
+void detail::validateMaterial(const VoxelMaterialDef& m) {
     auto unit=[](float v){ return v>=0.f && v<=1.f; };
     require(std::ranges::all_of(m.albedo_rgb,unit) && unit(m.roughness) && unit(m.metallic) &&
             unit(m.translucency) && unit(m.color_jitter) && m.emissive>=0.f && m.emissive<=4.f,
             "Material properties must be between 0 and 1, except emission (0 to 4).");
 }
 
+namespace {
+using detail::validateMaterial;
 Json encode(const StudioProject& p) {
     validateMetadata(p);
     Json result = {{"schema_version",p.schema_version}, {"asset_name",p.asset_name},
         {"asset_category",p.asset_category}, {"coordinate_system",coordinates},
-        {"voxel_scale_cm",kBaseVoxelSizeCm}, {"voxel_budget_max",kMaxCharacterShellVoxels},
+        {"meters_per_voxel",0.025}, {"voxel_scale_cm",kBaseVoxelSizeCm}, {"voxel_budget_max",kMaxCharacterShellVoxels},
         {"base_source",sources.at(size_t(p.base_source))}, {"height_voxels",p.height_voxels},
         {"allow_floating_voxels",p.allow_floating_voxels}, {"modular_attachments",p.attached_modular_parts},
         {"layers",Json::array()}, {"materials",Json::array()}, {"sockets",Json::array()}};
@@ -87,6 +91,7 @@ Json encode(const StudioProject& p) {
 
 StudioProject decode(const Json& data) {
     require(data.at("coordinate_system") == coordinates && data.at("voxel_scale_cm") == kBaseVoxelSizeCm &&
+            (!data.contains("meters_per_voxel") || data.at("meters_per_voxel")==0.025) &&
             data.value("voxel_budget_max", 20000) == kMaxCharacterShellVoxels, "Incompatible grid settings.");
     StudioProject p;
     data.at("schema_version").get_to(p.schema_version);

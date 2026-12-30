@@ -279,6 +279,8 @@ public:
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
     bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);
     bool ExportLayerJson(const StudioProject&, size_t index, size_t socket, const std::string& path) const;
+    bool ExportPair(const StudioProject&, const std::string& wolchar_path) const;
+    bool LoadRuntime(const std::string& wolchar_path, StudioProject& out) const;
     bool SaveProjectJson(const StudioProject& project, const std::string& json_path) const;
     bool LoadProjectJson(const std::string& json_path, StudioProject& out_project) const;
     const std::string& LastError() const { return last_error; }

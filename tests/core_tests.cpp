@@ -501,6 +501,60 @@ int main() try {
                 }
             }
         }
+        auto package=temp/"paired.wolchar", editable=temp/"paired.json";
+        check(core.ExportPair(outfit,package.string()),core.LastError());
+        StudioProject runtime,authoring;
+        check(core.LoadRuntime(package.string(),runtime),core.LastError());
+        check(core.LoadProjectJson(editable.string(),authoring),core.LastError());
+        check(authoring.layers.size()==14 && authoring.attached_modular_parts==outfit.attached_modular_parts,
+              "paired JSON assembly");
+        check(runtime.integrity.IsValidForExport() && runtime.material_lut==outfit.material_lut &&
+              runtime.sockets.size()==outfit.sockets.size(),"runtime rig and materials");
+        for (size_t i=0;i<runtime.sockets.size();++i) {
+            auto& a=runtime.sockets[i];
+            auto& b=outfit.sockets[i];
+            check(a.socket_id==b.socket_id && a.parent_bone_id==b.parent_bone_id &&
+                  a.local_voxel_offset==b.local_voxel_offset && a.local_euler_deg.x==b.local_euler_deg.x &&
+                  a.local_euler_deg.y==b.local_euler_deg.y && a.local_euler_deg.z==b.local_euler_deg.z,"runtime socket");
+        }
+        for (int level=0;level<4;++level) {
+            auto expected=BuildLodPreview(outfit,LodTier(level));
+            auto actual=BuildLodPreview(runtime,LodTier(level));
+            check(actual.cells==expected.cells && actual.meters_per_voxel==expected.meters_per_voxel,"runtime grid");
+            check(actual.cells==BuildLodPreview(authoring,LodTier(level)).cells,"paired JSON grid");
+        }
+        check(!core.ExportPair(outfit,package.string()),"pair collision");
+        {
+            std::ifstream file(editable);
+            std::string content{std::istreambuf_iterator<char>(file),{}};
+            file.close();
+            auto at=content.find("\"meters_per_voxel\": 0.025");
+            check(at!=std::string::npos,"explicit JSON scale");
+            content.replace(content.find("0.025",at),5,"0.005678");
+            std::ofstream(editable)<<content;
+            check(!core.LoadProjectJson(editable.string(),authoring),"reject incompatible JSON scale");
+        }
+        {
+            std::fstream binary(package,std::ios::in|std::ios::out|std::ios::binary);
+            binary.seekp(20);
+            float wrong=.005678f;
+            binary.write(reinterpret_cast<const char*>(&wrong),sizeof(wrong));
+            binary.flush();
+            check(!core.LoadRuntime(package.string(),runtime),"reject incompatible WOLC scale");
+            binary.seekp(20);
+            binary.write(reinterpret_cast<const char*>(&kBaseVoxelSizeMeters),sizeof(float));
+        }
+        check(core.LoadRuntime(package.string(),runtime),"restored WOLC header");
+        fs::resize_file(package,fs::file_size(package)-1);
+        check(!core.LoadRuntime(package.string(),runtime) && runtime.integrity.IsValidForExport(),"truncated WOLC");
+        fs::remove(package);
+        check(!core.ExportPair(outfit,package.string()) && !fs::exists(package),"protect existing JSON");
+        fs::remove(editable);
+        auto invalid=outfit;
+        for (auto& layer:invalid.layers) layer.visible=false;
+        check(!core.ExportPair(invalid,package.string()) && !fs::exists(editable) &&
+              !fs::exists(package) && !fs::exists(package.string()+".staging"),"failed pair leaves no files");
+        std::cout<<"Paired JSON and WOLC round trip, scale guards and collision handling passed.\n";
         std::cout << "Outfit " << variant << " reloaded, " << loaded.integrity.total_shell_voxels << " cells\n";
         outfit=loaded;
     }

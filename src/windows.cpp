@@ -31,17 +31,21 @@ void error(GLFWwindow* window, const std::string& message) {
                 L"Voxel Character Studio",MB_OK | MB_ICONERROR);
 }
 
-fs::path chooseFile(GLFWwindow* window, bool save, bool vox) {
+fs::path chooseFile(GLFWwindow* window, bool save, bool vox, bool pair) {
     std::vector<wchar_t> path(32768);
     OPENFILENAMEW picker{sizeof(OPENFILENAMEW)};
     picker.hwndOwner = glfwGetWin32Window(window);
-    picker.lpstrFilter = vox ? L"MagicaVoxel model (*.vox)\0*.vox\0" : L"Studio project (*.json)\0*.json\0";
-    picker.lpstrTitle = save ? L"Save studio project" : vox ? L"Import MagicaVoxel model" : L"Open studio project";
-    picker.lpstrDefExt = vox ? L"vox" : L"json";
+    picker.lpstrFilter = pair ? L"Runtime + editable project (*.wolchar, *.json)\0*.wolchar\0" :
+                         vox ? L"MagicaVoxel model (*.vox)\0*.vox\0" :
+                         save ? L"Studio project (*.json)\0*.json\0" :
+                                L"Studio projects and packages\0*.json;*.wolchar\0";
+    picker.lpstrTitle = pair ? L"Export pair - choose a new name for both files" :
+                        save ? L"Save studio project" : vox ? L"Import MagicaVoxel model" : L"Open project or package";
+    picker.lpstrDefExt = pair ? L"wolchar" : vox ? L"vox" : L"json";
     picker.lpstrFile = path.data();
     picker.nMaxFile = DWORD(path.size());
     picker.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_EXPLORER |
-                   (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+                   (pair ? 0 : save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     bool chosen = save ? GetSaveFileNameW(&picker) : GetOpenFileNameW(&picker);
     return chosen ? fs::path(path.data()) : fs::path{};
 }

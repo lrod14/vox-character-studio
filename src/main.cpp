@@ -140,6 +140,7 @@ class Workstation {
     void load(const fs::path& path, bool import, bool prompt) {
         StudioProject next;
         bool ok;
+        bool runtime=!_wcsicmp(path.extension().c_str(),L".wolchar");
         if (import) {
             VoxImportOptions options;
             if (prompt) {
@@ -149,14 +150,14 @@ class Workstation {
             }
             ok = core.ImportVoxIntoProject(desktop::utf8(path),options,next);
         } else {
-            ok = core.LoadProjectJson(desktop::utf8(path),next);
+            ok = runtime ? core.LoadRuntime(desktop::utf8(path),next) : core.LoadProjectJson(desktop::utf8(path),next);
         }
         if (!ok) {
             if (captureMode) throw std::runtime_error(core.LastError());
             desktop::error(window, core.LastError());
             return;
         }
-        replace(std::move(next),import ? "Model imported" : "Project opened");
+        replace(std::move(next),import ? "Model imported" : runtime ? "Runtime base loaded - open JSON for editable layers" : "Project opened");
     }
 
     std::optional<CellHit> pick() const {
@@ -191,6 +192,11 @@ class Workstation {
         else if (action == "open" || action == "import") {
             auto path = desktop::chooseFile(window,false,action == "import");
             if (!path.empty()) load(path,action == "import",true);
+        } else if (action == "pair") {
+            auto path=desktop::chooseFile(window,true,false,true);
+            if (path.empty()) return;
+            if (core.ExportPair(project,desktop::utf8(path))) ui.Status("Exported JSON + WOLC and verified all four LODs");
+            else desktop::error(window,core.LastError());
         } else if (action == "save") {
             auto path = desktop::chooseFile(window,true);
             if (path.empty()) return;
@@ -395,6 +401,7 @@ class Workstation {
                 if (key == GLFW_KEY_N) a.pending = "new";
                 if (key == GLFW_KEY_O) a.pending = "open";
                 if (key == GLFW_KEY_I) a.pending = "import";
+                if (key == GLFW_KEY_E) a.pending = "pair";
                 if (key == GLFW_KEY_S) a.pending = "save";
             } else {
                 if (key>=GLFW_KEY_F1 && key<=GLFW_KEY_F4) a.pending="lod"+std::to_string(key-GLFW_KEY_F1);
@@ -414,8 +421,8 @@ class Workstation {
     void openPath(const fs::path& file) {
         auto ext = file.extension().wstring();
         if (!_wcsicmp(ext.c_str(),L".vox")) load(file,true,!captureMode);
-        else if (!_wcsicmp(ext.c_str(),L".json")) load(file,false,false);
-        else throw std::runtime_error("Use a .vox model or .json studio project.");
+        else if (!_wcsicmp(ext.c_str(),L".json") || !_wcsicmp(ext.c_str(),L".wolchar")) load(file,false,false);
+        else throw std::runtime_error("Use a .vox model, .json project or .wolchar package.");
     }
 
 public:

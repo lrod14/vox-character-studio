@@ -105,7 +105,8 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
         int v=variants[i]=StudioCore::Equipped(p,Slot(i));
         worn.push_back(v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
     }
-    source = p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" : "Procedural base";
+    source = p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
+             p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
     auto size = p.integrity.total_shell_voxels;
     count = std::to_string(size);
     if (size >= 1000) count.insert(count.size()-3, ",");

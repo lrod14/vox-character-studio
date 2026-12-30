@@ -52,6 +52,7 @@
         }
       }
     },
+    "meters_per_voxel": { "type": "number", "const": 0.025 },
     "voxel_scale_cm": {
       "type": "number",
       "const": 2.5

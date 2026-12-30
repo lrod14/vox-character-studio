@@ -2,11 +2,12 @@
 
 - **Closed** — M3 Sculpting merged in PR #5 at 1258bab after approval.
 - **Locked scale** — Studio v0.5 LOD 0 stays 0.025 m (70 voxels = 1.75 m). Reserve the 5.678 mm Hero Grid for v0.6. Carry explicit meters-per-voxel metadata in JSON and GPU-neutral .wolchar. No implicit rescaling or changes to World of Legend's native grid.
-- **Goal** — Preview the current character live at LOD 0–3.
-- **Done when** — Show the active level and 2.5, 5, 10 or 20 cm scale. Preserve placement, rigid binding and materials. Return to authored LOD 0 with edits intact.
-- **Later M4 checkpoints** — Paired export, reload and verified World of Legend load.
+- **Approved** — Live LOD 0–3 preview passed visual inspection.
+- **Goal** — Export a matching editable JSON and compiled WOLC, then reopen either in Studio.
+- **Done when** — All four visible grids, rigid bindings, scale, materials and sockets survive the runtime round trip. JSON retains the layer stack.
+- **Next** — Verify load inside World of Legend before M4 freeze.
 - **Branch / PR** — feat/m4-runtime · [Draft PR #6](https://github.com/lrod14/vox-character-studio/pull/6)
-- **Try it** — Run [Studio-LOD.cmd](Studio-LOD.cmd). Use F1–F4 or the viewport buttons. Sculpt and pick at LOD 0.
+- **Try it** — Run [Studio-LOD.cmd](Studio-LOD.cmd), equip Solar, use Ctrl + E with a fresh name and open each file. See [WOLC v1](docs/WOLC.md).
 
 ## Open items from independent QA
 
