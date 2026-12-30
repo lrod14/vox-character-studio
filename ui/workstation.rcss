@@ -53,6 +53,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 }
 .panel { top: 102dp; width: 216dp; padding: 0 20dp 21dp; }
 .asset { left: 26dp; }
+.worn { color: #75d9ff; margin-left: 12dp; }
 .view { right: 26dp; }
 .heading {
     border-bottom: 1dp #7a96bd3d;
@@ -72,19 +73,6 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .fill { background-color: #64d1ff; height: 100%; border-radius: 3dp; }
 .palette { margin-top: 8dp; }
 .chip { width: 24dp; height: 24dp; border-radius: 6dp; margin-right: 6dp; border: 1dp #ffffff35; }
-.environment {
-    height: 48dp;
-    margin-top: 9dp;
-    border-radius: 8dp;
-    border: 1dp #6595cd50;
-    decorator: linear-gradient(115deg, #244669, #192840, #1c223e);
-}
-.planet {
-    width: 24dp; height: 24dp; border-radius: 12dp;
-    decorator: linear-gradient(135deg, #e1f4ff, #64c8fa, #3562bc, #131b3e, #090e21);
-    margin: 0 12dp;
-    box-shadow: 0 0 10dp #4abaff55;
-}
 .segments { background-color: #080f1b; border-radius: 8dp; padding: 4dp; margin: 9dp 0 10dp; }
 .segments button { padding: 0 11dp; height: 30dp; flex-grow: 1; font-size: 13dp; font-weight: normal; color: #b6c3d8; }
 .segments .chosen { background-color: #244766; color: #9ee4ff; }
@@ -100,7 +88,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .first, .last, .mid { width: 14dp; background-color: #d9ecffdd; }
 .mid { top: 50%; width: 10dp; }
 .last { top: 100%; }
-.measurement { position: absolute; right: 13dp; top: 50%; margin-top: -22dp; width: 78dp; text-align: right; }
+.measurement { background-color: #091221b0; border-radius: 6dp; padding: 5dp 8dp; position: absolute; right: 13dp; top: 50%; margin-top: -22dp; width: 78dp; text-align: right; }
 .measurement b { font-size: 18dp; }
 .measurement div { color: #b4c9e2; font-size: 13dp; margin-top: 3dp; }
 .dock {
@@ -112,6 +100,38 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .dock .vr { height: 18dp; margin: 0 9dp; }
 .dock button { padding: 0 8dp; border-radius: 16dp; height: 32dp; }
 .dock button i { color: #74d5fc; font-size: 14dp; }
-.footer { position: absolute; bottom: 19dp; left: 27dp; right: 27dp; font-size: 12dp; color: #a8b9ce; }
+.footer { position: absolute; bottom: 10dp; padding: 7dp 10dp; border-radius: 7dp; background-color: #091221ca; left: 27dp; right: 27dp; font-size: 12dp; color: #a8b9ce; }
 .footer .vr { height: 13dp; margin: 0 12dp; }
 .dot { background-color: #5ee2ba; width: 7dp; height: 7dp; border-radius: 4dp; margin-right: 9dp; }
+.asset .rule { margin: 11dp 0; }
+
+.tabs { margin: 16dp 0; }
+.slot, .set { width: 100%; box-sizing: border-box; padding: 0 9dp; }
+.slot { height: 37dp; font-weight: normal; color: #abbcd3; }
+.slot b { color: #e1ebfd; font-size: 13dp; }
+.slot.chosen { background-color: #204363; color: #87dfff; }
+.set { border: 1dp #587699; margin-top: 14dp; color: #97e0ff; }
+.asset .segments button { padding: 0 6dp; }
+
+.asset .tabs button { padding: 0 4dp; font-size: 12dp; }
+.matnav { background-color: #0a1220; border-radius: 8dp; }
+.matnav button { font-size: 22dp; padding: 0 10dp; }
+.matname { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sliderlabel { height: 22dp; font-size: 13dp; }
+.range { width: 100%; height: 19dp; cursor: pointer; }
+.range slidertrack { margin-top: 6dp; height: 6dp; background-color: #344156; border-radius: 3dp; }
+.range sliderprogress { height: 6dp; background-color: #62c9ff; border-radius: 3dp; }
+.c0 sliderprogress { background-color: #fb8187; }
+.c1 sliderprogress { background-color: #69e0ac; }
+.c2 sliderprogress { background-color: #669fff; }
+.range sliderbar { margin-top: 1dp; width: 14dp; height: 14dp; background-color: #effaff; border-radius: 7dp; }
+.range sliderbar:hover { background-color: #83deff; }
+.tips { margin-top: 12dp; line-height: 20dp; }
+.lights { margin-top: 7dp; }
+.lights .slot { height: 32dp; }
+.orb { width: 16dp; height: 16dp; border-radius: 8dp; margin-right: 10dp; }
+.env0 { decorator: linear-gradient(135deg, #a3efff, #386de6, #111a3e); }
+.env1 { decorator: linear-gradient(135deg, #fff5b5, #73bbf8); }
+.env2 { decorator: linear-gradient(135deg, #ffce75, #b43c22, #310b14); }
+.env3 { decorator: linear-gradient(135deg, #65fff4, #007ea8, #0b2555); }
+.env4 { decorator: linear-gradient(135deg, #62ffc9, #9546e8, #360950); }

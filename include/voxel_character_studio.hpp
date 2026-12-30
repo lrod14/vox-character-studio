@@ -107,6 +107,7 @@ struct VoxelMaterialDef {
     float emissive = 0.0f;
     float translucency = 0.0f;
     float color_jitter = 0.03f;
+    bool operator==(const VoxelMaterialDef&) const = default;
 };
 
 struct PackedVoxel {
@@ -199,9 +200,35 @@ public:
     virtual void Undo(StudioProject& project) = 0;
 };
 
+enum class Slot { Head, Hair, Chest, Arms, Legs, Back, Offhand, MainHand, Count };
+struct SlotDef {
+    const char *label, *socket, *first, *second;
+    uint8_t bone;
+    Vec3i restOffset;
+};
+inline constexpr std::array<SlotDef, size_t(Slot::Count)> kSlots{{
+    {"Headwear","socket_head","Solar crown","Tide circlet",6,{0,10,0}},
+    {"Hair","socket_hair","Copper bob","Ink braid",6,{0,10,0}},
+    {"Chest","socket_chest","Sun plate","Dusk vest",4,{0,-2,5}},
+    {"Arms","socket_shoulder_l","Sun guards","Dusk cuffs",8,{0,2,0}},
+    {"Legs","socket_legs","Sun greaves","Dusk boots",1,{}},
+    {"Back","socket_back","Dawn wings","Dusk cape",23,{0,0,-5}},
+    {"Offhand","socket_hand_off","Kite shield","Moon disc",10,{0,-3,1}},
+    {"Main hand","socket_hand_main","Sun blade","Star staff",14,{0,-3,1}}
+}};
+
+enum class HeadItem { None, Crown, Circlet, Unsupported };
+
 // Pure C++20 Core API (zero OpenGL / GLFW / RmlUi headers)
 class StudioCore {
 public:
+    // 0 is empty, 1 and 2 select the catalog variants, 3 indicates unavailable.
+    static int Equipped(const StudioProject&, Slot);
+    bool Equip(StudioProject&, Slot, int variant);
+    // Resolve the top visible layer. A unique edit duplicates the shared LUT entry.
+    int MaterialAt(StudioProject&, Vec3i position, bool unique);
+    static HeadItem GetHeadItem(const StudioProject& project);
+    bool SetHeadItem(StudioProject& project, HeadItem item);
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
     bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);
     bool SaveProjectJson(const StudioProject& project, const std::string& json_path) const;

@@ -1,4 +1,5 @@
 #include "voxel_character_studio.hpp"
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -85,6 +86,123 @@ int main() try {
     fs::create_directory(temp);
     auto json = (temp/"test.json").string(), vox = (temp/"test.vox").string();
     StudioProject loaded;
+    auto dressed = p;
+    check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
+    check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");
+    check(!dressed.layers.back().bricks.empty(), "empty crown");
+    for (auto& b : dressed.layers.back().bricks) for (auto v : b.voxels)
+        check(!v.material_id || v.bone_id == 6, "rigid head bone");
+    check(core.SaveProjectJson(dressed,json) && core.LoadProjectJson(json,loaded), core.LastError());
+    check(core.GetHeadItem(loaded) == HeadItem::Crown && loaded.layers.back().bricks == dressed.layers.back().bricks,
+          "crown reload");
+    check(core.SetHeadItem(loaded,HeadItem::Circlet) && loaded.layers.size() == 7, "replace crown");
+    check(core.SetHeadItem(loaded,HeadItem::None) && loaded.attached_modular_parts.empty() &&
+          loaded.layers.size() == 6 && loaded.material_lut.size() == 3 && unpack(loaded) == cells, "remove circlet");
+    auto edited=p;
+    auto point=cells.begin()->first;
+    int shared=core.MaterialAt(edited,point,false);
+    int single=core.MaterialAt(edited,point,true);
+    check(shared>=0 && single==3 && core.MaterialAt(edited,point,true)==single,"isolate voxel");
+    auto& paint=edited.material_lut.at(single);
+    paint.albedo_rgb={.17f,.64f,.85f};
+    paint.roughness=.23f;
+    paint.metallic=.86f;
+    paint.translucency=.41f;
+    paint.color_jitter=.13f;
+    paint.emissive=2.4f;
+    check(core.SaveProjectJson(edited,json) && core.LoadProjectJson(json,loaded),core.LastError());
+    check(loaded.material_lut.at(core.MaterialAt(loaded,point,false))==paint &&
+          loaded.material_lut.at(shared)==p.material_lut.at(shared),"voxel material reload");
+    auto painted=unpack(loaded);
+    painted.at(point).material_id=cells.at(point).material_id;
+    check(painted==cells,"other voxels preserved");
+    edited.layers.front().locked=true;
+    check(core.MaterialAt(edited,point,true)<0,"locked layer");
+    check(core.Equip(edited,Slot::Head,1),"equip for material test");
+    edited.material_lut.back().emissive=2.f;
+    auto custom=edited.material_lut.back();
+    check(core.Equip(edited,Slot::Head,2) &&
+          std::find(edited.material_lut.begin(),edited.material_lut.end(),custom)!=edited.material_lut.end(),
+          "retain edited headwear material");
+    // An isolated outfit cell survives reload but must not consume an ID
+    // forever once its owning part has been replaced.
+    for (Slot slot : {Slot::Head,Slot::Back}) {
+        auto kit=p;
+        check(core.Equip(kit,slot,1),"equip for isolation");
+        auto& b=kit.layers.back().bricks.front();
+        auto c=b.brick_coord;
+        int i=0;
+        while (i<512 && !b.voxels[i].material_id) ++i;
+        check(i<512,"empty kit brick");
+        Vec3i pos{8*c.x+i%8,8*c.y+i/8%8,8*c.z+i/64};
+        int entry=core.MaterialAt(kit,pos,true);
+        check(entry>=0,"isolate outfit cell");
+        kit.material_lut.at(entry).emissive=1.5f;
+        check(core.SaveProjectJson(kit,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        check(loaded.material_lut.at(core.MaterialAt(loaded,pos,false)).emissive==1.5f,"outfit edit reload");
+        check(core.Equip(loaded,slot,2) && core.Equip(loaded,slot,0),"replace and remove edited part");
+        check(loaded.material_lut==p.material_lut,"orphaned single-voxel material after swap");
+    }
+    auto shield=p;
+    check(core.Equip(shield,Slot::Offhand,1),"equip shield");
+    int gem=core.MaterialAt(shield,{16,31,6},false);
+    check(gem>=0 && shield.material_lut.at(gem).emissive>0,"enclosed shield crystal");
+    shield.layers.back().locked=true;
+    check(!core.Equip(shield,Slot::Offhand,2) && core.Equipped(shield,Slot::Offhand)==1,"locked swap");
+    auto invalid=p;
+    invalid.material_lut.front().translucency=-2.f;
+    check(!core.SaveProjectJson(invalid,json),"reject negative translucency");
+    std::ifstream saved(json,std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(saved)),{});
+    saved.close();
+    std::string field="\"emissive\": ";
+    auto start=bytes.find(field);
+    check(start!=std::string::npos,"material field");
+    start+=field.size();
+    bytes.replace(start,bytes.find(',',start)-start,"50.0");
+    std::ofstream(json,std::ios::binary)<<bytes;
+    check(!core.LoadProjectJson(json,loaded) && loaded.material_lut==p.material_lut,"reject invalid emission atomically");
+    auto shifted=p;
+    for (auto& socket:shifted.sockets)
+        if (socket.socket_id=="socket_back") socket.local_voxel_offset.z-=8;
+    auto standard=p;
+    check(core.Equip(standard,Slot::Back,1) && core.Equip(shifted,Slot::Back,1),"back socket");
+    auto expected=standard.layers.back().bricks;
+    for (auto& b:expected) {
+        --b.brick_coord.z;
+        for (auto& v:b.voxels) v.color_jitter=0;
+    }
+    for (auto& b:shifted.layers.back().bricks) for (auto& v:b.voxels) v.color_jitter=0;
+    check(expected==shifted.layers.back().bricks,"back socket translation");
+    auto outfit=p;
+    for (int variant : {1,2}) {
+        for (int i=0;i<int(Slot::Count);++i) {
+            check(core.Equip(outfit,Slot(i),variant),core.LastError());
+            for (int j=0;j<int(Slot::Count);++j)
+                check(core.Equipped(outfit,Slot(j))==(j<=i ? variant : variant-1),"independent slot");
+        }
+        check(outfit.attached_modular_parts.size()==9 && outfit.layers.size()==14,"combined outfit");
+        check(core.SaveProjectJson(outfit,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        check(loaded.attached_modular_parts==outfit.attached_modular_parts &&
+              loaded.integrity.total_shell_voxels==outfit.integrity.total_shell_voxels,"loadout reload");
+        for (size_t i=6;i<14;++i) {
+            auto& layer=loaded.layers.at(i);
+            check(!layer.bricks.empty() && layer.bricks==outfit.layers[i].bricks,"outfit bricks");
+            for (auto& b:layer.bricks) {
+                int bone=-1;
+                for (auto v:b.voxels) if (v.material_id) {
+                    if (bone<0) bone=v.bone_id;
+                    check(bone==v.bone_id && bone>0 && bone<24,"rigid segment");
+                }
+            }
+        }
+        std::cout << "Outfit " << variant << " reloaded, " << loaded.integrity.total_shell_voxels << " cells\n";
+        outfit=loaded;
+    }
+    for (int i=0;i<int(Slot::Count);++i)
+        check(core.Equip(outfit,Slot(i),0) && outfit.layers.size()==13-i,"independent removal");
+    check(outfit.attached_modular_parts.empty() && outfit.material_lut.size()==3 &&
+          unpack(outfit)==cells,"outfit removal");
     check(core.SaveProjectJson(p,json), core.LastError());
     check(core.LoadProjectJson(json,loaded), core.LastError());
     check(p.layers[0].bricks == loaded.layers[0].bricks && loaded.sockets.size() == 10, "JSON roundtrip");

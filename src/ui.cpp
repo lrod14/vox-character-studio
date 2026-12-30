@@ -7,6 +7,9 @@
 namespace wol::studio {
 void StudioUI::Initialize(Rml::Context& context, const std::string& file,
                           std::function<void(std::string)> dispatch) {
+    // RmlUi evaluates bindings while loading the document, before Project().
+    worn.resize(kSlots.size());
+    sample="#ffffff";
     auto data = context.CreateDataModel("studio");
     data.RegisterArray<std::vector<std::string>>();
     data.Bind("title", &name);
@@ -21,6 +24,19 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("status", &status);
     data.Bind("fps", &fps);
     data.Bind("focus", &controls.focus);
+    data.Bind("slot",&controls.slot);
+    data.Bind("panel",&controls.panel);
+    data.Bind("environment",&controls.environment);
+    data.Bind("materialname",&materialName);
+    data.Bind("matindex",&materialIndex);
+    data.Bind("sample",&sample);
+    for (int i=0;i<8;++i) data.Bind("channel"+std::to_string(i),&sliders[i]);
+    data.Bind("worn",&worn);
+    data.Bind("first",&first);
+    data.Bind("second",&second);
+    data.Bind("anchor",&anchor);
+    data.Bind("selection", &controls.selection);
+    data.Bind("equipped", &equipped);
     data.Bind("ruler", &controls.ruler);
     data.Bind("edges", &controls.edges);
     data.Bind("spin", &controls.spin);
@@ -35,6 +51,12 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
 
 void StudioUI::Project(const StudioProject& p, std::string message) {
     name = p.asset_name;
+    worn.clear();
+    for (size_t i=0;i<kSlots.size();++i) {
+        auto& def=kSlots[i];
+        int v=variants[i]=StudioCore::Equipped(p,Slot(i));
+        worn.push_back(v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
+    }
     source = p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" : "Procedural base";
     auto size = p.integrity.total_shell_voxels;
     count = std::to_string(size);
@@ -55,8 +77,47 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     model.DirtyAllVariables();
 }
 
+namespace {
+std::string swatch(const VoxelMaterialDef& m) {
+    auto byte=[](float c) { return int(std::round(255*std::clamp(c,0.f,1.f))); };
+    auto rgb=m.albedo_rgb;
+    return std::format("#{:02x}{:02x}{:02x}",byte(rgb[0]),byte(rgb[1]),byte(rgb[2]));
+}
+}
+
+void StudioUI::SelectMaterial(const StudioProject& p,int index) {
+    materialIndex=index;
+    auto& m=p.material_lut.at(index);
+    materialName=m.display_name;
+    sample=swatch(m);
+    auto rgb=m.albedo_rgb;
+    auto percent=[](float v){ return int(std::round(std::clamp(v,0.f,4.f)*100)); };
+    sliders={percent(rgb[0]),percent(rgb[1]),percent(rgb[2]),percent(m.roughness),
+             percent(m.metallic),percent(m.emissive),percent(m.translucency),percent(m.color_jitter)};
+    previous=sliders;
+    model.DirtyAllVariables();
+}
+
+bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
+    if (previous==sliders) return false;
+    float* channels[]={&m.albedo_rgb[0],&m.albedo_rgb[1],&m.albedo_rgb[2],&m.roughness,
+                       &m.metallic,&m.emissive,&m.translucency,&m.color_jitter};
+    for (int i=0;i<8;++i)
+        if (sliders[i]!=previous[i]) *channels[i]=sliders[i]*.01f;
+    previous=sliders;
+    sample=swatch(m);
+    if (materialIndex<int(swatches.size())) swatches[materialIndex]=sample;
+    model.DirtyAllVariables();
+    return true;
+}
+
 void StudioUI::Controls(const ViewControls& c) {
     controls = c;
+    auto& def=kSlots.at(c.slot);
+    first=def.first;
+    second=def.second;
+    anchor=c.slot==int(Slot::Arms) ? "socket_shoulder_l + r" : def.socket;
+    equipped=variants.at(c.slot);
     model.DirtyAllVariables();
 }
 void StudioUI::Status(std::string message) {

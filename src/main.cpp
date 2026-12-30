@@ -39,6 +39,13 @@ class Workstation {
     Rml::Context* context;
     bool dragging{}, panning{}, captureMode{};
     bool screenshot{};
+    int materialIndex=0;
+    VoxelMaterialDef original;
+    void selectMaterial(int i) {
+        materialIndex=i;
+        original=project.material_lut.at(i);
+        ui.SelectMaterial(project,i);
+    }
     double lastX{}, lastY{};
     std::string pending;
     fs::path dropped;
@@ -50,9 +57,11 @@ class Workstation {
     void focus(int index) {
         controls.focus = index;
         auto height = project.height_voxels*kBaseVoxelSizeMeters;
-        camera.target_m.y = height * (index == 0 ? .452f : index == 1 ? .665f : .92f);
+        // Leave room for swapping headwear without moving the camera on equip.
+        bool headwear = core.GetHeadItem(project) != HeadItem::Unsupported;
+        camera.target_m.y = height * (index == 0 ? .452f : index == 1 ? .665f : headwear ? .94f : .92f);
         camera.distance_m = index == 0 ? viewport->FramingHeight()*3.04f :
-                            height * (index == 1 ? 1.33f : .61f);
+                            height * (index == 1 ? 1.33f : headwear ? .80f : .61f);
         ui.Controls(controls);
     }
 
@@ -66,6 +75,10 @@ class Workstation {
 
     void replace(StudioProject next, const std::string& status) {
         project = std::move(next);
+        controls.slot = 0;
+        controls.panel = core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
+        selectMaterial(0);
+        controls.selection = core.GetHeadItem(project)==HeadItem::Circlet ? 2 : 1;
         viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
         ui.Project(project,status);
         reset();
@@ -103,6 +116,41 @@ class Workstation {
             if (path.empty()) return;
             if (core.SaveProjectJson(project,desktop::utf8(path))) ui.Status("Project saved");
             else desktop::error(window,core.LastError());
+        } else if (action == "details" || action == "assembly" || action == "materials") {
+            controls.panel = action=="assembly" ? 0 : action=="details" ? 1 : 2;
+        } else if (action.starts_with("light")) {
+            controls.environment=action.at(5)-'0';
+        } else if (action=="prev" || action=="next") {
+            int size=int(project.material_lut.size());
+            selectMaterial((materialIndex+size+(action=="next"?1:-1))%size);
+        } else if (action=="revert") {
+            project.material_lut.at(materialIndex)=original;
+            viewport->UpdateMaterial(original);
+            ui.Project(project,"Material reverted");
+            ui.SelectMaterial(project,materialIndex);
+        } else if (action.starts_with("slot")) {
+            controls.slot = action.at(4)-'0';
+            controls.selection = core.Equipped(project,Slot(controls.slot))==2 ? 2 : 1;
+        } else if (action == "first" || action == "second") {
+            controls.selection = action == "first" ? 1 : 2;
+        } else if (action == "equip" || action == "remove" || action == "set") {
+            bool set = action=="set";
+            int variant = action=="remove" ? 0 : controls.selection;
+            auto next = project;
+            for (int i=0;i<int(Slot::Count);++i) {
+                if (!set && i!=controls.slot) continue;
+                if (!core.Equip(next,Slot(i),variant)) {
+                    ui.Status(core.LastError());
+                    return;
+                }
+            }
+            project=std::move(next);
+            selectMaterial(0);
+            viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+            auto& def=kSlots.at(controls.slot);
+            ui.Project(project,set ? (variant==1 ? "Solar set equipped" : "Dusk set equipped") :
+                       variant==0 ? std::string(def.label)+" removed" :
+                       std::string(variant==1 ? def.first : def.second)+" equipped");
         } else if (action == "reset") reset();
         else if (action == "body") focus(0);
         else if (action == "torso") focus(1);
@@ -134,6 +182,19 @@ class Workstation {
             RmlGLFW::ProcessMouseButtonCallback(a.context,button,action,mods);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
+            if (a.controls.panel==2 && button==GLFW_MOUSE_BUTTON_LEFT && (mods & (GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))) {
+                int width,height;
+                glfwGetWindowSize(w,&width,&height);
+                auto hit=a.viewport->PickCell(float(a.lastX/width),float(a.lastY/height),a.project);
+                if (!hit) { a.ui.Status("Click a voxel on the model"); return; }
+                bool unique=(mods&GLFW_MOD_CONTROL)!=0;
+                int index=a.core.MaterialAt(a.project,*hit,unique);
+                if (index<0) { a.ui.Status(a.core.LastError()); return; }
+                if (unique) a.viewport->UploadProjectVoxels(a.project,LodTier::Lod0_2_5cm);
+                a.selectMaterial(index);
+                a.ui.Project(a.project,unique ? "Single voxel material created" : "Shared material selected");
+                return;
+            }
             a.dragging = button == GLFW_MOUSE_BUTTON_LEFT;
             a.panning = button == GLFW_MOUSE_BUTTON_RIGHT;
             if (a.dragging && a.controls.spin) a.dispatch("spin");
@@ -193,6 +254,11 @@ public:
         while (!glfwWindowShouldClose(window)) {
             const double frameStart = glfwGetTime();
             glfwPollEvents();
+            auto& material=project.material_lut.at(materialIndex);
+            if (ui.ApplySliders(material)) {
+                viewport->UpdateMaterial(material);
+                ui.Status("Updated "+material.display_name);
+            }
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
             if (!dropped.empty()) {
                 try { openPath(std::exchange(dropped,{})); }
@@ -207,7 +273,7 @@ public:
                 renderer.SetViewport(w,h);
                 float dpi;
                 glfwGetWindowContentScale(window,&dpi,nullptr);
-                dp = std::min({w/1140.f,h/730.f,std::max(dpi,std::min(w/1450.f,h/900.f))});
+                dp = std::min({w/1140.f,h/760.f,std::max(dpi,std::min(w/1450.f,h/900.f))});
                 context->SetDensityIndependentPixelRatio(dp);
                 context->SetDimensions({w,h});
             }
@@ -215,6 +281,7 @@ public:
             float dt = float(std::min(.1,now-previous));
             previous = now;
             if (controls.spin) camera.yaw_deg += dt * 20;
+            state.environment=ViewportEnvironment(controls.environment);
             state.show_scale_ruler = controls.ruler;
             state.show_voxel_edges = controls.edges;
             viewport->SetCamera(camera);
@@ -274,7 +341,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
-    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio",nullptr,nullptr);
+    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - M2 Assembly",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);
