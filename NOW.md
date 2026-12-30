@@ -1,12 +1,11 @@
-# NOW · M1 Workstation freeze
+# NOW · M2 Assembly
 
-- **Goal:** Inspect a grounded 70-voxel (1.75 m) mannequin in Starry Space, import VOX and reopen editable JSON.
-- **Status:** User approved the visuals on 2026-12-29. Independent QA approved with open items below. Awaiting merge approval.
-- **Try it:** Run [studio.cmd](studio.cmd) for the pedestal, ruler, orbit and zoom. See [controls and import limits](docs/QUICKSTART.md).
-- **Done when:** The visible workstation meets 60 FPS (16.7 ms/frame) with vsync requested and idle pacing enabled. RTX 5070 at 1600 × 1000 showed 65–66 FPS (15.2–15.4 ms/frame) in that mode. Actual refresh cap unverified.
-- **Checked:** Clean Release build and hidden-window launch passed. Core tests verified 4,816 shell voxels at Y=0–69, VOX axes and grounding at original scale, normalization to 70, truncated input rejection and JSON reload with material roughness after removing the source VOX.
-- **Branch / PR:** docs/m1-freeze · M1 baseline 23247e5 was already on main. PR #1 changed documentation only.
-- **Skip for now:** M2 assembly starts in a fresh thread after M1 closes. Sculpting, rig validation, LODs and runtime export remain M3–M4.
+- **Goal:** Select, equip and remove a modular head item on the mannequin.
+- **Done when:** The item snaps to socket_head, stays rigid while orbiting and comes off cleanly. M1 controls still work.
+- **Status:** M1 approved and closed via PR #2 at c409c6d. First M2 inspection pending.
+- **Try it:** Run [studio.cmd](studio.cmd) after a Release build.
+- **Skip for now:** Other slots, full material editing and five lighting presets follow inspection. No freeze audit or merge.
+- **Branch / PR:** feat/m2-assembly · draft
 
 ## Open items from independent QA
 
