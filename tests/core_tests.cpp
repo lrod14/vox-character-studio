@@ -60,6 +60,47 @@ int main() try {
     StudioCore core;
     auto p = core.CreateDefaultPlaceholderProject();
     auto cells = unpack(p);
+    check(BuildLodPreview(p,LodTier::Lod0_2_5cm).cells==cells,"exact authored preview");
+    auto previousCount=cells.size();
+    for (int level=1;level<4;++level) {
+        auto preview=BuildLodPreview(p,LodTier(level));
+        check(preview.meters_per_voxel==kBaseVoxelSizeMeters*(1<<level) &&
+              preview.framing_height_m==1.75f && preview.cells.size()<previousCount,"LOD scale and reduction");
+        previousCount=preview.cells.size();
+        bool grounded=false, crown=false;
+        for (const auto& [q,v]:preview.cells) {
+            grounded|=q.y==0;
+            crown|=q.y==(69>>level);
+            check(preview.cells.contains({-q.x-1,q.y,q.z}),"signed LOD symmetry");
+            bool found=false;
+            int step=1<<level;
+            for (int i=0;i<step*step*step && !found;++i) {
+                auto it=cells.find({q.x*step+i%step,q.y*step+i/step%step,q.z*step+i/step/step});
+                found=it!=cells.end() && it->second==v;
+            }
+            check(found,"real rigid source sample");
+        }
+        check(grounded && crown,"ground and crown placement");
+    }
+    check(unpack(p)==cells,"LOD preserves source");
+    {
+        StudioProject scene;
+        scene.layers.resize(3);
+        for (auto& layer:scene.layers) layer.bricks.resize(1);
+        auto& base=scene.layers[0].bricks[0].voxels;
+        base[0]=base[1]={1,125,3};
+        base[8]={2,115,4};
+        scene.layers[1].cuts.insert({0,1,0});
+        auto& paint=scene.layers[2];
+        paint.kind=VoxelLayerKind::VoxelPaint;
+        paint.bricks[0].voxels[0]=paint.bricks[0].voxels[8]={5,111,9};
+        auto visible=BuildLodPreview(scene,LodTier::Lod0_2_5cm);
+        check(visible.cells.size()==2 && visible.cells.at({0,0,0})==PackedVoxel{5,125,3},"paint on supported cells only");
+        paint.visible=false;
+        auto coarse=BuildLodPreview(scene,LodTier::Lod1_5_0cm);
+        check(coarse.cells.size()==1 && coarse.cells.begin()->second==base[0],"hidden paint and cuts");
+    }
+    std::cout<<"LOD 0-3 scale, rigid binding, placement, paint and cuts passed.\n";
     int bottom = 100, top = 0;
     std::set<int> bones;
     for (auto& [a,v] : cells) {

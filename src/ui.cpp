@@ -48,6 +48,8 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("undos",&undoCount);
     data.Bind("redos",&redoCount);
     data.Bind("fps", &fps);
+    data.Bind("lod",&controls.lod);
+    data.Bind("spacing",&spacing);
     data.Bind("focus", &controls.focus);
     data.Bind("slot",&controls.slot);
     data.Bind("brushsize",&controls.brushSize);
@@ -159,6 +161,7 @@ bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
 
 void StudioUI::Controls(const ViewControls& c) {
     controls = c;
+    spacing=std::format("{} cm",kBaseVoxelSizeCm*(1<<c.lod));
     page=1+std::max(0,int(layers.size())-1-c.layer)/6;
     layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";
     socketName=size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";

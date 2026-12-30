@@ -5,7 +5,8 @@
 - **Goal** — Preview the current character live at LOD 0–3.
 - **Done when** — Show the active level and 2.5, 5, 10 or 20 cm scale. Preserve placement, rigid binding and materials. Return to authored LOD 0 with edits intact.
 - **Later M4 checkpoints** — Paired export, reload and verified World of Legend load.
-- **Branch / PR** — feat/m4-runtime · draft
+- **Branch / PR** — feat/m4-runtime · [Draft PR #6](https://github.com/lrod14/vox-character-studio/pull/6)
+- **Try it** — Run [Studio-LOD.cmd](Studio-LOD.cmd). Use F1–F4 or the viewport buttons. Sculpt and pick at LOD 0.
 
 ## Open items from independent QA
 

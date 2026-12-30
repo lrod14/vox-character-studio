@@ -3,6 +3,7 @@
 #include <array>
 #include <compare>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -197,6 +198,14 @@ struct StudioProject {
     std::vector<VoxelLayer> layers;
     RigIntegrityReport integrity;
 };
+
+struct LodPreview {
+    float meters_per_voxel;
+    float framing_height_m;
+    std::map<Vec3i,PackedVoxel> cells;
+};
+
+LodPreview BuildLodPreview(const StudioProject&, LodTier);
 
 // Command Pattern Interface for uniform Undo/Redo across all studio tools
 class IStudioCommand {
