@@ -1,13 +1,11 @@
-# NOW · M3 Sculpting
+# NOW · M4 Runtime
 
-- **Closed:** M2 Assembly merged in PR #3 at 74c064c after visual approval and freeze review.
-- **Goal:** Inspect live joint coverage, bridge warnings, disconnected cells and voxel budget.
-- **Done when:** An elbow bridge and a detached voxel trigger warnings. Undo clears the corresponding warning.
-- **Status:** Frozen for merge approval. Clean Release, CTest, both outfit JSON reloads and OpenGL launches passed. Keep v0.5 scale. No Hero Grid conversion.
-- **Try it:** Run [Studio-Sculpt.cmd](Studio-Sculpt.cmd), open Rig and Sculpt, then add a width-3 cube across an elbow. Alt + drag orbits. Ctrl + Z / Y undo and redo.
-- **Checkpoint:** Visual inspection complete. Gemini held 8353cd4 for paint protection. Fixed both findings and added regression tests. Hidden or locked paint blocks destructive edits. Clear removes unsupported visible paint and Undo restores it.
-- **Rig:** Rest-pose coverage counts 22 weighted mannequin zones plus pelvis-derived root and chest-backed socket_back. Locate shows the first warning per type.
-- **Branch / PR:** feat/m3-sculpting · [PR #5](https://github.com/lrod14/vox-character-studio/pull/5)
+- **Closed** — M3 Sculpting merged in PR #5 at 1258bab after approval.
+- **Locked scale** — Studio v0.5 LOD 0 stays 0.025 m (70 voxels = 1.75 m). Reserve the 5.678 mm Hero Grid for v0.6. Carry explicit meters-per-voxel metadata in JSON and GPU-neutral .wolchar. No implicit rescaling or changes to World of Legend's native grid.
+- **Goal** — Preview the current character live at LOD 0–3.
+- **Done when** — Show the active level and 2.5, 5, 10 or 20 cm scale. Preserve placement, rigid binding and materials. Return to authored LOD 0 with edits intact.
+- **Later M4 checkpoints** — Paired export, reload and verified World of Legend load.
+- **Branch / PR** — feat/m4-runtime · draft
 
 ## Open items from independent QA
 
