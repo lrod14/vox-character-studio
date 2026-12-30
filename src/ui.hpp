@@ -5,7 +5,12 @@
 
 namespace wol::studio {
 struct ViewControls {
+    bool layersOpen = false, rigOpen = false;
+    int layer = 0, socket = 0;
+    int tool = 0;
     bool ruler = true, edges = false, spin = false;
+    int brushSize = 1, shape = 0;
+    bool mirror = false;
     int focus = 0;
     int slot = 0, selection = 1;
     int panel = 0, environment = 0;
@@ -21,13 +26,28 @@ public:
     void Status(std::string message);
     void Controls(const ViewControls& controls);
     void PositionRuler(Ruler r, float dp, int height);
+    void Rig(const RigIntegrityReport*);
+    void History(const CommandHistory&);
     void Fps(int value);
 
 private:
     Rml::DataModelHandle model;
     Rml::ElementDocument* doc{};
+    struct LayerRow {
+        std::string label;
+        int index;
+        bool visible, locked;
+    };
+    std::vector<LayerRow> layers;
+    std::vector<std::string> layerStats, socketNames;
+    std::string layerStat, socketName;
+    int page{}, pages{};
     ViewControls controls;
     std::string name, source, count, meters, units, percent = "0%", status;
+    int joints{}, bridges{}, orphans{}, visibleCells{};
+    bool rigBusy=true, rigWarning=false, floating=false;
+    std::string bridgeZone, rigStatus="Checking rig";
+    int undoCount{}, redoCount{};
     int sockets{}, materials{}, fps{}, equipped{};
     std::vector<std::string> swatches, worn;
     std::array<int,kSlots.size()> variants{};

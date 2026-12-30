@@ -86,6 +86,270 @@ int main() try {
     fs::create_directory(temp);
     auto json = (temp/"test.json").string(), vox = (temp/"test.vox").string();
     StudioProject loaded;
+    {
+        auto model=p;
+        CommandHistory history;
+        auto [pos,source]=*cells.begin();
+        Vec3i next{pos.x-1,pos.y,pos.z};
+        CellHit hit{pos,next};
+        auto& sculpt=model.layers.at(4);
+        sculpt.locked=true;
+        check(!history.Apply(model,hit,SculptTool::AddBrush),"locked sculpt");
+        sculpt.locked=false;
+        check(history.Apply(model,hit,SculptTool::AddBrush),"add at negative X");
+        auto added=sculpt.bricks.at(0).voxels[(next.x&7)+8*(next.y&7)+64*(next.z&7)];
+        check(added.bone_id==source.bone_id && added.material_id==source.material_id,"inherit bone and material");
+        check(!history.Apply(model,hit,SculptTool::AddBrush),"occupied cell");
+        check(history.Undo(model) && sculpt.bricks.empty() && history.Redo(model),"add history");
+        check(history.Apply(model,{next,pos},SculptTool::SubtractChisel) && sculpt.bricks.empty(),"remove addition");
+        check(history.Undo(model) && history.Apply(model,hit,SculptTool::SubtractChisel) &&
+              !history.Redo(model),"replace redo branch");
+        check(history.Undo(model) && core.MaterialAt(model,pos,false)>=0 && history.Redo(model),"cut history");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        check(loaded.layers[0].bricks==p.layers[0].bricks && core.MaterialAt(loaded,pos,false)<0 &&
+              core.MaterialAt(loaded,next,false)>=0 && loaded.layers[4].bricks==sculpt.bricks,"sculpt reload");
+        loaded.layers[4].visible=false;
+        check(core.MaterialAt(loaded,pos,false)>=0 && core.MaterialAt(loaded,next,false)<0,"reveal original body");
+        std::cout << "Sculpt edits, history, layer visibility and reload passed.\n";
+    }
+    {
+        auto model=p;
+        CommandHistory history;
+        auto a=cells.begin()->first; // outermost -X face
+        CellHit hit{a,{a.x-1,a.y,a.z}};
+        SculptBrushState brush{SculptTool::AddBrush,3,BrushShape::Cube,true};
+        auto preview=[&]{ return history.Preview(model,hit,brush); };
+        check(preview().size()==54,"two full cubes");
+        brush.shape=BrushShape::Cylinder;
+        check(preview().size()==30,"face-aligned cylinders");
+        brush.shape=BrushShape::Sphere;
+        auto targets=preview();
+        check(targets.size()==38,"mirrored spheres");
+        auto originalCount=model.integrity.total_shell_voxels;
+        model.integrity.total_shell_voxels=kMaxCharacterShellVoxels-37;
+        check(preview().empty() && !history.Apply(model,hit,brush),"atomic brush budget");
+        model.integrity.total_shell_voxels=originalCount;
+        check(history.Apply(model,hit,brush),"apply spheres");
+        for (auto pos:targets) {
+            check(core.MaterialAt(model,pos,false)>=0,"preview matches stroke");
+            check(std::ranges::find(targets,Vec3i{-pos.x-1,pos.y,pos.z})!=targets.end(),"mirror cell");
+        }
+        check(history.Undo(model) && model.layers[4].bricks.empty() && history.Redo(model),"one stroke history");
+        brush.active_tool=SculptTool::SubtractChisel;
+        CellHit tip{{a.x-3,a.y,a.z},{a.x-4,a.y,a.z}};
+        check(history.Apply(model,tip,brush) && model.layers[4].bricks.empty(),"subtract both spheres");
+        check(history.Undo(model) && model.integrity.total_shell_voxels==originalCount+38,"undo mirrored cut");
+        check(history.Undo(model),"undo mirrored add");
+        brush={SculptTool::AddBrush,2,BrushShape::Cube,false};
+        check(preview().size()==8,"two-cell width");
+        auto center=std::ranges::find_if(cells,[&](auto& entry) {
+            auto pos=entry.first;
+            return pos.x==0 && pos.y==69;
+        });
+        check(center!=cells.end(),"center of head");
+        auto topCell=center->first;
+        hit={topCell,{0,70,topCell.z}};
+        brush={SculptTool::AddBrush,3,BrushShape::Cube,true};
+        check(preview().size()==36 && history.Apply(model,hit,brush) &&
+              model.integrity.total_shell_voxels==originalCount+36,"deduplicate center overlap");
+        std::cout << "Brush shapes, symmetry, budget and grouped undo passed.\n";
+    }
+    {
+        auto model=p;
+        auto a=cells.begin()->first;
+        Vec3i opposite{-a.x-1,a.y,a.z};
+        CellHit hit{a,{a.x-1,a.y,a.z}};
+        CommandHistory history;
+        SculptBrushState brush{SculptTool::PaintColor,1,BrushShape::Cube,true};
+        auto& paint=model.layers.at(5);
+        auto base=core.MaterialAt(model,a,false);
+        int next=(base+1)%3;
+        brush.active_material_id=model.material_lut[next].id;
+        paint.locked=true;
+        check(!history.Apply(model,hit,brush),"paint layer lock");
+        paint.locked=false;
+        check(history.Apply(model,hit,brush) && !history.Apply(model,hit,brush),"paint once");
+        check(core.MaterialAt(model,a,false)==next && core.MaterialAt(model,opposite,false)==next &&
+              model.layers.front().bricks==p.layers.front().bricks,"mirrored paint preserves body");
+        paint.visible=false;
+        check(core.MaterialAt(model,a,false)==base,"hide paint");
+        paint.visible=true;
+        brush.active_material_id=model.material_lut[(next+1)%3].id;
+        check(history.Preview(model,hit,brush).size()==2 && history.Apply(model,hit,brush) &&
+              history.Undo(model) && core.MaterialAt(model,a,false)==next,"undo repaint");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        check(core.MaterialAt(loaded,a,false)==next && loaded.integrity.total_shell_voxels==cells.size(),
+              "paint reload without geometry cost");
+        brush.active_tool=SculptTool::Erase;
+        check(history.Apply(model,hit,brush) && paint.bricks.empty() && core.MaterialAt(model,a,false)==base &&
+              history.Undo(model),"erase only paint");
+        brush.active_tool=SculptTool::SubtractChisel;
+        check(history.Apply(model,hit,brush) && paint.bricks.empty() && core.MaterialAt(model,a,false)<0 &&
+              history.Undo(model) && core.MaterialAt(model,a,false)==next,"restore painted cut");
+        std::cout << "Mirrored paint, erase, sampling, history and reload passed.\n";
+    }
+    {
+        auto model=p;
+        CommandHistory history;
+        auto a=cells.begin()->first;
+        auto face=[&](int n) { return CellHit{{a.x-n,a.y,a.z},{a.x-n-1,a.y,a.z}}; };
+        SculptBrushState brush{SculptTool::AddBrush,3,BrushShape::Cube,true};
+        check(history.Apply(model,face(0),brush),"build paired test blocks");
+        auto before=model.integrity.total_shell_voxels;
+        auto center=face(3).position;
+        int original=core.MaterialAt(model,center,false);
+        int color=(original+1)%3;
+        SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,true};
+        paint.active_material_id=model.material_lut[color].id;
+        check(history.Apply(model,face(3),paint),"paint block centers");
+        brush.active_tool=SculptTool::Extrude;
+        check(history.Preview(model,face(3),brush).size()==18 && history.Apply(model,face(3),brush) &&
+              model.integrity.total_shell_voxels==before+18,"extrude one plane on both sides");
+        auto tip=face(4).position;
+        check(core.MaterialAt(model,tip,false)==color &&
+              core.MaterialAt(model,{tip.x,tip.y+1,tip.z},false)==original,"per-face paint inheritance");
+        check(!history.Apply(model,face(3),brush),"blocked extrusion");
+        brush.active_tool=SculptTool::SmoothErode;
+        check(history.Preview(model,face(4),brush).size()==8 && history.Apply(model,face(4),brush) &&
+              model.integrity.total_shell_voxels==before+10,"trim only four corners per side");
+        check(core.MaterialAt(model,tip,false)==color && core.MaterialAt(model,{tip.x,tip.y+1,tip.z+1},false)<0,
+              "preserve center and remove corners");
+        check(history.Undo(model) && model.integrity.total_shell_voxels==before+18 && history.Redo(model),
+              "group mirrored erosion");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.layers[4].bricks==model.layers[4].bricks,"extrusion and erosion reload");
+        brush.active_tool=SculptTool::Extrude;
+        check(history.Preview(model,face(4),brush).size()==10,"skip unsupported extrusion cells");
+        std::cout << "Face extrusion, paint inheritance and mirrored erosion passed.\n";
+    }
+    {
+        auto model=p;
+        CommandHistory history;
+        auto a=cells.begin()->first;
+        CellHit hit{a,{a.x-1,a.y,a.z}};
+        check(!history.EditLayer(model,0,LayerAction::Clear),"keep last geometry");
+        check(history.Apply(model,hit,SculptTool::AddBrush),"layer test stroke");
+        check(history.EditLayer(model,4,LayerAction::Visibility) &&
+              core.MaterialAt(model,hit.adjacent,false)<0,"hidden sculpt");
+        check(history.EditLayer(model,4,LayerAction::Lock) &&
+              !history.EditLayer(model,4,LayerAction::Clear),"locked layer");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded) &&
+              !loaded.layers[4].visible && loaded.layers[4].locked,"visibility and lock reload");
+        check(history.Undo(model) && history.Undo(model) && history.EditLayer(model,4,LayerAction::Clear) &&
+              model.layers[4].bricks.empty() && history.Undo(model) && history.Undo(model) &&
+              history.Redo(model) && history.Redo(model) && model.integrity.total_shell_voxels==cells.size(),
+              "layer and stroke history");
+        check(core.Equip(model,Slot::Arms,1),core.LastError());
+        auto idx=model.layers.size()-1;
+        check(core.ExportLayerJson(model,idx,3,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.asset_category=="modular_part" && loaded.sockets.size()==1 &&
+              loaded.sockets[0].socket_id==model.sockets[3].socket_id &&
+              loaded.layers[0].bricks==model.layers[idx].bricks,"standalone socketed part");
+        check(history.EditLayer(model,idx,LayerAction::Clear) && core.Equipped(model,Slot::Arms)==0 &&
+              history.Undo(model) && core.Equipped(model,Slot::Arms)==1 && history.Redo(model) &&
+              core.Equip(model,Slot::Arms,2),"clear paired sockets, undo and re-equip");
+        std::cout << "Layer controls, history, socketed part export and reload passed.\n";
+    }
+    {
+        auto model=p;
+        CommandHistory history;
+        auto a=cells.begin()->first;
+        auto serialize=[&] {
+            check(core.SaveProjectJson(model,json),core.LastError());
+            std::ifstream in(json,std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in),{});
+        };
+        auto initial=serialize();
+        for (int step=0;step<10;++step) {
+            Vec3i next{a.x-1,a.y,a.z};
+            check(history.Apply(model,{a,next},SculptTool::AddBrush),"mixed stroke");
+            int index=history.MakeUnique(core,model,next);
+            check(index>=0,"mixed material assignment");
+            check(history.MakeUnique(core,model,next)==index,"repeat assignment");
+            auto material=model.material_lut.at(index);
+            material.roughness=.02f*(step+1);
+            check(history.EditMaterial(model,material),"mixed slider");
+            check(history.Equip(core,model,Slot::Head,1+step%2,true),"mixed set");
+            check(history.EditLayer(model,model.layers.size()-1,LayerAction::Visibility),"mixed visibility");
+            check(history.Equip(core,model,Slot::Head,0,true),"mixed removal");
+            a=next;
+        }
+        auto finalState=serialize();
+        check(history.UndoCount()==60,"six commands per iteration");
+        for (int i=0;i<60;++i) check(history.Undo(model),"mixed undo");
+        check(!history.Undo(model) && serialize()==initial && model.integrity.total_shell_voxels==cells.size(),
+              "restore initial project");
+        for (int i=0;i<60;++i) check(history.Redo(model),"mixed redo");
+        check(!history.Redo(model) && serialize()==finalState,"restore final project");
+        check(history.Undo(model) && history.EditLayer(model,model.layers.size()-1,LayerAction::Lock),
+              "branch from equipped state");
+        check(!history.Redo(model),"discard redo branch");
+        auto locked=serialize();
+        check(!history.Equip(core,model,Slot::Head,0,true) && history.UndoCount()==60 &&
+              serialize()==locked,"failed set preserves project and history");
+        std::cout << "60 mixed edits, full undo/redo and failed set rollback passed.\n";
+    }
+    {
+        auto model=p;
+        CommandHistory history;
+        auto base=core.ValidateRig(model);
+        check(base.IsValidForExport() && base.visible_voxels==cells.size(),"clean mannequin rig");
+        for (auto& [pos,v]:cells) if (v.bone_id==10) model.layers[4].cuts.insert(pos);
+        check(core.ValidateRig(model).valid_joints==23,"masked hand loses joint coverage");
+        model.layers[4].cuts.clear();
+        Vec3i elbow{};
+        for (auto& [pos,v]:cells)
+            if (v.bone_id==8 && pos.y==43 && pos.z>elbow.z) elbow=pos;
+        check(elbow.y==43,"find left elbow");
+        CellHit hit{elbow,{elbow.x,43,elbow.z+1}};
+        SculptBrushState brush{SculptTool::AddBrush,3,BrushShape::Cube,false};
+        check(history.Apply(model,hit,brush),"build elbow bridge");
+        auto warning=core.ValidateRig(model);
+        check(warning.has_joint_bridge_warning && warning.first_bridge &&
+              warning.bridge_zone=="Left elbow" && !warning.IsValidForExport(),"elbow pivot warning");
+        check(history.Undo(model) && core.ValidateRig(model).IsValidForExport(),"undo bridge");
+        auto a=cells.begin()->first;
+        Vec3i support{a.x-1,a.y,a.z}, tip{a.x-2,a.y,a.z};
+        check(history.Apply(model,{a,support},SculptTool::AddBrush) &&
+              history.Apply(model,{support,tip},SculptTool::AddBrush) &&
+              history.Apply(model,{support,tip},SculptTool::SubtractChisel),"detach tip");
+        auto orphan=core.ValidateRig(model);
+        check(orphan.orphan_voxel_count==1 && orphan.first_orphan==tip && !orphan.IsValidForExport(),"isolated tip");
+        model.allow_floating_voxels=true;
+        check(core.ValidateRig(model).IsValidForExport(),"intentional floating geometry");
+        model.allow_floating_voxels=false;
+        check(history.Undo(model) && core.ValidateRig(model).IsValidForExport(),"undo detachment");
+        check(history.EditLayer(model,0,LayerAction::Visibility) &&
+              core.ValidateRig(model).valid_joints<24,"hidden body loses coverage");
+        std::cout << "Rig coverage, elbow warning, disconnected cells and undo passed.\n";
+    }
+    {
+        auto model=p;
+        CommandHistory history;
+        auto base=cells.begin()->first;
+        Vec3i tip{base.x-1,base.y,base.z};
+        CellHit hit{tip,base};
+        check(history.Apply(model,{base,tip},SculptTool::AddBrush),"paint support");
+        SculptBrushState brush{SculptTool::PaintColor,1,BrushShape::Cube,false};
+        brush.active_material_id=model.material_lut[(core.MaterialAt(model,tip,false)+1)%3].id;
+        check(history.Apply(model,hit,brush),"paint addition");
+        auto paint=model.layers[5].bricks;
+        for (auto op:{LayerAction::Visibility,LayerAction::Lock}) {
+            check(history.EditLayer(model,5,op) && !history.EditLayer(model,4,LayerAction::Clear) &&
+                  !history.Apply(model,hit,SculptTool::SubtractChisel) && model.layers[5].bricks==paint &&
+                  history.Undo(model),"protect hidden or locked paint");
+        }
+        check(history.EditLayer(model,4,LayerAction::Clear) && model.layers[5].bricks.empty() &&
+              history.Undo(model) && model.layers[5].bricks==paint && history.Redo(model) &&
+              model.layers[5].bricks.empty(),"clear and restore supported paint");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded) &&
+              loaded.layers[5].bricks.empty(),"no stale paint on reload");
+        check(history.Apply(model,{base,tip},SculptTool::AddBrush) &&
+              core.MaterialAt(model,tip,false)==core.MaterialAt(model,base,false),"no paint resurrection");
+        brush.symmetry_x=true;
+        check(!history.Apply(model,hit,brush),"missing mirror rejects whole stroke");
+        std::cout << "Protected paint and reversible orphan cleanup passed.\n";
+    }
     auto dressed = p;
     check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
     check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -139,6 +140,7 @@ struct VoxelLayer {
     bool visible = true;
     bool locked = false;
     std::vector<SparseBrick8x8x8> bricks;
+    std::set<Vec3i> cuts; // Hide lower layers while retaining their source cells.
 };
 
 struct SculptBrushState {
@@ -158,6 +160,11 @@ struct RigIntegrityReport {
     uint32_t joint_bridge_count = 0;
     uint32_t orphan_voxel_count = 0;
     bool allow_floating_voxels = false;
+
+    bool has_joint_bridge_warning = false;
+    std::optional<Vec3i> first_bridge, first_orphan;
+    std::string bridge_zone;
+    uint32_t visible_voxels = 0;
 
     bool IsValidForExport() const {
         return total_shell_voxels > 0 &&
@@ -200,6 +207,36 @@ public:
     virtual void Undo(StudioProject& project) = 0;
 };
 
+struct CellHit {
+    Vec3i position, adjacent;
+};
+
+enum class LayerAction { Visibility, Lock, Clear };
+
+class StudioCore;
+enum class Slot;
+
+class CommandHistory {
+    std::vector<std::unique_ptr<IStudioCommand>> done, undone;
+    void Commit(StudioProject&,std::unique_ptr<IStudioCommand>);
+public:
+    static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
+    bool Apply(StudioProject&, CellHit, const SculptBrushState&);
+    bool Apply(StudioProject&, CellHit, SculptTool);
+    bool EditLayer(StudioProject&, size_t index, LayerAction);
+    bool EditMaterial(StudioProject&,const VoxelMaterialDef&);
+    bool Equip(StudioCore&,StudioProject&,Slot,int variant,bool wholeSet=false);
+    int MakeUnique(StudioCore&,StudioProject&,Vec3i);
+    size_t UndoCount() const { return done.size(); }
+    size_t RedoCount() const { return undone.size(); }
+    const char* NextLabel(bool undo) const {
+        auto& commands=undo ? done : undone;
+        return commands.empty() ? "" : commands.back()->GetLabel();
+    }
+    bool Undo(StudioProject&);
+    bool Redo(StudioProject&);
+};
+
 enum class Slot { Head, Hair, Chest, Arms, Legs, Back, Offhand, MainHand, Count };
 struct SlotDef {
     const char *label, *socket, *first, *second;
@@ -223,6 +260,7 @@ enum class HeadItem { None, Crown, Circlet, Unsupported };
 class StudioCore {
 public:
     // 0 is empty, 1 and 2 select the catalog variants, 3 indicates unavailable.
+    static RigIntegrityReport ValidateRig(const StudioProject&);
     static int Equipped(const StudioProject&, Slot);
     bool Equip(StudioProject&, Slot, int variant);
     // Resolve the top visible layer. A unique edit duplicates the shared LUT entry.
@@ -231,6 +269,7 @@ public:
     bool SetHeadItem(StudioProject& project, HeadItem item);
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
     bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);
+    bool ExportLayerJson(const StudioProject&, size_t index, size_t socket, const std::string& path) const;
     bool SaveProjectJson(const StudioProject& project, const std::string& json_path) const;
     bool LoadProjectJson(const std::string& json_path, StudioProject& out_project) const;
     const std::string& LastError() const { return last_error; }

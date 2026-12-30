@@ -12,6 +12,29 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     sample="#ffffff";
     auto data = context.CreateDataModel("studio");
     data.RegisterArray<std::vector<std::string>>();
+    auto row=data.RegisterStruct<LayerRow>();
+    row.RegisterMember("label",&LayerRow::label);
+    row.RegisterMember("index",&LayerRow::index);
+    row.RegisterMember("visible",&LayerRow::visible);
+    row.RegisterMember("locked",&LayerRow::locked);
+    data.RegisterArray<std::vector<LayerRow>>();
+    data.Bind("stack",&layers);
+    data.Bind("rigopen",&controls.rigOpen);
+    data.Bind("joints",&joints);
+    data.Bind("bridges",&bridges);
+    data.Bind("orphans",&orphans);
+    data.Bind("visiblecells",&visibleCells);
+    data.Bind("rigbusy",&rigBusy);
+    data.Bind("rigwarning",&rigWarning);
+    data.Bind("floating",&floating);
+    data.Bind("bridgezone",&bridgeZone);
+    data.Bind("rigstatus",&rigStatus);
+    data.Bind("layersopen",&controls.layersOpen);
+    data.Bind("selectedlayer",&controls.layer);
+    data.Bind("layerstat",&layerStat);
+    data.Bind("socketname",&socketName);
+    data.Bind("page",&page);
+    data.Bind("pages",&pages);
     data.Bind("title", &name);
     data.Bind("source", &source);
     data.Bind("count", &count);
@@ -22,9 +45,15 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("materials", &materials);
     data.Bind("swatches", &swatches);
     data.Bind("status", &status);
+    data.Bind("undos",&undoCount);
+    data.Bind("redos",&redoCount);
     data.Bind("fps", &fps);
     data.Bind("focus", &controls.focus);
     data.Bind("slot",&controls.slot);
+    data.Bind("brushsize",&controls.brushSize);
+    data.Bind("shape",&controls.shape);
+    data.Bind("mirror",&controls.mirror);
+    data.Bind("tool",&controls.tool);
     data.Bind("panel",&controls.panel);
     data.Bind("environment",&controls.environment);
     data.Bind("materialname",&materialName);
@@ -41,7 +70,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("edges", &controls.edges);
     data.Bind("spin", &controls.spin);
     data.BindEventCallback("action", [dispatch](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        dispatch(args.at(0).Get<Rml::String>());
+        auto command=args.at(0).Get<Rml::String>();
+        if (args.size()>1) command+=std::to_string(args[1].Get<int>());
+        dispatch(command);
     });
     model = data.GetModelHandle();
     doc = context.LoadDocument(file);
@@ -51,6 +82,21 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
 
 void StudioUI::Project(const StudioProject& p, std::string message) {
     name = p.asset_name;
+    layers.clear();
+    layerStats.clear();
+    socketNames.clear();
+    for (auto& s:p.sockets) socketNames.push_back(s.socket_id);
+    for (auto& l:p.layers) {
+        int count=0;
+        for (auto& b:l.bricks) count+=b.occupied_count;
+        layers.push_back({l.name,int(layers.size()),l.visible,l.locked});
+        auto stat=std::to_string(count)+(l.kind==VoxelLayerKind::VoxelPaint ? " painted" : " voxels");
+        if (!l.cuts.empty()) stat+=" / "+std::to_string(l.cuts.size())+" cuts";
+        layerStats.push_back(stat);
+    }
+    std::reverse(layers.begin(),layers.end());
+    pages=(int(layers.size())+5)/6;
+    Controls(controls);
     worn.clear();
     for (size_t i=0;i<kSlots.size();++i) {
         auto& def=kSlots[i];
@@ -113,6 +159,9 @@ bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
 
 void StudioUI::Controls(const ViewControls& c) {
     controls = c;
+    page=1+std::max(0,int(layers.size())-1-c.layer)/6;
+    layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";
+    socketName=size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
     auto& def=kSlots.at(c.slot);
     first=def.first;
     second=def.second;
@@ -123,6 +172,28 @@ void StudioUI::Controls(const ViewControls& c) {
 void StudioUI::Status(std::string message) {
     status = std::move(message);
     model.DirtyVariable("status");
+}
+void StudioUI::Rig(const RigIntegrityReport* r) {
+    rigBusy=!r;
+    rigWarning=r && (!r->IsValidForExport() || !r->visible_voxels);
+    rigStatus=rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
+    if (r) {
+        joints=r->valid_joints;
+        bridges=r->joint_bridge_count;
+        orphans=r->orphan_voxel_count;
+        visibleCells=r->visible_voxels;
+        floating=r->allow_floating_voxels;
+        bridgeZone=r->bridge_zone;
+    }
+    model.DirtyAllVariables();
+}
+
+void StudioUI::History(const CommandHistory& history) {
+    if (undoCount==int(history.UndoCount()) && redoCount==int(history.RedoCount())) return;
+    undoCount=int(history.UndoCount());
+    redoCount=int(history.RedoCount());
+    model.DirtyVariable("undos");
+    model.DirtyVariable("redos");
 }
 void StudioUI::Fps(int value) {
     fps = value;

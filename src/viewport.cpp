@@ -62,7 +62,10 @@ void matrix(GLuint id, const char* name, const glm::mat4& value) {
 class Viewport final : public WorkstationViewport {
     std::filesystem::path shaders;
     GLuint vao{}, compute{}, sky{}, depth{}, surface{}, fbo{}, shadow{};
-    GLuint buffers[4]{};
+    GLuint buffers[4]{}, wire{};
+    std::vector<Vec3i> visibleCells;
+    std::vector<Vec3i> targets;
+    bool subtract{};
     int width = 1, height = 1;
     float bodyHeight = 1.75f, frameHeight = 1.75f;
     StudioViewportState state;
@@ -96,6 +99,7 @@ public:
     bool Initialize(uint32_t w, uint32_t h) override {
         Resize(w,h);
         glCreateVertexArrays(1,&vao);
+        wire = program(shaders,{"wire.vert","wire.frag"});
         compute = program(shaders,{"mesh.comp"});
         sky = program(shaders,{"sky.vert","sky.frag"});
         surface = program(shaders,{"surface.vert","surface.frag"});
@@ -134,7 +138,7 @@ public:
         glNamedBufferSubData(buffers[3],m.id*sizeof(entry),sizeof(entry),&entry);
     }
 
-    std::optional<Vec3i> PickCell(float u,float v,const StudioProject& p) const override {
+    std::optional<CellHit> PickCell(float u,float v) const override {
         auto ray = glm::inverse(projection*view)*glm::vec4(2*u-1,1-2*v,0,1);
         auto direction = glm::normalize(glm::vec3(ray)/ray.w-eye);
         for (int axis=0;axis<3;++axis)
@@ -142,23 +146,27 @@ public:
         auto inv = 1.f/direction;
         auto origin = eye/kBaseVoxelSizeMeters;
         float best = 1e10f;
-        std::optional<Vec3i> hit;
-        for (auto& l:p.layers) if (l.visible) for (auto& b:l.bricks) {
-            auto c=b.brick_coord;
-            for (int i=0;i<512;++i) if (b.voxels[i].material_id) {
-                Vec3i pos{8*c.x+i%8,8*c.y+i/8%8,8*c.z+i/64};
-                auto a=(glm::vec3(pos.x,pos.y,pos.z)-origin)*inv;
-                auto lo=glm::min(a,a+inv), hi=glm::max(a,a+inv);
-                float t=std::max({0.f,lo.x,lo.y,lo.z});
-                if (t<best && t<=std::min({hi.x,hi.y,hi.z})) {
-                    best=t;
-                    hit=pos;
-                }
-            }
+        std::optional<CellHit> hit;
+        for (auto pos:visibleCells) {
+            auto a=(glm::vec3(pos.x,pos.y,pos.z)-origin)*inv;
+            auto lo=glm::min(a,a+inv), hi=glm::max(a,a+inv);
+            float t=std::max({lo.x,lo.y,lo.z});
+            if (t<0 || t>=best || t>std::min({hi.x,hi.y,hi.z})) continue;
+            best=t;
+            auto adjacent=pos;
+            if (t==lo.x) adjacent.x+=direction.x<0 ? 1 : -1;
+            else if (t==lo.y) adjacent.y+=direction.y<0 ? 1 : -1;
+            else adjacent.z+=direction.z<0 ? 1 : -1;
+            hit=CellHit{pos,adjacent};
         }
         return hit;
     }
-    void SetBrushPreview(const SculptBrushState&, const Vec3i&, bool) override {}
+    void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells) override {
+        if (cells.size()>54) throw std::runtime_error("Brush exceeds preview capacity.");
+        targets=cells;
+        subtract=brush.active_tool==SculptTool::SubtractChisel || brush.active_tool==SculptTool::Erase ||
+                 brush.active_tool==SculptTool::SmoothErode;
+    }
     float FramingHeight() const override { return frameHeight; }
     Ruler Measure() const override {
         auto project = [&](float y) {
@@ -192,17 +200,25 @@ public:
             if (!dst) ++occupied;
             dst = material;
         };
+        std::map<Vec3i,uint32_t> composed;
         for (auto& layer : p.layers) if (layer.visible) {
+            for (auto pos : layer.cuts) composed.erase(pos);
             for (auto& b : layer.bricks) {
                 auto c = b.brick_coord;
                 for (int i = 0; i < 512; ++i) {
                     auto v = b.voxels[i];
                     if (!v.material_id) continue;
                     int x = c.x*8+i%8, y = c.y*8+i/8%8, z = c.z*8+i/64;
+                    if (layer.kind==VoxelLayerKind::VoxelPaint && !composed.contains({x,y,z})) continue;
                     frameHeight = std::max(frameHeight, .075f*std::max(std::abs(x+.5f),std::abs(z+.5f)));
-                    write(x,y,z,std::bit_cast<uint32_t>(v) & 0x7fffffffu);
+                    composed[{x,y,z}]=std::bit_cast<uint32_t>(v) & 0x7fffffffu;
                 }
             }
+        }
+        visibleCells.clear();
+        for (auto [pos,value]:composed) {
+            visibleCells.push_back(pos);
+            write(pos.x,pos.y,pos.z,value);
         }
         // Stepped, three-course turntable. Its display scale follows framing.
         for (int y=-3; y<0; ++y)
@@ -275,6 +291,24 @@ public:
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         draw(surface,projection*view);
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        if (!targets.empty()) {
+            glDisable(GL_DEPTH_TEST);
+            glDisable(GL_CULL_FACE);
+            glUseProgram(wire);
+            matrix(wire,"viewProj",projection*view);
+            glUniform1i(glGetUniformLocation(wire,"cellCount"),int(targets.size()));
+            std::array<GLfloat,54*3> coords{};
+            size_t i=0;
+            for (auto c:targets) {
+                coords[i++]=float(c.x);
+                coords[i++]=float(c.y);
+                coords[i++]=float(c.z);
+            }
+            glUniform3fv(glGetUniformLocation(wire,"cells[0]"),GLsizei(targets.size()),coords.data());
+            glUniform2f(glGetUniformLocation(wire,"screen"),float(width),float(height));
+            glUniform1i(glGetUniformLocation(wire,"subtracting"),subtract);
+            glDrawArraysInstanced(GL_TRIANGLES,0,72,GLsizei(2*targets.size()));
+        }
         glBindTextureUnit(0,0);
         glBindVertexArray(0);
         glUseProgram(0);
@@ -285,7 +319,7 @@ public:
         glDeleteTextures(1,&shadow);
         glDeleteBuffers(4,buffers);
         glDeleteVertexArrays(1,&vao);
-        for (auto id : {surface,sky,depth,compute}) glDeleteProgram(id);
+        for (auto id : {surface,sky,depth,compute,wire}) glDeleteProgram(id);
     }
 };
 } // namespace

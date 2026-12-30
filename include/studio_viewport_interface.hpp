@@ -36,7 +36,7 @@ public:
     virtual void UploadProjectVoxels(const StudioProject& project, LodTier active_lod) = 0;
     virtual void SetViewportState(const StudioViewportState& state) = 0;
     virtual void SetCamera(const CameraOrbitState& camera) = 0;
-    virtual void SetBrushPreview(const SculptBrushState& brush, const Vec3i& hovered_voxel, bool visible) = 0;
+    virtual void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells) = 0;
     virtual void RenderFrame(float delta_seconds) = 0;
     virtual void Shutdown() = 0;
 };

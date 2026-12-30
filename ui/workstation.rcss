@@ -135,3 +135,21 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .env2 { decorator: linear-gradient(135deg, #ffce75, #b43c22, #310b14); }
 .env3 { decorator: linear-gradient(135deg, #65fff4, #007ea8, #0b2555); }
 .env4 { decorator: linear-gradient(135deg, #62ffc9, #9546e8, #360950); }
+
+.layerrow { height: 39dp; border-radius: 7dp; }
+.layerrow.chosen { background-color: #204363; }
+.layername { flex: 1; justify-content: flex-start; padding: 0 3dp; overflow: hidden; font-size: 13dp; font-weight: normal; }
+.layername span { overflow: hidden; text-overflow: ellipsis; }
+.mini { width: 30dp; height: 32dp; padding: 0; }
+.mini i { margin: 0; color: #8092ac; }
+.lit i { color: #89dcff; }
+.protected i { color: #ffbf80; }
+.clear { color: #ffb59e; height: 30dp; padding: 0 8dp; }
+.socketnav { margin-top: 8dp; text-align: center; font-size: 13dp; }
+
+.history { width: 88dp; padding: 0 3dp; font-size: 13dp; }
+.history i { margin-right: 6dp; color: #87dfff; }
+.history.empty, .history.empty i { color: #8294ad; }
+
+.rigstate { color: #6ce2bb; }
+.rigstate.alert, .pair b.alert { color: #ffb07a; }

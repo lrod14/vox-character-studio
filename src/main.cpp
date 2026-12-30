@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <future>
 #include <stdexcept>
 #include <utility>
 
@@ -29,6 +30,37 @@ struct Platform : SystemInterface_GLFW {
 
 class Workstation {
     StudioCore core;
+    std::future<RigIntegrityReport> validation;
+    bool rigDirty=false;
+    std::optional<RigIntegrityReport> report;
+    std::optional<Vec3i> marker;
+
+    void upload() {
+        viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+        rigDirty=true;
+        report.reset();
+        marker.reset();
+        ui.Rig(nullptr);
+    }
+
+    void pollRig() {
+        if (validation.valid()) {
+            if (validation.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+            auto result=validation.get();
+            if (!rigDirty) {
+                project.integrity=result;
+                report=std::move(result);
+                ui.Rig(&*report);
+            }
+        }
+        // At most one worker. Coalesce rapid edits and discard stale results.
+        if (rigDirty) {
+            rigDirty=false;
+            validation=std::async(std::launch::async,StudioCore::ValidateRig,project);
+        }
+    }
+    CommandHistory history;
+    SculptBrushState brush{SculptTool::AddBrush,1,BrushShape::Cube,false};
     StudioProject project;
     StudioUI ui;
     std::unique_ptr<WorkstationViewport> viewport;
@@ -41,9 +73,24 @@ class Workstation {
     bool screenshot{};
     int materialIndex=0;
     VoxelMaterialDef original;
+    std::optional<VoxelMaterialDef> previewMaterial;
+
+    void updateSliders(bool finish) {
+        auto value=previewMaterial ? *previewMaterial : project.material_lut.at(materialIndex);
+        if (ui.ApplySliders(value)) {
+            previewMaterial=value;
+            viewport->UpdateMaterial(value);
+            ui.Status("Updated "+value.display_name);
+        }
+        if (finish && previewMaterial) {
+            history.EditMaterial(project,*previewMaterial);
+            previewMaterial.reset();
+        }
+    }
     void selectMaterial(int i) {
         materialIndex=i;
         original=project.material_lut.at(i);
+        brush.active_material_id=original.id;
         ui.SelectMaterial(project,i);
     }
     double lastX{}, lastY{};
@@ -56,6 +103,8 @@ class Workstation {
 
     void focus(int index) {
         controls.focus = index;
+        marker.reset();
+        camera.target_m.x=camera.target_m.z=0;
         auto height = project.height_voxels*kBaseVoxelSizeMeters;
         // Leave room for swapping headwear without moving the camera on equip.
         bool headwear = core.GetHeadItem(project) != HeadItem::Unsupported;
@@ -74,12 +123,16 @@ class Workstation {
     }
 
     void replace(StudioProject next, const std::string& status) {
+        history={};
+        previewMaterial.reset();
         project = std::move(next);
         controls.slot = 0;
+        controls.layer=std::max(0,int(project.layers.size())-2);
+        controls.socket=0;
         controls.panel = core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
         selectMaterial(0);
         controls.selection = core.GetHeadItem(project)==HeadItem::Circlet ? 2 : 1;
-        viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+        upload();
         ui.Project(project,status);
         reset();
     }
@@ -106,6 +159,28 @@ class Workstation {
         replace(std::move(next),import ? "Model imported" : "Project opened");
     }
 
+    std::optional<CellHit> pick() const {
+        int w,h;
+        glfwGetWindowSize(window,&w,&h);
+        if (!w || !h || lastX<0 || lastY<0 || lastX>=w || lastY>=h) return {};
+        return viewport->PickCell(float(lastX/w),float(lastY/h));
+    }
+
+    void selectLayer(int index) {
+        controls.layer=std::clamp(index,0,int(project.layers.size())-1);
+        auto& l=project.layers[controls.layer];
+        for (auto& slot:kSlots) if (l.name==std::string("Studio ")+slot.label) {
+            auto it=std::ranges::find(project.sockets,slot.socket,&NamedSocket::socket_id);
+            if (it!=project.sockets.end()) controls.socket=int(it-project.sockets.begin());
+        }
+    }
+
+    void refreshSculpt(const std::string& message) {
+        if (controls.layer>=int(project.layers.size())) selectLayer(int(project.layers.size())-1);
+        upload();
+        ui.Project(project,message);
+    }
+
     void dispatch(std::string action) {
         if (action == "new") replace(core.CreateDefaultPlaceholderProject(),"New project");
         else if (action == "open" || action == "import") {
@@ -116,6 +191,79 @@ class Workstation {
             if (path.empty()) return;
             if (core.SaveProjectJson(project,desktop::utf8(path))) ui.Status("Project saved");
             else desktop::error(window,core.LastError());
+        } else if (action=="findbridge" || action=="findorphan") {
+            if (!report) return;
+            marker=action=="findbridge" ? report->first_bridge : report->first_orphan;
+            if (!marker) return;
+            controls.spin=false;
+            controls.focus=-1;
+            camera.target_m={(marker->x+.5f)*kBaseVoxelSizeMeters,(marker->y+.5f)*kBaseVoxelSizeMeters,
+                             (marker->z+.5f)*kBaseVoxelSizeMeters};
+            camera.distance_m=.95f;
+        } else if (action=="layers" || action=="viewport" || action=="rig") {
+            marker.reset();
+            controls.rigOpen=action=="rig";
+            controls.layersOpen=action=="layers";
+            if (controls.layersOpen) selectLayer(controls.layer);
+        } else if (action=="older" || action=="newer") {
+            selectLayer(controls.layer+(action=="older" ? -6 : 6));
+        } else if (action=="socketprev" || action=="socketnext") {
+            int n=int(project.sockets.size());
+            if (n) controls.socket=(controls.socket+n+(action=="socketnext" ? 1 : -1))%n;
+        } else if (action=="exportpart") {
+            auto path=desktop::chooseFile(window,true);
+            if (path.empty()) return;
+            if (core.ExportLayerJson(project,controls.layer,controls.socket,desktop::utf8(path)))
+                ui.Status("Layer exported as a JSON part");
+            else ui.Status(core.LastError());
+        } else if (action.starts_with("row") || action.starts_with("eye") || action.starts_with("key") || action=="clear") {
+            if (action!="clear") selectLayer(std::stoi(action.substr(3)));
+            if (!action.starts_with("row")) {
+                auto op=action=="clear" ? LayerAction::Clear :
+                        action.starts_with("eye") ? LayerAction::Visibility : LayerAction::Lock;
+                if (history.EditLayer(project,controls.layer,op)) {
+                    if (op==LayerAction::Clear) selectLayer(controls.layer);
+                    refreshSculpt(op==LayerAction::Clear ? "Layer cleared. Ctrl + Z restores it" :
+                                  op==LayerAction::Lock ? "Layer lock changed" : "Layer visibility changed");
+                } else ui.Status("Cannot clear. Check locks, hidden paint and remaining geometry.");
+            }
+        } else if (action=="sculpt") {
+            controls.panel=3;
+            controls.spin=false;
+            ui.Status("Click the mannequin to sculpt");
+        } else if (action.starts_with("size")) {
+            controls.brushSize=action.at(4)-'0';
+            brush.brush_size_voxels=uint8_t(controls.brushSize);
+        } else if (action.starts_with("shape")) {
+            controls.shape=action.at(5)-'0';
+            brush.shape=BrushShape(controls.shape);
+        } else if (action=="mirror") {
+            controls.mirror=!controls.mirror;
+            brush.symmetry_x=controls.mirror;
+        } else if (action.starts_with("tool")) {
+            controls.tool=action.at(4)-'0';
+            brush.active_tool=SculptTool(controls.tool);
+            if (brush.active_tool==SculptTool::Eyedropper) ui.Status("Click a voxel to sample its material");
+            else if (brush.active_tool==SculptTool::Extrude) ui.Status("Extend the selected face by 2.5 cm per click");
+            else if (brush.active_tool==SculptTool::SmoothErode) ui.Status("Trim raised tips and corners with solid backing");
+            else if (brush.active_tool==SculptTool::Erase) ui.Status("Erase paint to reveal the underlying material");
+            else ui.Status("Click to apply the brush");
+        } else if (action=="undo" || action=="redo") {
+            bool undo=action=="undo";
+            std::string label=history.NextLabel(undo);
+            auto size=project.layers.size();
+            if (undo ? history.Undo(project) : history.Redo(project)) {
+                if (size!=project.layers.size()) selectLayer(controls.layer);
+                if (size_t(controls.socket)>=project.sockets.size()) controls.socket=0;
+                auto& lut=project.material_lut;
+                auto it=std::ranges::find(lut,brush.active_material_id,&VoxelMaterialDef::id);
+                if (it==lut.end() || it->key!=original.key) selectMaterial(0);
+                else {
+                    materialIndex=int(it-lut.begin());
+                    ui.SelectMaterial(project,materialIndex);
+                }
+                refreshSculpt(label+(undo ? " undone" : " redone"));
+            } else ui.Status(undo ? "Nothing to undo" : "Nothing to redo");
         } else if (action == "details" || action == "assembly" || action == "materials") {
             controls.panel = action=="assembly" ? 0 : action=="details" ? 1 : 2;
         } else if (action.starts_with("light")) {
@@ -124,7 +272,7 @@ class Workstation {
             int size=int(project.material_lut.size());
             selectMaterial((materialIndex+size+(action=="next"?1:-1))%size);
         } else if (action=="revert") {
-            project.material_lut.at(materialIndex)=original;
+            history.EditMaterial(project,original);
             viewport->UpdateMaterial(original);
             ui.Project(project,"Material reverted");
             ui.SelectMaterial(project,materialIndex);
@@ -136,17 +284,13 @@ class Workstation {
         } else if (action == "equip" || action == "remove" || action == "set") {
             bool set = action=="set";
             int variant = action=="remove" ? 0 : controls.selection;
-            auto next = project;
-            for (int i=0;i<int(Slot::Count);++i) {
-                if (!set && i!=controls.slot) continue;
-                if (!core.Equip(next,Slot(i),variant)) {
-                    ui.Status(core.LastError());
-                    return;
-                }
+            if (!history.Equip(core,project,Slot(controls.slot),variant,set)) {
+                ui.Status(core.LastError());
+                return;
             }
-            project=std::move(next);
+            selectLayer(controls.layer);
             selectMaterial(0);
-            viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+            upload();
             auto& def=kSlots.at(controls.slot);
             ui.Project(project,set ? (variant==1 ? "Solar set equipped" : "Dusk set equipped") :
                        variant==0 ? std::string(def.label)+" removed" :
@@ -180,15 +324,40 @@ class Workstation {
         glfwSetMouseButtonCallback(window, [](GLFWwindow* w, int button, int action, int mods) {
             auto& a = app(w);
             RmlGLFW::ProcessMouseButtonCallback(a.context,button,action,mods);
+            if (button==GLFW_MOUSE_BUTTON_LEFT && action==GLFW_RELEASE) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
+            if (a.controls.panel==3 && button==GLFW_MOUSE_BUTTON_LEFT && !(mods&GLFW_MOD_ALT)) {
+                auto hit=a.pick();
+                if (!hit) { a.ui.Status("Click a voxel on the mannequin"); return; }
+                if (a.brush.active_tool==SculptTool::Eyedropper) {
+                    int index=a.core.MaterialAt(a.project,hit->position,false);
+                    if (index<0) { a.ui.Status(a.core.LastError()); return; }
+                    a.selectMaterial(index);
+                    a.dispatch("tool2");
+                    a.ui.Status("Sampled "+a.original.display_name+" - Paint ready");
+                } else if (a.history.Apply(a.project,*hit,a.brush)) {
+                    switch (a.brush.active_tool) {
+                        case SculptTool::PaintColor: a.refreshSculpt("Paint applied"); break;
+                        case SculptTool::Erase: a.refreshSculpt("Paint erased"); break;
+                        case SculptTool::Extrude: a.refreshSculpt("Extended surface by 2.5 cm"); break;
+                        case SculptTool::SmoothErode: a.refreshSculpt("Trimmed raised edges"); break;
+                        case SculptTool::SubtractChisel: a.refreshSculpt("Subtracted stroke"); break;
+                        default: a.refreshSculpt("Added stroke"); break;
+                    }
+                } else if (a.brush.symmetry_x) {
+                    a.ui.Status("No change. X symmetry needs editable surfaces on both sides.");
+                } else if (a.brush.active_tool==SculptTool::SmoothErode) {
+                    a.ui.Status("No raised tips or corners to trim here");
+                } else a.ui.Status("No change. Check the target, material and hidden or locked paint.");
+                return;
+            }
             if (a.controls.panel==2 && button==GLFW_MOUSE_BUTTON_LEFT && (mods & (GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))) {
-                int width,height;
-                glfwGetWindowSize(w,&width,&height);
-                auto hit=a.viewport->PickCell(float(a.lastX/width),float(a.lastY/height),a.project);
+                auto hit=a.pick();
                 if (!hit) { a.ui.Status("Click a voxel on the model"); return; }
                 bool unique=(mods&GLFW_MOD_CONTROL)!=0;
-                int index=a.core.MaterialAt(a.project,*hit,unique);
+                int index=unique ? a.history.MakeUnique(a.core,a.project,hit->position) :
+                                   a.core.MaterialAt(a.project,hit->position,false);
                 if (index<0) { a.ui.Status(a.core.LastError()); return; }
                 if (unique) a.viewport->UploadProjectVoxels(a.project,LodTier::Lod0_2_5cm);
                 a.selectMaterial(index);
@@ -209,6 +378,8 @@ class Workstation {
             if (action != GLFW_PRESS) return;
             auto& a = app(w);
             if (mods & GLFW_MOD_CONTROL) {
+                if (key == GLFW_KEY_Z) a.pending = (mods&GLFW_MOD_SHIFT) ? "redo" : "undo";
+                if (key == GLFW_KEY_Y) a.pending = "redo";
                 if (key == GLFW_KEY_N) a.pending = "new";
                 if (key == GLFW_KEY_O) a.pending = "open";
                 if (key == GLFW_KEY_I) a.pending = "import";
@@ -254,11 +425,8 @@ public:
         while (!glfwWindowShouldClose(window)) {
             const double frameStart = glfwGetTime();
             glfwPollEvents();
-            auto& material=project.material_lut.at(materialIndex);
-            if (ui.ApplySliders(material)) {
-                viewport->UpdateMaterial(material);
-                ui.Status("Updated "+material.display_name);
-            }
+            updateSliders(!pending.empty() || !dropped.empty() ||
+                          glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS);
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
             if (!dropped.empty()) {
                 try { openPath(std::exchange(dropped,{})); }
@@ -286,8 +454,18 @@ public:
             state.show_voxel_edges = controls.edges;
             viewport->SetCamera(camera);
             viewport->SetViewportState(state);
+            std::optional<CellHit> hit;
+            if (controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
+                glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
+            pollRig();
+            if (marker && !hit) {
+                SculptBrushState warning;
+                warning.active_tool=SculptTool::SubtractChisel;
+                viewport->SetBrushPreview(warning,{*marker});
+            } else viewport->SetBrushPreview(brush,hit ? history.Preview(project,*hit,brush) : std::vector<Vec3i>{});
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);
+            ui.History(history);
             context->Update();
             renderer.BeginFrame();
             context->Render();
@@ -341,7 +519,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
-    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - M2 Assembly",nullptr,nullptr);
+    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - M3 Sculpting",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);
