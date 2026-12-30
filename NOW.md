@@ -2,9 +2,9 @@
 
 - **Goal:** Inspect a combined eight-slot outfit on the 70-voxel mannequin.
 - **Done when:** Each slot snaps to its named socket, swaps independently and survives JSON reload. Preserve M1 controls and rigid bones.
-- **Status:** M1 approved and closed via PR #2 at c409c6d. User checked and approved all M2 headwear inspection points at 2ae90fb. Solar and Dusk sets ready for inspection.
-- **Try it:** Run [studio.cmd](studio.cmd) and choose Equip set, then select a slot to swap or remove.
-- **Remaining M2 scope:** Combined outfit inspection, full material editing and five lighting presets. Freeze audit and merge pending.
+- **Status:** M1 approved and closed via PR #2 at c409c6d. User checked and approved all M2 headwear inspection points at 2ae90fb. Combined outfit inspected. Verified Assembly tab after closing and reopening via the dedicated M2 launcher.
+- **Try it:** Run [Studio-Assembly.cmd](Studio-Assembly.cmd) in this worktree. Verify the M2 Assembly title, then choose Equip set.
+- **Remaining M2 scope:** Full material editing and five lighting presets. Freeze audit and merge pending.
 - **Branch / PR:** feat/m2-assembly · [draft PR #3](https://github.com/lrod14/vox-character-studio/pull/3)
 
 ## Open items from independent QA

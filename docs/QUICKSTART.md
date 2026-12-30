@@ -1,6 +1,8 @@
-# Run the M1 workstation
+# Run the M2 Assembly workstation
 
-Double-click `studio.cmd` at the repository root. The launcher builds the Release target if the executable is missing. Use `build.cmd` after code changes, with the studio closed. It builds the app and runs the focused core checks.
+Double-click [Studio-Assembly.cmd](../Studio-Assembly.cmd) in the M2 worktree. The window title should say **M2 Assembly**. Each checkout runs its own build. The launcher uses the local `studio.cmd` and rebuilds if the executable or Assembly UI is missing. After code changes, close the studio and run `build.cmd` to rebuild and run the focused core checks.
+
+Select **Assembly → Equip set** to dress a new mannequin. To restore a saved outfit, open its JSON project with Ctrl+O.
 
 The first build needs internet access, Visual Studio with Desktop development with C++, CMake 3.24 or newer, and Python 3 for the GLAD generator. The build can use Visual Studio's CMake and Blender's Python. Neither Python nor Blender runs with the application. The executable uses Windows 11 fonts and OpenGL 4.6 Core. Keep the `ui` and `shaders` directories beside it.
 
