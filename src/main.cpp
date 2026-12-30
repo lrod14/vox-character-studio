@@ -46,6 +46,7 @@ class Workstation {
     void selectMaterial(int i) {
         materialIndex=i;
         original=project.material_lut.at(i);
+        brush.active_material_id=original.id;
         ui.SelectMaterial(project,i);
     }
     double lastX{}, lastY{};
@@ -144,9 +145,12 @@ class Workstation {
         } else if (action=="mirror") {
             controls.mirror=!controls.mirror;
             brush.symmetry_x=controls.mirror;
-        } else if (action=="add" || action=="subtract") {
-            controls.subtract=action=="subtract";
-            brush.active_tool=controls.subtract ? SculptTool::SubtractChisel : SculptTool::AddBrush;
+        } else if (action.starts_with("tool")) {
+            controls.tool=action.at(4)-'0';
+            brush.active_tool=SculptTool(controls.tool);
+            if (brush.active_tool==SculptTool::Eyedropper) ui.Status("Click a voxel to sample its material");
+            else if (brush.active_tool==SculptTool::Erase) ui.Status("Erase paint to reveal the underlying material");
+            else ui.Status("Click to apply the brush");
         } else if (action=="undo" || action=="redo") {
             bool undo=action=="undo";
             if (undo ? history.Undo(project) : history.Redo(project))
@@ -222,9 +226,20 @@ class Workstation {
             if (a.controls.panel==3 && button==GLFW_MOUSE_BUTTON_LEFT && !(mods&GLFW_MOD_ALT)) {
                 auto hit=a.pick();
                 if (!hit) { a.ui.Status("Click a voxel on the mannequin"); return; }
-                if (a.history.Apply(a.project,*hit,a.brush))
-                    a.refreshSculpt(a.controls.subtract ? "Subtracted stroke" : "Added stroke");
-                else a.ui.Status("Target unavailable. Try an exposed body cell.");
+                if (a.brush.active_tool==SculptTool::Eyedropper) {
+                    int index=a.core.MaterialAt(a.project,hit->position,false);
+                    if (index<0) { a.ui.Status(a.core.LastError()); return; }
+                    a.selectMaterial(index);
+                    a.dispatch("tool2");
+                    a.ui.Status("Sampled "+a.original.display_name+" - Paint ready");
+                } else if (a.history.Apply(a.project,*hit,a.brush)) {
+                    switch (a.brush.active_tool) {
+                        case SculptTool::PaintColor: a.refreshSculpt("Paint applied"); break;
+                        case SculptTool::Erase: a.refreshSculpt("Paint erased"); break;
+                        case SculptTool::SubtractChisel: a.refreshSculpt("Subtracted stroke"); break;
+                        default: a.refreshSculpt("Added stroke"); break;
+                    }
+                } else a.ui.Status("No change. Check the material and brush target.");
                 return;
             }
             if (a.controls.panel==2 && button==GLFW_MOUSE_BUTTON_LEFT && (mods & (GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))) {

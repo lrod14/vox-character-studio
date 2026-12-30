@@ -13,12 +13,19 @@ struct Surface {
     PackedVoxel voxel{};
 };
 
+PackedVoxel cellAt(const VoxelLayer& l, Vec3i pos) {
+    for (auto& b:l.bricks) if (b.brick_coord==brickOf(pos)) {
+        auto v=b.voxels[offset(pos)];
+        if (v.material_id) return v;
+    }
+    return {};
+}
+
 Surface surface(const StudioProject& p, Vec3i pos) {
     for (auto& l : p.layers | std::views::reverse) if (l.visible) {
-        for (auto& b : l.bricks) if (b.brick_coord==brickOf(pos)) {
-            auto v=b.voxels[offset(pos)];
-            if (v.material_id) return {&l,v};
-        }
+        if (l.kind==VoxelLayerKind::VoxelPaint) continue;
+        auto v=cellAt(l,pos);
+        if (v.material_id) return {&l,v};
         if (l.cuts.contains(pos)) break;
     }
     return {};
@@ -56,11 +63,11 @@ class SculptCommand final : public IStudioCommand {
             }
             it->voxels[i]=voxel;
             ++it->occupied_count;
-            ++p.integrity.total_shell_voxels;
+            if (l.kind!=VoxelLayerKind::VoxelPaint) ++p.integrity.total_shell_voxels;
         } else {
             it->voxels[i]={};
             if (!--it->occupied_count) bricks.erase(it);
-            --p.integrity.total_shell_voxels;
+            if (l.kind!=VoxelLayerKind::VoxelPaint) --p.integrity.total_shell_voxels;
         }
     }
 public:
@@ -89,7 +96,13 @@ Vec3i mirror(Vec3i pos) { return {-pos.x-1,pos.y,pos.z}; }
 Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) {
     bool add=brush.active_tool==SculptTool::AddBrush;
     int n=brush.brush_size_voxels;
-    if ((!add && brush.active_tool!=SculptTool::SubtractChisel) || n<1 || n>3) return {};
+    bool paint=brush.active_tool==SculptTool::PaintColor;
+    bool erase=brush.active_tool==SculptTool::Erase;
+    if ((!add && !paint && !erase && brush.active_tool!=SculptTool::SubtractChisel) || n<1 || n>3) return {};
+    auto overlay=std::ranges::find(p.layers,VoxelLayerKind::VoxelPaint,&VoxelLayer::kind);
+    if ((paint || erase) && (overlay==p.layers.end() || !overlay->visible || overlay->locked)) return {};
+    if (paint && std::ranges::find(p.material_lut,brush.active_material_id,&VoxelMaterialDef::id)==p.material_lut.end())
+        return {};
     auto l=std::ranges::find(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind);
     if (l==p.layers.end() || !l->visible || l->locked) return {};
     auto editable=[&](Surface s) {
@@ -103,6 +116,11 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
     auto opposite=brush.symmetry_x ? surface(p,mirror(a)) : Surface{};
     if (brush.symmetry_x && !editable(opposite)) return {};
 
+    // An addition inherits the visible material, while its bone comes from geometry.
+    if (add && overlay!=p.layers.end() && overlay->visible) {
+        if (auto v=cellAt(*overlay,a); v.material_id) source.voxel.material_id=v.material_id;
+        if (auto v=cellAt(*overlay,mirror(a)); v.material_id) opposite.voxel.material_id=v.material_id;
+    }
     // Anchor at the selected face. Add grows outwards, Subtract cuts inwards.
     Stroke stroke;
     std::set<Vec3i> seen;
@@ -123,6 +141,22 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
             if (!seen.insert(cell).second) continue;
             auto current=surface(p,cell);
             if (add ? current.layer!=nullptr : !editable(current)) continue;
+            auto previous=overlay!=p.layers.end() ? cellAt(*overlay,cell) : PackedVoxel{};
+            if (previous.material_id && (overlay->locked || (previous.flags&2))) continue;
+            if (paint && (previous.material_id ? previous : current.voxel).material_id==brush.active_material_id)
+                continue;
+            // Remove an existing override before repainting or cutting its supporting cell.
+            if (previous.material_id)
+                stroke.edits.emplace_back(overlay-p.layers.begin(),cell,previous,false,false);
+            if (erase) continue;
+            if (paint) {
+                if (current.voxel.material_id!=brush.active_material_id) {
+                    auto value=current.voxel;
+                    value.material_id=brush.active_material_id;
+                    stroke.edits.emplace_back(overlay-p.layers.begin(),cell,value,true,false);
+                }
+                continue;
+            }
             bool mask=!add && current.layer!=&*l;
             if ((mask && ++cuts>kMaxCharacterShellVoxels) ||
                 (add && ++count>kMaxCharacterShellVoxels)) return {};
@@ -137,7 +171,9 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
 
 std::vector<Vec3i> SculptHistory::Preview(const StudioProject& p, CellHit hit, const SculptBrushState& brush) {
     std::vector<Vec3i> cells;
-    for (auto& edit:plan(p,hit,brush).edits) cells.push_back(edit.Position());
+    if (brush.active_tool==SculptTool::Eyedropper) return {hit.position};
+    for (auto& edit:plan(p,hit,brush).edits)
+        if (cells.empty() || cells.back()!=edit.Position()) cells.push_back(edit.Position());
     return cells;
 }
 

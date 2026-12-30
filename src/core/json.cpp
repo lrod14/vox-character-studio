@@ -62,7 +62,7 @@ Json encode(const StudioProject& p) {
         result["sockets"].push_back({{"id",s.socket_id}, {"bone",s.parent_bone_id},
                                       {"offset",{t.x,t.y,t.z}}, {"rotation",{r.x,r.y,r.z}}});
     }
-    size_t count = 0;
+    size_t count = 0, overrides = 0;
     for (auto& l : p.layers) {
         Json layer = {{"name",l.name}, {"kind",kinds.at(size_t(l.kind))}, {"locked",l.locked},
                       {"visible",l.visible}, {"delta_blob_path",nullptr}, {"bricks",Json::array()}};
@@ -73,7 +73,8 @@ Json encode(const StudioProject& p) {
             for (int i = 0; i < 512; ++i) {
                 auto v = b.voxels[i];
                 if (!v.material_id) continue;
-                require(++count <= kMaxCharacterShellVoxels, "Voxel budget exceeded.");
+                auto& budget=l.kind==VoxelLayerKind::VoxelPaint ? overrides : count;
+                require(++budget <= kMaxCharacterShellVoxels, "Voxel budget exceeded.");
                 cells.push_back({i,v.material_id,v.color_jitter,v.bone_id,v.flags});
             }
             layer["bricks"].push_back({{"coord",{c.x,c.y,c.z}}, {"cells",std::move(cells)}});
@@ -115,6 +116,7 @@ StudioProject decode(const Json& data) {
         p.sockets.push_back({s.at("id"), uint8_t(number(s.at("bone"),0,23)),
             {t.at(0), t.at(1), t.at(2)}, {r.at(0), r.at(1), r.at(2)}});
     }
+    uint32_t overrides=0;
     for (auto& l : data.at("layers")) {
         VoxelLayer layer{l.at("name"), VoxelLayerKind(indexOf(kinds, l.at("kind"))),
                          l.at("visible"), l.at("locked")};
@@ -143,7 +145,8 @@ StudioProject decode(const Json& data) {
                 require(ids.contains(material), "Unknown voxel material.");
                 auto a = brick.brick_coord;
                 require(seen.insert({8*a.x+i%8,8*a.y+i/8%8,8*a.z+i/64}).second, "Duplicate voxel in layer.");
-                require(++p.integrity.total_shell_voxels <= kMaxCharacterShellVoxels, "Voxel budget exceeded.");
+                auto& count=layer.kind==VoxelLayerKind::VoxelPaint ? overrides : p.integrity.total_shell_voxels;
+                require(++count <= kMaxCharacterShellVoxels, "Voxel budget exceeded.");
                 brick.voxels[i] = {uint8_t(material), uint8_t(number(entry.at(2),0,255)),
                     uint8_t(number(entry.at(3),0,23)), uint8_t(number(entry.at(4),0,255))};
                 ++brick.occupied_count;

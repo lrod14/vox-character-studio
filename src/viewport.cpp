@@ -163,7 +163,7 @@ public:
     }
     void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells) override {
         targets=cells;
-        subtract=brush.active_tool==SculptTool::SubtractChisel;
+        subtract=brush.active_tool==SculptTool::SubtractChisel || brush.active_tool==SculptTool::Erase;
     }
     float FramingHeight() const override { return frameHeight; }
     Ruler Measure() const override {
@@ -207,6 +207,7 @@ public:
                     auto v = b.voxels[i];
                     if (!v.material_id) continue;
                     int x = c.x*8+i%8, y = c.y*8+i/8%8, z = c.z*8+i/64;
+                    if (layer.kind==VoxelLayerKind::VoxelPaint && !composed.contains({x,y,z})) continue;
                     frameHeight = std::max(frameHeight, .075f*std::max(std::abs(x+.5f),std::abs(z+.5f)));
                     composed[{x,y,z}]=std::bit_cast<uint32_t>(v) & 0x7fffffffu;
                 }

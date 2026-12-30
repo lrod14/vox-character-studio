@@ -24,10 +24,22 @@
             <button data-class-chosen="panel == 1" data-event-click="action('details')"><span>Info</span></button>
         </div>
         <div data-if="panel == 3">
-            <div class="pair row"><b>Custom Sculpt</b><span>2.5 cm grid</span></div>
             <div class="row segments">
-                <button data-class-chosen="!subtract" data-event-click="action('add')"><span>Add</span></button>
-                <button data-class-chosen="subtract" data-event-click="action('subtract')"><span>Subtract</span></button>
+                <button data-class-chosen="tool == 0" data-event-click="action('tool0')"><span>Add</span></button>
+                <button data-class-chosen="tool == 1" data-event-click="action('tool1')"><span>Subtract</span></button>
+                <button data-class-chosen="tool == 2" data-event-click="action('tool2')"><span>Paint</span></button>
+            </div>
+            <div class="row segments">
+                <button data-class-chosen="tool == 5" data-event-click="action('tool5')"><span>Eyedropper</span></button>
+                <button data-class-chosen="tool == 6" data-event-click="action('tool6')"><span>Erase paint</span></button>
+            </div>
+            <div data-if="tool == 2 || tool == 5">
+            <div class="row matnav">
+                <button data-event-click="action('prev')"><span>&#x2039;</span></button>
+                <div class="chip" data-style-background-color="sample"/>
+                <b class="matname">{{materialname}}</b>
+                <button data-event-click="action('next')"><span>&#x203A;</span></button>
+            </div>
             </div>
             <div class="pair row"><span>Brush width</span><b>{{brushsize * 2.5}} cm</b></div>
             <div class="row segments">
@@ -44,9 +56,7 @@
                 <span>X symmetry</span><div class="spring"/><div class="track"><div/></div>
             </button>
             <div class="rule"/>
-            <div class="pair row"><span>Apply once</span><b>Click</b></div>
             <div class="pair row"><span>Orbit</span><b>Alt + drag</b></div>
-            <div class="pair row"><span>Pan</span><b>Right drag</b></div>
             <div class="rule"/>
             <button class="slot row" data-event-click="action('undo')"><span>Undo</span><div class="spring"/><b>Ctrl + Z</b></button>
             <button class="slot row" data-event-click="action('redo')"><span>Redo</span><div class="spring"/><b>Ctrl + Y</b></button>

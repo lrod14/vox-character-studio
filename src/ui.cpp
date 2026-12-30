@@ -28,7 +28,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("brushsize",&controls.brushSize);
     data.Bind("shape",&controls.shape);
     data.Bind("mirror",&controls.mirror);
-    data.Bind("subtract",&controls.subtract);
+    data.Bind("tool",&controls.tool);
     data.Bind("panel",&controls.panel);
     data.Bind("environment",&controls.environment);
     data.Bind("materialname",&materialName);

@@ -154,6 +154,40 @@ int main() try {
               model.integrity.total_shell_voxels==originalCount+36,"deduplicate center overlap");
         std::cout << "Brush shapes, symmetry, budget and grouped undo passed.\n";
     }
+    {
+        auto model=p;
+        auto a=cells.begin()->first;
+        Vec3i opposite{-a.x-1,a.y,a.z};
+        CellHit hit{a,{a.x-1,a.y,a.z}};
+        SculptHistory history;
+        SculptBrushState brush{SculptTool::PaintColor,1,BrushShape::Cube,true};
+        auto& paint=model.layers.at(5);
+        auto base=core.MaterialAt(model,a,false);
+        int next=(base+1)%3;
+        brush.active_material_id=model.material_lut[next].id;
+        paint.locked=true;
+        check(!history.Apply(model,hit,brush),"paint layer lock");
+        paint.locked=false;
+        check(history.Apply(model,hit,brush) && !history.Apply(model,hit,brush),"paint once");
+        check(core.MaterialAt(model,a,false)==next && core.MaterialAt(model,opposite,false)==next &&
+              model.layers.front().bricks==p.layers.front().bricks,"mirrored paint preserves body");
+        paint.visible=false;
+        check(core.MaterialAt(model,a,false)==base,"hide paint");
+        paint.visible=true;
+        brush.active_material_id=model.material_lut[(next+1)%3].id;
+        check(history.Preview(model,hit,brush).size()==2 && history.Apply(model,hit,brush) &&
+              history.Undo(model) && core.MaterialAt(model,a,false)==next,"undo repaint");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        check(core.MaterialAt(loaded,a,false)==next && loaded.integrity.total_shell_voxels==cells.size(),
+              "paint reload without geometry cost");
+        brush.active_tool=SculptTool::Erase;
+        check(history.Apply(model,hit,brush) && paint.bricks.empty() && core.MaterialAt(model,a,false)==base &&
+              history.Undo(model),"erase only paint");
+        brush.active_tool=SculptTool::SubtractChisel;
+        check(history.Apply(model,hit,brush) && paint.bricks.empty() && core.MaterialAt(model,a,false)<0 &&
+              history.Undo(model) && core.MaterialAt(model,a,false)==next,"restore painted cut");
+        std::cout << "Mirrored paint, erase, sampling, history and reload passed.\n";
+    }
     auto dressed = p;
     check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
     check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");

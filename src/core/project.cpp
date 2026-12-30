@@ -167,14 +167,24 @@ int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
     last_error.clear();
     Vec3i coord{pos.x>>3,pos.y>>3,pos.z>>3};
     int cell=(pos.x&7)+8*(pos.y&7)+64*(pos.z&7);
+    PackedVoxel* paint=nullptr;
+    bool paintLocked=false;
     for (auto& layer : p.layers | std::views::reverse) if (layer.visible) {
         for (auto& b : layer.bricks) if (b.brick_coord==coord) {
-            auto& v=b.voxels[cell];
-            if (!v.material_id) continue;
+            auto& base=b.voxels[cell];
+            if (!base.material_id) continue;
+            if (layer.kind==VoxelLayerKind::VoxelPaint) {
+                if (!paint) {
+                    paint=&base;
+                    paintLocked=layer.locked;
+                }
+                continue;
+            }
+            auto& v=paint ? *paint : base;
             auto it=std::ranges::find(p.material_lut,v.material_id,&VoxelMaterialDef::id);
             if (it==p.material_lut.end()) break;
             if (!unique) return int(it-p.material_lut.begin());
-            if (layer.locked || (v.flags&2)) {
+            if (layer.locked || paintLocked || ((v.flags|base.flags)&2)) {
                 last_error="This voxel is locked.";
                 return -1;
             }
