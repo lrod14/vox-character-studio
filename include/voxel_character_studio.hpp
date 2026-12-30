@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -139,6 +140,7 @@ struct VoxelLayer {
     bool visible = true;
     bool locked = false;
     std::vector<SparseBrick8x8x8> bricks;
+    std::set<Vec3i> cuts; // Hide lower layers while retaining their source cells.
 };
 
 struct SculptBrushState {
@@ -198,6 +200,19 @@ public:
     virtual const char* GetLabel() const = 0;
     virtual void Execute(StudioProject& project) = 0;
     virtual void Undo(StudioProject& project) = 0;
+};
+
+struct CellHit {
+    Vec3i position, adjacent;
+};
+
+class SculptHistory {
+    std::vector<std::unique_ptr<IStudioCommand>> done, undone;
+public:
+    static bool CanApply(const StudioProject&, CellHit, SculptTool);
+    bool Apply(StudioProject&, CellHit, SculptTool);
+    bool Undo(StudioProject&);
+    bool Redo(StudioProject&);
 };
 
 enum class Slot { Head, Hair, Chest, Arms, Legs, Back, Offhand, MainHand, Count };

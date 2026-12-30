@@ -29,6 +29,8 @@ struct Platform : SystemInterface_GLFW {
 
 class Workstation {
     StudioCore core;
+    SculptHistory history;
+    SculptBrushState brush{SculptTool::AddBrush,1,BrushShape::Cube,false};
     StudioProject project;
     StudioUI ui;
     std::unique_ptr<WorkstationViewport> viewport;
@@ -74,6 +76,7 @@ class Workstation {
     }
 
     void replace(StudioProject next, const std::string& status) {
+        history={};
         project = std::move(next);
         controls.slot = 0;
         controls.panel = core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
@@ -106,6 +109,18 @@ class Workstation {
         replace(std::move(next),import ? "Model imported" : "Project opened");
     }
 
+    std::optional<CellHit> pick() const {
+        int w,h;
+        glfwGetWindowSize(window,&w,&h);
+        if (!w || !h || lastX<0 || lastY<0 || lastX>=w || lastY>=h) return {};
+        return viewport->PickCell(float(lastX/w),float(lastY/h));
+    }
+
+    void refreshSculpt(const char* message) {
+        viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+        ui.Project(project,message);
+    }
+
     void dispatch(std::string action) {
         if (action == "new") replace(core.CreateDefaultPlaceholderProject(),"New project");
         else if (action == "open" || action == "import") {
@@ -116,6 +131,18 @@ class Workstation {
             if (path.empty()) return;
             if (core.SaveProjectJson(project,desktop::utf8(path))) ui.Status("Project saved");
             else desktop::error(window,core.LastError());
+        } else if (action=="sculpt") {
+            controls.panel=3;
+            controls.spin=false;
+            ui.Status("Click the mannequin to sculpt");
+        } else if (action=="add" || action=="subtract") {
+            controls.subtract=action=="subtract";
+            brush.active_tool=controls.subtract ? SculptTool::SubtractChisel : SculptTool::AddBrush;
+        } else if (action=="undo" || action=="redo") {
+            bool undo=action=="undo";
+            if (undo ? history.Undo(project) : history.Redo(project))
+                refreshSculpt(undo ? "Sculpt undone" : "Sculpt redone");
+            else ui.Status(undo ? "Nothing to undo" : "Nothing to redo");
         } else if (action == "details" || action == "assembly" || action == "materials") {
             controls.panel = action=="assembly" ? 0 : action=="details" ? 1 : 2;
         } else if (action.starts_with("light")) {
@@ -144,6 +171,7 @@ class Workstation {
                     return;
                 }
             }
+            history={};
             project=std::move(next);
             selectMaterial(0);
             viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
@@ -182,14 +210,21 @@ class Workstation {
             RmlGLFW::ProcessMouseButtonCallback(a.context,button,action,mods);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
+            if (a.controls.panel==3 && button==GLFW_MOUSE_BUTTON_LEFT && !(mods&GLFW_MOD_ALT)) {
+                auto hit=a.pick();
+                if (!hit) { a.ui.Status("Click a voxel on the mannequin"); return; }
+                if (a.history.Apply(a.project,*hit,a.brush.active_tool))
+                    a.refreshSculpt(a.controls.subtract ? "Voxel subtracted" : "Voxel added");
+                else a.ui.Status("Target unavailable. Try an exposed body cell.");
+                return;
+            }
             if (a.controls.panel==2 && button==GLFW_MOUSE_BUTTON_LEFT && (mods & (GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))) {
-                int width,height;
-                glfwGetWindowSize(w,&width,&height);
-                auto hit=a.viewport->PickCell(float(a.lastX/width),float(a.lastY/height),a.project);
+                auto hit=a.pick();
                 if (!hit) { a.ui.Status("Click a voxel on the model"); return; }
                 bool unique=(mods&GLFW_MOD_CONTROL)!=0;
-                int index=a.core.MaterialAt(a.project,*hit,unique);
+                int index=a.core.MaterialAt(a.project,hit->position,unique);
                 if (index<0) { a.ui.Status(a.core.LastError()); return; }
+                if (unique) a.history={};
                 if (unique) a.viewport->UploadProjectVoxels(a.project,LodTier::Lod0_2_5cm);
                 a.selectMaterial(index);
                 a.ui.Project(a.project,unique ? "Single voxel material created" : "Shared material selected");
@@ -209,6 +244,8 @@ class Workstation {
             if (action != GLFW_PRESS) return;
             auto& a = app(w);
             if (mods & GLFW_MOD_CONTROL) {
+                if (key == GLFW_KEY_Z) a.pending = (mods&GLFW_MOD_SHIFT) ? "redo" : "undo";
+                if (key == GLFW_KEY_Y) a.pending = "redo";
                 if (key == GLFW_KEY_N) a.pending = "new";
                 if (key == GLFW_KEY_O) a.pending = "open";
                 if (key == GLFW_KEY_I) a.pending = "import";
@@ -286,6 +323,12 @@ public:
             state.show_voxel_edges = controls.edges;
             viewport->SetCamera(camera);
             viewport->SetViewportState(state);
+            std::optional<CellHit> hit;
+            if (controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
+                glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
+            Vec3i target{};
+            if (hit) target=controls.subtract ? hit->position : hit->adjacent;
+            viewport->SetBrushPreview(brush,target,hit && history.CanApply(project,*hit,brush.active_tool));
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);
             context->Update();
@@ -341,7 +384,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
-    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - M2 Assembly",nullptr,nullptr);
+    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - M3 Sculpting",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);

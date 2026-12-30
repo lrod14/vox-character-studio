@@ -167,7 +167,7 @@ int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
     last_error.clear();
     Vec3i coord{pos.x>>3,pos.y>>3,pos.z>>3};
     int cell=(pos.x&7)+8*(pos.y&7)+64*(pos.z&7);
-    for (auto& layer : p.layers | std::views::reverse) if (layer.visible)
+    for (auto& layer : p.layers | std::views::reverse) if (layer.visible) {
         for (auto& b : layer.bricks) if (b.brick_coord==coord) {
             auto& v=b.voxels[cell];
             if (!v.material_id) continue;
@@ -200,6 +200,8 @@ int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
             v.material_id=copy.id;
             return int(p.material_lut.size()-1);
         }
+        if (layer.cuts.contains(pos)) break;
+    }
     last_error="No material here.";
     return -1;
 }

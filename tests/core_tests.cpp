@@ -86,6 +86,32 @@ int main() try {
     fs::create_directory(temp);
     auto json = (temp/"test.json").string(), vox = (temp/"test.vox").string();
     StudioProject loaded;
+    {
+        auto model=p;
+        SculptHistory history;
+        auto [pos,source]=*cells.begin();
+        Vec3i next{pos.x-1,pos.y,pos.z};
+        CellHit hit{pos,next};
+        auto& sculpt=model.layers.at(4);
+        sculpt.locked=true;
+        check(!history.Apply(model,hit,SculptTool::AddBrush),"locked sculpt");
+        sculpt.locked=false;
+        check(history.Apply(model,hit,SculptTool::AddBrush),"add at negative X");
+        auto added=sculpt.bricks.at(0).voxels[(next.x&7)+8*(next.y&7)+64*(next.z&7)];
+        check(added.bone_id==source.bone_id && added.material_id==source.material_id,"inherit bone and material");
+        check(!history.Apply(model,hit,SculptTool::AddBrush),"occupied cell");
+        check(history.Undo(model) && sculpt.bricks.empty() && history.Redo(model),"add history");
+        check(history.Apply(model,{next,pos},SculptTool::SubtractChisel) && sculpt.bricks.empty(),"remove addition");
+        check(history.Undo(model) && history.Apply(model,hit,SculptTool::SubtractChisel) &&
+              !history.Redo(model),"replace redo branch");
+        check(history.Undo(model) && core.MaterialAt(model,pos,false)>=0 && history.Redo(model),"cut history");
+        check(core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded),core.LastError());
+        check(loaded.layers[0].bricks==p.layers[0].bricks && core.MaterialAt(loaded,pos,false)<0 &&
+              core.MaterialAt(loaded,next,false)>=0 && loaded.layers[4].bricks==sculpt.bricks,"sculpt reload");
+        loaded.layers[4].visible=false;
+        check(core.MaterialAt(loaded,pos,false)>=0 && core.MaterialAt(loaded,next,false)<0,"reveal original body");
+        std::cout << "Sculpt edits, history, layer visibility and reload passed.\n";
+    }
     auto dressed = p;
     check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
     check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");

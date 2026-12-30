@@ -7,7 +7,7 @@
     <div class="header row">
         <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
         <div class="brand">Voxel Character Studio</div>
-        <div class="version">v0.5.0 · M2 Assembly</div>
+        <div class="version">v0.5.0 · M3 Sculpting</div>
         <div class="vr"/>
         <button data-event-click="action('new')"><i>&#xE710;</i><span>New</span></button>
         <button data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
@@ -19,8 +19,25 @@
     <div class="panel asset">
         <div class="row segments tabs">
             <button data-class-chosen="panel == 0" data-event-click="action('assembly')"><span>Assembly</span></button>
+            <button data-class-chosen="panel == 3" data-event-click="action('sculpt')"><span>Sculpt</span></button>
             <button data-class-chosen="panel == 2" data-event-click="action('materials')"><span>Materials</span></button>
-            <button data-class-chosen="panel == 1" data-event-click="action('details')"><span>Character</span></button>
+            <button data-class-chosen="panel == 1" data-event-click="action('details')"><span>Info</span></button>
+        </div>
+        <div data-if="panel == 3">
+            <div class="pair row"><b>Custom Sculpt</b><span>2.5 cm grid</span></div>
+            <div class="row segments">
+                <button data-class-chosen="!subtract" data-event-click="action('add')"><span>Add</span></button>
+                <button data-class-chosen="subtract" data-event-click="action('subtract')"><span>Subtract</span></button>
+            </div>
+            <div class="pair row"><span>Brush</span><b>1 voxel</b></div>
+            <div class="pair row"><span>Material</span><b>From surface</b></div>
+            <div class="rule"/>
+            <div class="pair row"><span>Apply once</span><b>Click</b></div>
+            <div class="pair row"><span>Orbit</span><b>Alt + drag</b></div>
+            <div class="pair row"><span>Pan</span><b>Right drag</b></div>
+            <div class="rule"/>
+            <button class="slot row" data-event-click="action('undo')"><span>Undo</span><div class="spring"/><b>Ctrl + Z</b></button>
+            <button class="slot row" data-event-click="action('redo')"><span>Redo</span><div class="spring"/><b>Ctrl + Y</b></button>
         </div>
         <div data-if="panel == 2">
             <div class="row matnav">
@@ -134,7 +151,7 @@
         <div class="measurement"><b>{{meters}}</b><div>{{units}} voxels</div></div>
     </div>
     <div class="dock row">
-        <div class="row"><i>&#xE7AD;</i><span>Drag to orbit</span></div>
+        <div class="row"><i>&#xE7AD;</i><span data-if="panel != 3">Drag to orbit</span><span data-if="panel == 3">Alt + drag</span></div>
         <div class="row"><i>&#xE8A3;</i><span>Scroll to zoom</span></div>
         <div class="vr"/>
         <button data-event-click="action('reset')"><i>&#xE72C;</i><span>Reset view</span></button>

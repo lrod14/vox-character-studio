@@ -66,6 +66,7 @@ Json encode(const StudioProject& p) {
     for (auto& l : p.layers) {
         Json layer = {{"name",l.name}, {"kind",kinds.at(size_t(l.kind))}, {"locked",l.locked},
                       {"visible",l.visible}, {"delta_blob_path",nullptr}, {"bricks",Json::array()}};
+        for (auto c : l.cuts) layer["cuts"].push_back({c.x,c.y,c.z});
         for (auto& b : l.bricks) {
             auto c = b.brick_coord;
             auto cells = Json::array();
@@ -120,6 +121,17 @@ StudioProject decode(const Json& data) {
         require(!l.contains("delta_blob_path") || l.at("delta_blob_path").is_null(),
                 "External layer blobs are not supported in this build.");
         std::set<Vec3i> seen;
+        if (l.contains("cuts")) {
+            auto& cuts = l.at("cuts");
+            require(layer.kind == VoxelLayerKind::CustomSculpt && cuts.is_array() &&
+                    cuts.size() <= kMaxCharacterShellVoxels, "Invalid sculpt mask.");
+            for (auto& c : cuts) {
+                auto coord = [](auto& v) { return number(v,-8000000,8000007); };
+                require(c.is_array() && c.size()==3 &&
+                        layer.cuts.insert({coord(c.at(0)),coord(c.at(1)),coord(c.at(2))}).second,
+                        "Invalid sculpt cut.");
+            }
+        }
         for (auto& b : l.at("bricks")) {
             auto& c = b.at("coord");
             SparseBrick8x8x8 brick;
