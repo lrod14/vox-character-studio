@@ -1,4 +1,5 @@
 #include "voxel_character_studio.hpp"
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -97,6 +98,32 @@ int main() try {
     check(core.SetHeadItem(loaded,HeadItem::Circlet) && loaded.layers.size() == 7, "replace crown");
     check(core.SetHeadItem(loaded,HeadItem::None) && loaded.attached_modular_parts.empty() &&
           loaded.layers.size() == 6 && loaded.material_lut.size() == 3 && unpack(loaded) == cells, "remove circlet");
+    auto edited=p;
+    auto point=cells.begin()->first;
+    int shared=core.MaterialAt(edited,point,false);
+    int single=core.MaterialAt(edited,point,true);
+    check(shared>=0 && single==3 && core.MaterialAt(edited,point,true)==single,"isolate voxel");
+    auto& paint=edited.material_lut.at(single);
+    paint.albedo_rgb={.17f,.64f,.85f};
+    paint.roughness=.23f;
+    paint.metallic=.86f;
+    paint.translucency=.41f;
+    paint.color_jitter=.13f;
+    paint.emissive=2.4f;
+    check(core.SaveProjectJson(edited,json) && core.LoadProjectJson(json,loaded),core.LastError());
+    check(loaded.material_lut.at(core.MaterialAt(loaded,point,false))==paint &&
+          loaded.material_lut.at(shared)==p.material_lut.at(shared),"voxel material reload");
+    auto painted=unpack(loaded);
+    painted.at(point).material_id=cells.at(point).material_id;
+    check(painted==cells,"other voxels preserved");
+    edited.layers.front().locked=true;
+    check(core.MaterialAt(edited,point,true)<0,"locked layer");
+    check(core.Equip(edited,Slot::Head,1),"equip for material test");
+    edited.material_lut.back().emissive=2.f;
+    auto custom=edited.material_lut.back();
+    check(core.Equip(edited,Slot::Head,2) &&
+          std::find(edited.material_lut.begin(),edited.material_lut.end(),custom)!=edited.material_lut.end(),
+          "retain edited headwear material");
     auto shifted=p;
     for (auto& socket:shifted.sockets)
         if (socket.socket_id=="socket_back") socket.local_voxel_offset.z-=8;

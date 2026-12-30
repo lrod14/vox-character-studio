@@ -4,6 +4,14 @@ Double-click [Studio-Assembly.cmd](../Studio-Assembly.cmd) in the M2 worktree. T
 
 Select **Assembly → Equip set** to dress a new mannequin. To restore a saved outfit, open its JSON project with Ctrl+O.
 
+### Materials and lighting
+
+Open **Materials** and use the arrows or **Shift + left click** on the model to select a shared material. The sliders change all voxels that use that material. **Ctrl + left click** creates a separate palette entry for a single voxel. The project has a finite palette. Replacing a modular part regenerates its voxels, including any isolated cells on that part.
+
+Adjust RGB, roughness, metallic, emission, translucency and color jitter. Emission goes up to 400%. Translucency uses multisample coverage and keeps opaque shadows. **Revert material** restores values from when you selected that entry. Save the JSON project to keep your edits.
+
+Choose **Starry Space**, **Daylight**, **Dungeon**, **Underwater** or **Biolume** in the Viewport panel. Lighting is a preview setting for the session and does not change saved material values.
+
 The first build needs internet access, Visual Studio with Desktop development with C++, CMake 3.24 or newer, and Python 3 for the GLAD generator. The build can use Visual Studio's CMake and Blender's Python. Neither Python nor Blender runs with the application. The executable uses Windows 11 fonts and OpenGL 4.6 Core. Keep the `ui` and `shaders` directories beside it.
 
 | Action | Control |

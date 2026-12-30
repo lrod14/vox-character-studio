@@ -18,10 +18,38 @@
 
     <div class="panel asset">
         <div class="row segments tabs">
-            <button data-class-chosen="!details" data-event-click="action('assembly')"><span>Assembly</span></button>
-            <button data-class-chosen="details" data-event-click="action('details')"><span>Character</span></button>
+            <button data-class-chosen="panel == 0" data-event-click="action('assembly')"><span>Assembly</span></button>
+            <button data-class-chosen="panel == 2" data-event-click="action('materials')"><span>Materials</span></button>
+            <button data-class-chosen="panel == 1" data-event-click="action('details')"><span>Character</span></button>
         </div>
-        <div data-if="details">
+        <div data-if="panel == 2">
+            <div class="row matnav">
+                <button data-event-click="action('prev')"><span>&#x2039;</span></button>
+                <div class="chip" data-style-background-color="sample"/>
+                <b class="matname">{{materialname}}</b>
+                <button data-event-click="action('next')"><span>&#x203A;</span></button>
+            </div>
+            <div class="pair row"><span>Material {{matindex + 1}} / {{materials}}</span><b>{{sample}}</b></div>
+            <div class="pair row sliderlabel"><span>Red</span><b>{{channel0}}%</b></div>
+            <input class="range c0" type="range" min="0" max="100" step="1" data-value="channel0"/>
+            <div class="pair row sliderlabel"><span>Green</span><b>{{channel1}}%</b></div>
+            <input class="range c1" type="range" min="0" max="100" step="1" data-value="channel1"/>
+            <div class="pair row sliderlabel"><span>Blue</span><b>{{channel2}}%</b></div>
+            <input class="range c2" type="range" min="0" max="100" step="1" data-value="channel2"/>
+            <div class="pair row sliderlabel"><span>Roughness</span><b>{{channel3}}%</b></div>
+            <input class="range c3" type="range" min="0" max="100" step="1" data-value="channel3"/>
+            <div class="pair row sliderlabel"><span>Metallic</span><b>{{channel4}}%</b></div>
+            <input class="range c4" type="range" min="0" max="100" step="1" data-value="channel4"/>
+            <div class="pair row sliderlabel"><span>Emission</span><b>{{channel5}}%</b></div>
+            <input class="range c5" type="range" min="0" max="400" step="1" data-value="channel5"/>
+            <div class="pair row sliderlabel"><span>Translucency</span><b>{{channel6}}%</b></div>
+            <input class="range c6" type="range" min="0" max="100" step="1" data-value="channel6"/>
+            <div class="pair row sliderlabel"><span>Color jitter</span><b>{{channel7}}%</b></div>
+            <input class="range c7" type="range" min="0" max="100" step="1" data-value="channel7"/>
+            <button class="set" data-event-click="action('revert')"><span>Revert material</span></button>
+            <div class="muted tips">Shift + click to pick a material<br/>Ctrl + click to isolate one voxel</div>
+        </div>
+        <div data-if="panel == 1">
         <div class="name">{{title}}</div>
         <div class="muted">{{source}}</div>
         <div class="rule"/>
@@ -39,7 +67,7 @@
             <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
         </div>
         </div>
-        <div data-if="!details">
+        <div data-if="panel == 0">
         <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Headwear</span><div class="spring"/><b>{{worn[0]}}</b></button>
         <button class="slot" data-class-chosen="slot == 1" data-event-click="action('slot1')"><span>Hair</span><div class="spring"/><b>{{worn[1]}}</b></button>
         <button class="slot" data-class-chosen="slot == 2" data-event-click="action('slot2')"><span>Chest</span><div class="spring"/><b>{{worn[2]}}</b></button>
@@ -71,7 +99,13 @@
     <div class="panel view">
         <div class="heading row"><i>&#xE7B3;</i><span>Viewport</span></div>
         <div class="muted">Environment</div>
-        <div class="environment row"><div class="planet"/><b>Starry Space</b></div>
+        <div class="lights">
+            <button class="slot" data-class-chosen="environment == 0" data-event-click="action('light0')"><div class="orb env0"/><span>Starry Space</span><div class="spring"/><i data-if="environment == 0">&#xE73E;</i></button>
+            <button class="slot" data-class-chosen="environment == 1" data-event-click="action('light1')"><div class="orb env1"/><span>Daylight</span><div class="spring"/><i data-if="environment == 1">&#xE73E;</i></button>
+            <button class="slot" data-class-chosen="environment == 2" data-event-click="action('light2')"><div class="orb env2"/><span>Dungeon</span><div class="spring"/><i data-if="environment == 2">&#xE73E;</i></button>
+            <button class="slot" data-class-chosen="environment == 3" data-event-click="action('light3')"><div class="orb env3"/><span>Underwater</span><div class="spring"/><i data-if="environment == 3">&#xE73E;</i></button>
+            <button class="slot" data-class-chosen="environment == 4" data-event-click="action('light4')"><div class="orb env4"/><span>Biolume</span><div class="spring"/><i data-if="environment == 4">&#xE73E;</i></button>
+        </div>
         <div class="rule"/>
         <div class="muted">Camera</div>
         <div class="row segments">

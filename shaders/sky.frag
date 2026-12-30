@@ -1,6 +1,7 @@
 #version 460 core
 uniform vec2 resolution;
 uniform mat3 camera;
+uniform int environment;
 out vec4 color;
 
 float hash(vec2 p) {
@@ -49,6 +50,32 @@ void main() {
     vec2 p=dir.xy*1.45 + vec2(.12*(dir.z+1.),.20);
     float gas=cloud(p*4.2+7.);
     float dust=cloud(p*13.5+3.*gas);
+    if (environment!=0) {
+        float h=clamp(.48+uv.y,0.,1.);
+        float vignette=1.-.55*smoothstep(.3,1.,length(uv));
+        vec3 scene;
+        if (environment==1) {
+            scene=mix(vec3(.89,.83,.72),vec3(.26,.61,.92),smoothstep(.16,.97,h));
+            scene+=vec3(.25,.22,.18)*smoothstep(.47,.8,gas)*h;
+        } else if (environment==2) {
+            vec2 brick=p*vec2(4.,8.);
+            brick.x+=.5*mod(floor(brick.y),2.);
+            vec2 gap=abs(fract(brick)-.5);
+            float stone=1.-smoothstep(.45,.49,max(gap.x,gap.y));
+            float flame=exp(-5.*length(vec2(abs(uv.x)-.37,uv.y-.02)));
+            scene=vec3(.08,.055,.061)+vec3(.95,.35,.09)*flame*(.45+gas);
+            scene*=.55+.45*stone+.16*dust;
+        } else if (environment==3) {
+            float rays=noise(vec2(uv.x*22./(1.6-h),2.));
+            scene=mix(vec3(.012,.055,.15),vec3(.02,.62,.72),h*h);
+            scene+=vec3(.16,.42,.42)*rays*h*h+stars(p,68.,.08,1.3)*.38;
+        } else {
+            scene=vec3(.032,.019,.098)+vec3(.30,.06,.51)*gas*gas;
+            scene+=vec3(.015,.58,.46)*pow(dust,3.)+vec3(.15,1.,.82)*stars(p,34.,.23,2.4);
+        }
+        color=vec4(scene*vignette,1);
+        return;
+    }
     float band=p.y-.39*p.x-.065+.41*(gas-.48);
     float haze=exp(-abs(band)*6.);
     float ridge=pow(max(0.,dust+.38*gas-.38),2.);

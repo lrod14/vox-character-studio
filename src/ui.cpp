@@ -22,7 +22,12 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("fps", &fps);
     data.Bind("focus", &controls.focus);
     data.Bind("slot",&controls.slot);
-    data.Bind("details",&controls.details);
+    data.Bind("panel",&controls.panel);
+    data.Bind("environment",&controls.environment);
+    data.Bind("materialname",&materialName);
+    data.Bind("matindex",&materialIndex);
+    data.Bind("sample",&sample);
+    for (int i=0;i<8;++i) data.Bind("channel"+std::to_string(i),&sliders[i]);
     data.Bind("worn",&worn);
     data.Bind("first",&first);
     data.Bind("second",&second);
@@ -67,6 +72,40 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     }
     status = std::move(message);
     model.DirtyAllVariables();
+}
+
+namespace {
+std::string swatch(const VoxelMaterialDef& m) {
+    auto byte=[](float c) { return int(std::round(255*std::clamp(c,0.f,1.f))); };
+    auto rgb=m.albedo_rgb;
+    return std::format("#{:02x}{:02x}{:02x}",byte(rgb[0]),byte(rgb[1]),byte(rgb[2]));
+}
+}
+
+void StudioUI::SelectMaterial(const StudioProject& p,int index) {
+    materialIndex=index;
+    auto& m=p.material_lut.at(index);
+    materialName=m.display_name;
+    sample=swatch(m);
+    auto rgb=m.albedo_rgb;
+    auto percent=[](float v){ return int(std::round(std::clamp(v,0.f,4.f)*100)); };
+    sliders={percent(rgb[0]),percent(rgb[1]),percent(rgb[2]),percent(m.roughness),
+             percent(m.metallic),percent(m.emissive),percent(m.translucency),percent(m.color_jitter)};
+    previous=sliders;
+    model.DirtyAllVariables();
+}
+
+bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
+    if (previous==sliders) return false;
+    float* channels[]={&m.albedo_rgb[0],&m.albedo_rgb[1],&m.albedo_rgb[2],&m.roughness,
+                       &m.metallic,&m.emissive,&m.translucency,&m.color_jitter};
+    for (int i=0;i<8;++i)
+        if (sliders[i]!=previous[i]) *channels[i]=sliders[i]*.01f;
+    previous=sliders;
+    sample=swatch(m);
+    if (materialIndex<int(swatches.size())) swatches[materialIndex]=sample;
+    model.DirtyAllVariables();
+    return true;
 }
 
 void StudioUI::Controls(const ViewControls& c) {

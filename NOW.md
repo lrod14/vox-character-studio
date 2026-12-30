@@ -1,10 +1,10 @@
 # NOW · M2 Assembly
 
-- **Goal:** Inspect a combined eight-slot outfit on the 70-voxel mannequin.
-- **Done when:** Each slot snaps to its named socket, swaps independently and survives JSON reload. Preserve M1 controls and rigid bones.
-- **Status:** M1 approved and closed via PR #2 at c409c6d. User checked and approved all M2 headwear inspection points at 2ae90fb. Combined outfit inspected. Verified Assembly tab after closing and reopening via the dedicated M2 launcher.
-- **Try it:** Run [Studio-Assembly.cmd](Studio-Assembly.cmd) in this worktree. Verify the M2 Assembly title, then choose Equip set.
-- **Remaining M2 scope:** Full material editing and five lighting presets. Freeze audit and merge pending.
+- **Goal:** Edit voxel materials live and compare the outfit under all five lighting presets.
+- **Done when:** Color and surface changes preview immediately and survive JSON reload. All five environments change illumination.
+- **Status:** M1 approved and closed via PR #2 at c409c6d. User checked and approved all M2 headwear inspection points at 2ae90fb. User inspected the combined outfit and verified project save/reopen. M2 relaunch verified. Material and lighting Release build ready for inspection.
+- **Try it:** Run [Studio-Assembly.cmd](Studio-Assembly.cmd) in this worktree. Equip a set, open Materials and select a lighting preset.
+- **Remaining M2 scope:** Visual inspection of materials and lighting. Freeze audit and merge pending.
 - **Branch / PR:** feat/m2-assembly · [draft PR #3](https://github.com/lrod14/vox-character-studio/pull/3)
 
 ## Open items from independent QA

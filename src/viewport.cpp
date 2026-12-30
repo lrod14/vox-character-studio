@@ -121,7 +121,43 @@ public:
         updateCamera();
     }
     void SetCamera(const CameraOrbitState& c) override { orbit = c; updateCamera(); }
-    void SetViewportState(const StudioViewportState& s) override { state = s; }
+    void SetViewportState(const StudioViewportState& s) override {
+        bool changed = s.environment != state.environment;
+        state = s;
+        if (changed) updateShadow();
+    }
+
+    void UpdateMaterial(const VoxelMaterialDef& m) override {
+        auto rgb = m.albedo_rgb;
+        Material entry{{rgb[0],rgb[1],rgb[2],m.color_jitter},
+                       {m.roughness,m.metallic,m.emissive,m.translucency}};
+        glNamedBufferSubData(buffers[3],m.id*sizeof(entry),sizeof(entry),&entry);
+    }
+
+    std::optional<Vec3i> PickCell(float u,float v,const StudioProject& p) const override {
+        auto ray = glm::inverse(projection*view)*glm::vec4(2*u-1,1-2*v,0,1);
+        auto direction = glm::normalize(glm::vec3(ray)/ray.w-eye);
+        for (int axis=0;axis<3;++axis)
+            if (std::abs(direction[axis])<1e-8f) direction[axis]=1e-8f;
+        auto inv = 1.f/direction;
+        auto origin = eye/kBaseVoxelSizeMeters;
+        float best = 1e10f;
+        std::optional<Vec3i> hit;
+        for (auto& l:p.layers) if (l.visible) for (auto& b:l.bricks) {
+            auto c=b.brick_coord;
+            for (int i=0;i<512;++i) if (b.voxels[i].material_id) {
+                Vec3i pos{8*c.x+i%8,8*c.y+i/8%8,8*c.z+i/64};
+                auto a=(glm::vec3(pos.x,pos.y,pos.z)-origin)*inv;
+                auto lo=glm::min(a,a+inv), hi=glm::max(a,a+inv);
+                float t=std::max({0.f,lo.x,lo.y,lo.z});
+                if (t<best && t<=std::min({hi.x,hi.y,hi.z})) {
+                    best=t;
+                    hit=pos;
+                }
+            }
+        }
+        return hit;
+    }
     void SetBrushPreview(const SculptBrushState&, const Vec3i&, bool) override {}
     float FramingHeight() const override { return frameHeight; }
     Ruler Measure() const override {
@@ -190,13 +226,19 @@ public:
         glNamedBufferStorage(buffers[0],bricks.size()*sizeof(Brick),bricks.data(),0);
         glNamedBufferStorage(buffers[1],occupied*6*32,nullptr,0);
         glNamedBufferStorage(buffers[2],sizeof(indirect),indirect,0);
-        glNamedBufferStorage(buffers[3],sizeof(lut),lut.data(),0);
+        glNamedBufferStorage(buffers[3],sizeof(lut),lut.data(),GL_DYNAMIC_STORAGE_BIT);
         for (int i = 0; i < 4; ++i) glBindBufferBase(GL_SHADER_STORAGE_BUFFER,i,buffers[i]);
         glUseProgram(compute);
         glDispatchCompute(GLuint(bricks.size()),1,1);
         glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_COMMAND_BARRIER_BIT);
 
-        // The rest pose and lighting are static until a new project is loaded.
+        updateShadow();
+    }
+
+    void updateShadow() {
+        static const glm::vec3 keys[] = {{.65f,.92f,.80f},{-.55f,1.f,.65f},{.9f,.32f,.54f},
+                                         {-.25f,1.f,.32f},{-.84f,.35f,.66f}};
+        light=glm::normalize(keys[int(state.environment)]);
         glm::vec3 center(0,bodyHeight*.45f,0);
         float r = frameHeight*.85f;
         glm::mat4 lightProj = glm::ortho(-r,r,-r,r,.01f,6*r) *
@@ -218,6 +260,8 @@ public:
         glDisable(GL_DEPTH_TEST);
         glBindVertexArray(vao);
         glUseProgram(sky);
+        glUniform1i(glGetUniformLocation(sky,"environment"),int(state.environment));
+        glProgramUniform1i(surface,glGetUniformLocation(surface,"environment"),int(state.environment));
         glUniform2f(glGetUniformLocation(sky,"resolution"),float(width),float(height));
         auto rotation = glm::transpose(glm::mat3(view));
         glUniformMatrix3fv(glGetUniformLocation(sky,"camera"),1,GL_FALSE,glm::value_ptr(rotation));
@@ -228,7 +272,9 @@ public:
         glProgramUniform3fv(surface,glGetUniformLocation(surface,"eye"),1,glm::value_ptr(eye));
         glProgramUniform3fv(surface,glGetUniformLocation(surface,"key"),1,glm::value_ptr(light));
         glProgramUniform1i(surface,glGetUniformLocation(surface,"edges"),state.show_voxel_edges);
+        glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         draw(surface,projection*view);
+        glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         glBindTextureUnit(0,0);
         glBindVertexArray(0);
         glUseProgram(0);

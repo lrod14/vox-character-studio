@@ -7,6 +7,10 @@ uniform vec3 eye;
 uniform vec3 key;
 uniform float voxelSize;
 uniform bool edges;
+uniform int environment;
+const vec3 ambient[5]=vec3[](vec3(.37,.43,.53),vec3(.61,.67,.74),vec3(.24,.17,.20),vec3(.14,.38,.51),vec3(.31,.19,.46));
+const vec3 direct[5]=vec3[](vec3(.97,.845,.71),vec3(.86,.79,.63),vec3(1.55,.60,.21),vec3(.39,1.12,1.26),vec3(.19,1.12,.87));
+const vec3 edgeLight[5]=vec3[](vec3(.24,.50,.72),vec3(.49,.63,.82),vec3(1.,.32,.09),vec3(.12,.83,.97),vec3(.94,.26,1.));
 in vec3 world;
 in vec2 uv;
 flat in vec3 normal;
@@ -36,6 +40,7 @@ void main() {
     float fresnel = pow(1.-max(0.,dot(normal,view)),3.);
     vec3 n = normal;
     vec3 c;
+    float coverage=1.;
     vec2 edge = min(uv,1.-uv)/max(fwidth(uv),vec2(.0001));
     float seam = 1.-smoothstep(0.,1.,min(edge.x,edge.y));
     if ((packedCell & 0x80000000u) != 0u) {
@@ -58,19 +63,26 @@ void main() {
             c += accent*(band+.22*exp(-abs(p.y+1.65)*2.));
             c *= .7+.3*ao;
         }
+        if (environment!=0) c*=ambient[environment]*1.65+.23*direct[environment];
     } else {
         Material m = lut[packedCell & 255u];
         vec3 base = m.base.rgb;
         float jitter = (float((packedCell>>8)&255u)/127.5-1.)*m.base.a;
-        vec3 fill = vec3(.37,.43,.53) + vec3(.10,.12,.15)*n.y;
-        vec3 warm = vec3(.97,.845,.71)*nl*sun;
-        vec3 rim = vec3(.24,.50,.72)*max(dot(n,normalize(vec3(-.9,.4,-.6))),0.)*(.22+fresnel);
-        float spec = pow(max(dot(n,normalize(view+key)),0.),mix(50.,7.,m.properties.x));
-        c = base*(1.+jitter)*(fill+warm+rim)*ao;
-        c += vec3(.08+.3*m.properties.y)*spec*sun*ao;
-        c += base*m.properties.z;
+        vec3 fill=ambient[environment]*(1.+.27*n.y);
+        vec3 warm=direct[environment]*nl*sun;
+        vec3 rim=edgeLight[environment]*max(dot(n,normalize(vec3(-.9,.4,-.6))),0.)*(.22+fresnel);
+        float rough=clamp(m.properties.x,.04,1.);
+        float metal=m.properties.y;
+        float nh=max(dot(n,normalize(view+key)),0.);
+        float spec=pow(nh,mix(150.,3.,rough*rough))*(1.15-.92*rough);
+        vec3 reflectance=mix(vec3(.08),base,metal);
+        vec3 reflection=mix(edgeLight[environment],direct[environment],.5+.5*reflect(-view,n).y);
+        c=base*(1.+jitter)*(fill+warm+rim)*ao*(1.-.63*metal);
+        c+=reflectance*(spec*sun*direct[environment]+reflection*metal*(.87-.57*rough))*ao;
+        c+=base*m.properties.z;
+        coverage=1.-clamp(m.properties.w,0.,1.)*(.92-.32*fresnel);
         c += vec3(.04,.075,.09)*fresnel;
         c *= 1.-seam*(edges ? .48 : .058);
     }
-    color = vec4(c,1);
+    color = vec4(c,coverage);
 }

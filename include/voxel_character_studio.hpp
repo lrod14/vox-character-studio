@@ -107,6 +107,7 @@ struct VoxelMaterialDef {
     float emissive = 0.0f;
     float translucency = 0.0f;
     float color_jitter = 0.03f;
+    bool operator==(const VoxelMaterialDef&) const = default;
 };
 
 struct PackedVoxel {
@@ -224,6 +225,8 @@ public:
     // 0 is empty, 1 and 2 select the catalog variants, 3 indicates unavailable.
     static int Equipped(const StudioProject&, Slot);
     bool Equip(StudioProject&, Slot, int variant);
+    // Resolve the top visible layer. A unique edit duplicates the shared LUT entry.
+    int MaterialAt(StudioProject&, Vec3i position, bool unique);
     static HeadItem GetHeadItem(const StudioProject& project);
     bool SetHeadItem(StudioProject& project, HeadItem item);
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);

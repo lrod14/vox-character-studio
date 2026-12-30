@@ -221,7 +221,7 @@ bool StudioCore::Equip(StudioProject& project, Slot slot, int variant) {
             if (used[m.id]) {
                 if (it==p.material_lut.end()) p.material_lut.push_back(m);
                 else require(it->key==m.key,"Outfit palette conflict.");
-            } else if (it!=p.material_lut.end() && it->key==m.key) p.material_lut.erase(it);
+            } else if (it!=p.material_lut.end() && *it==m) p.material_lut.erase(it);
         }
         project=std::move(p);
         return true;

@@ -8,7 +8,7 @@ struct ViewControls {
     bool ruler = true, edges = false, spin = false;
     int focus = 0;
     int slot = 0, selection = 1;
-    bool details = false;
+    int panel = 0, environment = 0;
 };
 
 class StudioUI {
@@ -16,6 +16,8 @@ public:
     void Initialize(Rml::Context& context, const std::string& file,
                     std::function<void(std::string)> dispatch);
     void Project(const StudioProject& project, std::string status);
+    void SelectMaterial(const StudioProject&, int index);
+    bool ApplySliders(VoxelMaterialDef&);
     void Status(std::string message);
     void Controls(const ViewControls& controls);
     void PositionRuler(Ruler r, float dp, int height);
@@ -29,6 +31,9 @@ private:
     int sockets{}, materials{}, fps{}, equipped{};
     std::vector<std::string> swatches, worn;
     std::array<int,kSlots.size()> variants{};
+    std::array<int,8> sliders{}, previous{};
+    int materialIndex{};
+    std::string materialName, sample;
     std::string first, second, anchor;
 };
 } // namespace wol::studio

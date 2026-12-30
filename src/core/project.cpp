@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 
 namespace wol::studio {
 namespace detail {
@@ -148,6 +149,47 @@ Surface mannequin(float x, float y, float z) {
 
 } // namespace
 
+int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
+    last_error.clear();
+    Vec3i coord{pos.x>>3,pos.y>>3,pos.z>>3};
+    int cell=(pos.x&7)+8*(pos.y&7)+64*(pos.z&7);
+    for (auto& layer : p.layers | std::views::reverse) if (layer.visible)
+        for (auto& b : layer.bricks) if (b.brick_coord==coord) {
+            auto& v=b.voxels[cell];
+            if (!v.material_id) continue;
+            auto it=std::ranges::find(p.material_lut,v.material_id,&VoxelMaterialDef::id);
+            if (it==p.material_lut.end()) break;
+            if (!unique) return int(it-p.material_lut.begin());
+            if (layer.locked || (v.flags&2)) {
+                last_error="This voxel is locked.";
+                return -1;
+            }
+            if (it->key=="voxel_"+std::to_string(it->id)) {
+                int references=0;
+                for (auto& l:p.layers) for (auto& brick:l.bricks)
+                    for (auto cellValue:brick.voxels) references+=cellValue.material_id==it->id;
+                if (references==1) return int(it-p.material_lut.begin());
+            }
+            std::array<bool,256> used{};
+            for (auto& m:p.material_lut) used[m.id]=true;
+            int id=255;
+            while (id>11 && used[id]) --id;
+            if (id<=11) {
+                last_error="No free material IDs outside the built-in palette.";
+                return -1;
+            }
+            auto copy=*it;
+            copy.id=uint8_t(id);
+            copy.key="voxel_"+std::to_string(id);
+            copy.display_name="Voxel "+std::to_string(id);
+            p.material_lut.push_back(copy);
+            v.material_id=copy.id;
+            return int(p.material_lut.size()-1);
+        }
+    last_error="No material here.";
+    return -1;
+}
+
 HeadItem StudioCore::GetHeadItem(const StudioProject& p) {
     auto socket = std::ranges::find(p.sockets, "socket_head", &NamedSocket::socket_id);
     if (p.base_source != BaseAssetSource::ProceduralPlaceholder || p.height_voxels != 70 ||
@@ -173,6 +215,10 @@ bool StudioCore::SetHeadItem(StudioProject& project, HeadItem item) {
         if (current == item) return true;
         // Edit a copy so a failed swap never strips the previous item.
         auto p = project;
+        const std::array<VoxelMaterialDef,2> defaults{{
+            {4,"headwear_gold","Sun gold","metal",{1.f,.62f,.16f},.32f,.65f},
+            {5,"headwear_lagoon","Lagoon","mineral",{.04f,.76f,.92f},.24f,.15f,.18f}
+        }};
         constexpr auto layerName = "Studio Headwear";
         auto layer = std::ranges::find(p.layers, layerName, &VoxelLayer::name);
         if (current != HeadItem::None) {
@@ -184,16 +230,18 @@ bool StudioCore::SetHeadItem(StudioProject& project, HeadItem item) {
             for (auto& l : p.layers) for (auto& b : l.bricks)
                 for (auto v : b.voxels) used[v.material_id] = true;
             std::erase_if(p.material_lut, [&](auto& m) {
-                return !used[m.id] && (m.key == "headwear_gold" || m.key == "headwear_lagoon");
+                return !used[m.id] && (m==defaults[0] || m==defaults[1]);
             });
             p.attached_modular_parts.erase("socket_head");
         }
         if (item != HeadItem::None) {
             detail::require(std::ranges::find(p.layers, layerName, &VoxelLayer::name) == p.layers.end(),
                             "Studio Headwear layer already in use.");
-            for (auto& m : p.material_lut)
-                detail::require((m.id != 4 && m.id != 5) && m.key != "headwear_gold" &&
-                                m.key != "headwear_lagoon", "Headwear palette already in use.");
+            for (auto& m:defaults) {
+                auto it=std::ranges::find(p.material_lut,m.id,&VoxelMaterialDef::id);
+                if (it==p.material_lut.end()) p.material_lut.push_back(m);
+                else detail::require(it->key==m.key,"Headwear palette already in use.");
+            }
             auto& socket = *std::ranges::find(p.sockets, "socket_head", &NamedSocket::socket_id);
             auto offset = socket.local_voxel_offset;
             // Head rest pivot is (0,60,0) in the 70-cell rig. Build the band below the socket.
@@ -218,8 +266,6 @@ bool StudioCore::SetHeadItem(StudioProject& project, HeadItem item) {
             detail::packShell(kit,solid,false);
             p.integrity.total_shell_voxels = kit.integrity.total_shell_voxels;
             p.layers.push_back(std::move(kit.layers.front()));
-            p.material_lut.push_back({4,"headwear_gold","Sun gold","metal",{1.f,.62f,.16f},.32f,.65f});
-            p.material_lut.push_back({5,"headwear_lagoon","Lagoon","mineral",{.04f,.76f,.92f},.24f,.15f,.18f});
             p.attached_modular_parts["socket_head"] = crown ? "solar_crown" : "tide_circlet";
         }
         project = std::move(p);
