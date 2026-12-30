@@ -148,6 +148,88 @@ Surface mannequin(float x, float y, float z) {
 
 } // namespace
 
+HeadItem StudioCore::GetHeadItem(const StudioProject& p) {
+    auto socket = std::ranges::find(p.sockets, "socket_head", &NamedSocket::socket_id);
+    if (p.base_source != BaseAssetSource::ProceduralPlaceholder || p.height_voxels != 70 ||
+        socket == p.sockets.end() || socket->parent_bone_id != 6)
+        return HeadItem::Unsupported;
+    auto r = socket->local_euler_deg;
+    auto t = socket->local_voxel_offset;
+    if (r.x || r.y || r.z || t.x < -32 || t.x > 32 || t.z < -32 || t.z > 32 || t.y < -32 || t.y > 32)
+        return HeadItem::Unsupported;
+    auto part = p.attached_modular_parts.find("socket_head");
+    if (part == p.attached_modular_parts.end()) return HeadItem::None;
+    if (part->second == "solar_crown") return HeadItem::Crown;
+    if (part->second == "tide_circlet") return HeadItem::Circlet;
+    return HeadItem::Unsupported;
+}
+
+bool StudioCore::SetHeadItem(StudioProject& project, HeadItem item) {
+    last_error.clear();
+    try {
+        auto current = GetHeadItem(project);
+        detail::require(current != HeadItem::Unsupported && item != HeadItem::Unsupported,
+                        "Headwear requires the 70-voxel mannequin and an aligned head socket.");
+        if (current == item) return true;
+        // Edit a copy so a failed swap never strips the previous item.
+        auto p = project;
+        constexpr auto layerName = "Studio Headwear";
+        auto layer = std::ranges::find(p.layers, layerName, &VoxelLayer::name);
+        if (current != HeadItem::None) {
+            detail::require(layer != p.layers.end() && layer->kind == VoxelLayerKind::ModularOutfit &&
+                            !layer->locked, "Headwear layer missing or locked.");
+            for (auto& b : layer->bricks) p.integrity.total_shell_voxels -= b.occupied_count;
+            p.layers.erase(layer);
+            std::array<bool,256> used{};
+            for (auto& l : p.layers) for (auto& b : l.bricks)
+                for (auto v : b.voxels) used[v.material_id] = true;
+            std::erase_if(p.material_lut, [&](auto& m) {
+                return !used[m.id] && (m.key == "headwear_gold" || m.key == "headwear_lagoon");
+            });
+            p.attached_modular_parts.erase("socket_head");
+        }
+        if (item != HeadItem::None) {
+            detail::require(std::ranges::find(p.layers, layerName, &VoxelLayer::name) == p.layers.end(),
+                            "Studio Headwear layer already in use.");
+            for (auto& m : p.material_lut)
+                detail::require((m.id != 4 && m.id != 5) && m.key != "headwear_gold" &&
+                                m.key != "headwear_lagoon", "Headwear palette already in use.");
+            auto& socket = *std::ranges::find(p.sockets, "socket_head", &NamedSocket::socket_id);
+            auto offset = socket.local_voxel_offset;
+            // Head rest pivot is (0,60,0) in the 70-cell rig. Build the band below the socket.
+            detail::Grid solid;
+            bool crown = item == HeadItem::Crown;
+            for (int z = -6; z < 6; ++z) for (int x = -6; x < 6; ++x) {
+                int a = std::abs(2*x+1), b = std::abs(2*z+1);
+                int radius = a*a + b*b;
+                if (radius < 74 || radius > 106) continue;
+                bool tip = a == 1 || b == 1 || (a == 7 && b == 7);
+                int top = crown ? (tip ? 3 : (a == 3 || b == 3) ? 1 : 0) : -3;
+                for (int y = -4; y <= top; ++y) {
+                    Vec3i pos{x+offset.x,60+offset.y+y,z+offset.z};
+                    bool jewel = (a == 1 && z > 0 && y >= -3 && y <= -1) || (tip && y == top);
+                    uint8_t material = (crown ? jewel || y == -3 : !jewel) ? 5 : 4;
+                    solid[pos] = {material, detail::jitterAt(pos), socket.parent_bone_id};
+                }
+            }
+            StudioProject kit;
+            kit.layers.push_back({layerName,VoxelLayerKind::ModularOutfit});
+            kit.integrity.total_shell_voxels = p.integrity.total_shell_voxels;
+            detail::packShell(kit,solid,false);
+            p.integrity.total_shell_voxels = kit.integrity.total_shell_voxels;
+            p.layers.push_back(std::move(kit.layers.front()));
+            p.material_lut.push_back({4,"headwear_gold","Sun gold","metal",{1.f,.62f,.16f},.32f,.65f});
+            p.material_lut.push_back({5,"headwear_lagoon","Lagoon","mineral",{.04f,.76f,.92f},.24f,.15f,.18f});
+            p.attached_modular_parts["socket_head"] = crown ? "solar_crown" : "tide_circlet";
+        }
+        project = std::move(p);
+        return true;
+    } catch (const std::exception& e) {
+        last_error = e.what();
+        return false;
+    }
+}
+
 StudioProject StudioCore::CreateDefaultPlaceholderProject(uint16_t height) {
     detail::require(height >= 32 && height <= 96, "Height must be between 32 and 96 voxels.");
     auto project = detail::baseProject(height);

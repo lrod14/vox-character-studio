@@ -34,6 +34,22 @@
             <div class="chip" data-for="swatch : swatches" data-style-background-color="swatch"><span/></div>
             <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
         </div>
+        <div class="rule"/>
+        <div class="pair row"><b>Headwear</b><span class="muted">socket_head</span></div>
+        <div data-if="equipped != 3">
+            <div class="row segments">
+                <button data-class-chosen="selection == 1" data-event-click="action('crown')"><span>Solar crown</span></button>
+                <button data-class-chosen="selection == 2" data-event-click="action('circlet')"><span>Tide circlet</span></button>
+            </div>
+            <div class="row">
+                <button class="primary" data-if="selection != equipped" data-event-click="action('equip')"><span>Equip</span></button>
+                <b class="worn" data-if="selection == equipped">Equipped</b>
+                <div class="spring"/>
+                <button data-if="equipped != 0" data-event-click="action('remove')"><span>Remove</span></button>
+                <span class="muted" data-if="equipped == 0">Empty slot</span>
+            </div>
+        </div>
+        <div class="muted" data-if="equipped == 3">Use New for compatible headwear.</div>
     </div>
 
     <div class="panel view">
@@ -48,7 +64,7 @@
             <button data-class-chosen="focus == 2" data-event-click="action('face')"><span>Face</span></button>
         </div>
         <button class="switch" data-class-on="spin" data-event-click="action('spin')">
-            <i>&#xE7AD;</i>Auto-rotate<div class="spring"/><div class="track"><div/></div>
+            <i>&#xE7AD;</i><span>Auto-rotate</span><div class="spring"/><div class="track"><div/></div>
         </button>
         <div class="rule"/>
         <div class="muted section">Overlays</div>

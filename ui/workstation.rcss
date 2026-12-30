@@ -53,6 +53,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 }
 .panel { top: 102dp; width: 216dp; padding: 0 20dp 21dp; }
 .asset { left: 26dp; }
+.worn { color: #75d9ff; margin-left: 12dp; }
 .view { right: 26dp; }
 .heading {
     border-bottom: 1dp #7a96bd3d;
@@ -115,3 +116,4 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .footer { position: absolute; bottom: 19dp; left: 27dp; right: 27dp; font-size: 12dp; color: #a8b9ce; }
 .footer .vr { height: 13dp; margin: 0 12dp; }
 .dot { background-color: #5ee2ba; width: 7dp; height: 7dp; border-radius: 4dp; margin-right: 9dp; }
+.asset .rule { margin: 11dp 0; }

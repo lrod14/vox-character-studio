@@ -7,6 +7,7 @@ namespace wol::studio {
 struct ViewControls {
     bool ruler = true, edges = false, spin = false;
     int focus = 0;
+    int selection = 1;
 };
 
 class StudioUI {
@@ -24,7 +25,7 @@ private:
     Rml::ElementDocument* doc{};
     ViewControls controls;
     std::string name, source, count, meters, units, percent = "0%", status;
-    int sockets{}, materials{}, fps{};
+    int sockets{}, materials{}, fps{}, equipped{};
     std::vector<std::string> swatches;
 };
 } // namespace wol::studio

@@ -199,9 +199,13 @@ public:
     virtual void Undo(StudioProject& project) = 0;
 };
 
+enum class HeadItem { None, Crown, Circlet, Unsupported };
+
 // Pure C++20 Core API (zero OpenGL / GLFW / RmlUi headers)
 class StudioCore {
 public:
+    static HeadItem GetHeadItem(const StudioProject& project);
+    bool SetHeadItem(StudioProject& project, HeadItem item);
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
     bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);
     bool SaveProjectJson(const StudioProject& project, const std::string& json_path) const;

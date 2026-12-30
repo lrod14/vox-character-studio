@@ -50,9 +50,11 @@ class Workstation {
     void focus(int index) {
         controls.focus = index;
         auto height = project.height_voxels*kBaseVoxelSizeMeters;
-        camera.target_m.y = height * (index == 0 ? .452f : index == 1 ? .665f : .92f);
+        // Leave room for swapping headwear without moving the camera on equip.
+        bool headwear = core.GetHeadItem(project) != HeadItem::Unsupported;
+        camera.target_m.y = height * (index == 0 ? .452f : index == 1 ? .665f : headwear ? .94f : .92f);
         camera.distance_m = index == 0 ? viewport->FramingHeight()*3.04f :
-                            height * (index == 1 ? 1.33f : .61f);
+                            height * (index == 1 ? 1.33f : headwear ? .80f : .61f);
         ui.Controls(controls);
     }
 
@@ -66,6 +68,7 @@ class Workstation {
 
     void replace(StudioProject next, const std::string& status) {
         project = std::move(next);
+        controls.selection = core.GetHeadItem(project) == HeadItem::Circlet ? 2 : 1;
         viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
         ui.Project(project,status);
         reset();
@@ -103,6 +106,16 @@ class Workstation {
             if (path.empty()) return;
             if (core.SaveProjectJson(project,desktop::utf8(path))) ui.Status("Project saved");
             else desktop::error(window,core.LastError());
+        } else if (action == "crown" || action == "circlet") {
+            controls.selection = action == "crown" ? 1 : 2;
+            ui.Status(action == "crown" ? "Solar crown selected" : "Tide circlet selected");
+        } else if (action == "equip" || action == "remove") {
+            auto item = action == "remove" ? HeadItem::None : HeadItem(controls.selection);
+            if (core.SetHeadItem(project,item)) {
+                viewport->UploadProjectVoxels(project,LodTier::Lod0_2_5cm);
+                ui.Project(project, item == HeadItem::None ? "Headwear removed" :
+                                    item == HeadItem::Crown ? "Solar crown equipped" : "Tide circlet equipped");
+            } else ui.Status(core.LastError());
         } else if (action == "reset") reset();
         else if (action == "body") focus(0);
         else if (action == "torso") focus(1);
@@ -207,7 +220,7 @@ public:
                 renderer.SetViewport(w,h);
                 float dpi;
                 glfwGetWindowContentScale(window,&dpi,nullptr);
-                dp = std::min({w/1140.f,h/730.f,std::max(dpi,std::min(w/1450.f,h/900.f))});
+                dp = std::min({w/1140.f,h/760.f,std::max(dpi,std::min(w/1450.f,h/900.f))});
                 context->SetDensityIndependentPixelRatio(dp);
                 context->SetDimensions({w,h});
             }

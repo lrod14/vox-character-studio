@@ -3,9 +3,9 @@
 - **Goal:** Select, equip and remove a modular head item on the mannequin.
 - **Done when:** The item snaps to socket_head, stays rigid while orbiting and comes off cleanly. M1 controls still work.
 - **Status:** M1 approved and closed via PR #2 at c409c6d. First M2 inspection pending.
-- **Try it:** Run [studio.cmd](studio.cmd) after a Release build.
+- **Try it:** Run [studio.cmd](studio.cmd) and choose Headwear → Equip → Face.
 - **Skip for now:** Other slots, full material editing and five lighting presets follow inspection. No freeze audit or merge.
-- **Branch / PR:** feat/m2-assembly · draft
+- **Branch / PR:** feat/m2-assembly · [draft PR #3](https://github.com/lrod14/vox-character-studio/pull/3)
 
 ## Open items from independent QA
 

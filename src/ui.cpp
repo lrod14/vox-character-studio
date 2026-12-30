@@ -21,6 +21,8 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("status", &status);
     data.Bind("fps", &fps);
     data.Bind("focus", &controls.focus);
+    data.Bind("selection", &controls.selection);
+    data.Bind("equipped", &equipped);
     data.Bind("ruler", &controls.ruler);
     data.Bind("edges", &controls.edges);
     data.Bind("spin", &controls.spin);
@@ -35,6 +37,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
 
 void StudioUI::Project(const StudioProject& p, std::string message) {
     name = p.asset_name;
+    equipped = int(StudioCore::GetHeadItem(p));
     source = p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" : "Procedural base";
     auto size = p.integrity.total_shell_voxels;
     count = std::to_string(size);

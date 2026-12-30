@@ -85,6 +85,18 @@ int main() try {
     fs::create_directory(temp);
     auto json = (temp/"test.json").string(), vox = (temp/"test.vox").string();
     StudioProject loaded;
+    auto dressed = p;
+    check(core.SetHeadItem(dressed,HeadItem::Crown), core.LastError());
+    check(dressed.attached_modular_parts.at("socket_head") == "solar_crown", "head assignment");
+    check(!dressed.layers.back().bricks.empty(), "empty crown");
+    for (auto& b : dressed.layers.back().bricks) for (auto v : b.voxels)
+        check(!v.material_id || v.bone_id == 6, "rigid head bone");
+    check(core.SaveProjectJson(dressed,json) && core.LoadProjectJson(json,loaded), core.LastError());
+    check(core.GetHeadItem(loaded) == HeadItem::Crown && loaded.layers.back().bricks == dressed.layers.back().bricks,
+          "crown reload");
+    check(core.SetHeadItem(loaded,HeadItem::Circlet) && loaded.layers.size() == 7, "replace crown");
+    check(core.SetHeadItem(loaded,HeadItem::None) && loaded.attached_modular_parts.empty() &&
+          loaded.layers.size() == 6 && loaded.material_lut.size() == 3 && unpack(loaded) == cells, "remove circlet");
     check(core.SaveProjectJson(p,json), core.LastError());
     check(core.LoadProjectJson(json,loaded), core.LastError());
     check(p.layers[0].bricks == loaded.layers[0].bricks && loaded.sockets.size() == 10, "JSON roundtrip");
