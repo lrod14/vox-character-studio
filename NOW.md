@@ -1,14 +1,14 @@
-﻿# NOW · v0.8.1 Independent equipment
-- **Approved** — Chest workflow merged in PR #10 at 0c29ec0.
+﻿# NOW · v0.8.2 Equipment fit
+- **Base** — v0.8.1 all-slot workflow approved and merged in PR #11 at 4b332f0.
+- **Goal** — Inspect Hero drafts alongside visible worn gear without editing the outfit.
+- **Plan** — Compare socket-placed cells, show affected slots and unique shared cells, then verify the preview in Release.
+- **Done when** — Toggle neighbors and inspect conflicts. Hidden and replaced pieces stay out. Gear overlap is advisory and body clipping still blocks equip.
+- **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
+- **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
-- **Verdict** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
-- **Goal** — Fit, sculpt, paint and reuse every slot independently, including left and right armor.
-- **Done when** — Replace or remove one piece without disturbing others. Reopen pieces and outfits. Inspect Release before freeze.
-- **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body cells plus 300,000 equipment cells, rigid sockets and Classic compatibility.
-- **Checkpoint** — Studio-Equipment.cmd opens all eight fitted slots. Edit worn gear or start a draft. Save separately before equipping. Refitting rebuilds the shell and can be undone.
-- **Chest QA** — Gemini held for standalone rig accounting and JSON validation limits. Fixed both and reran local tests. Clipping checks cover the body, not neighboring gear.
-- **Library** — Independent JSON pieces default to Documents/Voxel Character Studio/Equipment. Assembly stores the visible finish and local palette. Paired brushes can target either side. Fit rebuilds both.
-- **Skip for now** — Hero runtime export, pose preview and engine integration.
-- **Branch / PR** — feat/v0.8.1-equipment-editing · [PR #11](https://github.com/lrod14/vox-character-studio/pull/11)
-- **Visual inspection** — User approved the all-slot workflow. Clean Release and CTest passed. After QA fixes, CTest and four OpenGL launches passed. User approved merging PR #11.
-- **Freeze QA** — Gemini held for overlap order and draft switching. Preserved layer position, verified switching, tightened sockets and metadata. The shared 255 material IDs include unused palette entries.
+- **Prior QA** — Rig accounting, JSON limits, overlap order and draft switching fixed. Unused palette entries still count toward 255 shared material IDs.
+- **Skip for now** — Auto-trimming, destructive refit, format changes, Hero runtime export, poses and engine integration.
+- **Branch / PR** — feat/v0.8.2-equipment-fit · [PR #12](https://github.com/lrod14/vox-character-studio/pull/12)
+- **Inspect** — Studio-Fit.cmd opens the Chest draft over eight fitted slots. Toggle Ghost Hero + gear or inspect conflicts only. Pink is advisory. Red blocks equip.
+- **Visual inspection** — User approved the running build at f103eae. User approved merging PR #12 after freeze QA at d58ba2f.
+- **Freeze QA** — Gemini found no blocker. Updated Quickstart. Clean Release and CTest passed, including outfit overlap counts after reload. Guided and isolated picking matched on 135 rays.

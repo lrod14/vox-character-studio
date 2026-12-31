@@ -5,7 +5,9 @@
 
 namespace wol::studio {
 struct ViewControls {
-    bool ghost=true;
+    bool ghost=true, conflicts=false;
+    int shared=0;
+    std::string fitSlots;
     int equipmentSide=0, projected=0;
     bool replacing=false, targetLocked=false, pairedMirror=true;
     int clips=0, bodyCount=0;

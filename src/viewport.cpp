@@ -266,7 +266,8 @@ public:
         visibleMaterials.reset();
         for (auto [pos,value]:preview.cells) {
             visibleMaterials.set(value.material_id);
-            if (tier==LodTier::Lod0_2_5cm) visibleCells.push_back(pos);
+            if (tier==LodTier::Lod0_2_5cm && EquipmentFit::pickable(p,value.material_id))
+                visibleCells.push_back(pos);
             write(pos.x,pos.y,pos.z,std::bit_cast<uint32_t>(value)&0x7fffffffu);
         }
         // Stepped, three-course turntable. Its display scale follows framing.

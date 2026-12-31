@@ -381,25 +381,58 @@ bool StudioCore::MoveChest(StudioProject& piece,int delta,const StudioProject* a
     } catch (const std::exception& e) { last_error=e.what(); return false; }
 }
 
-bool StudioCore::FitChest(const StudioProject& hero,const StudioProject& piece,StudioProject& result,bool ghost,int& clips) {
+bool StudioCore::FitChest(const StudioProject& hero,const StudioProject& piece,StudioProject& result,
+                          bool ghost,int& clips,EquipmentFit* report,bool conflictsOnly) {
     try {
         auto cells=aligned(hero,piece);
-        auto body=bodyOnly(hero);
-        auto rows=measure(body,false);
+        auto rows=measure(bodyOnly(hero),false);
+        const auto target=PieceSlot(piece);
+        EquipmentFit fit;
+        std::set<Vec3i> masked;
+        // Walk back through the stack so a sculpt cut hides only lower gear.
+        // Count every participating slot even when several occupy one cell.
+        for (auto it=hero.layers.rbegin();it!=hero.layers.rend();++it) {
+            if (!it->visible) continue;
+            masked.insert(it->cuts.begin(),it->cuts.end());
+            if (it->kind!=VoxelLayerKind::ModularOutfit) continue;
+            auto slot=std::ranges::find_if(kSlots,[&](auto& def){return it->name==std::string("Studio ")+def.label;});
+            if (slot==kSlots.end() || slot==kSlots.begin()+size_t(target)) continue;
+            for (auto& brick:it->bricks) for (int i=0;i<512;++i) {
+                if (!brick.voxels[i].material_id) continue;
+                auto [x,y,z]=brick.brick_coord;
+                Vec3i pos{8*x+i%8,8*y+i/8%8,8*z+i/64};
+                auto found=cells.find(pos);
+                if (found==cells.end() || masked.contains(pos)) continue;
+                ++fit.bySlot[slot-kSlots.begin()];
+                if (found->second.material_id!=EquipmentFit::overlap) ++fit.shared;
+                found->second.material_id=EquipmentFit::overlap;
+            }
+        }
         clips=0;
         for (auto& [pos,v]:cells) if (rows[{pos.x,pos.y}].contains(pos.z)) {
-            v.material_id=34;
+            v.material_id=EquipmentFit::penetration;
             ++clips;
         }
+        conflictsOnly=conflictsOnly && (fit.shared || clips);
+        if (conflictsOnly) std::erase_if(cells,[](const auto& cell){
+            return cell.second.material_id!=EquipmentFit::overlap && cell.second.material_id!=EquipmentFit::penetration;
+        });
         auto layer=packed(cells,PieceSlot(piece));
         auto preview=piece;
         preview.layers.clear();
-        preview.material_lut.push_back({33,"ghost","Fit guide","mineral",{.32f,.48f,.65f},.8f,0,0,.68f});
-        preview.material_lut.push_back({34,"clip","Penetration","emissive",{1,.015f,.03f},.5f,0,.8f});
-        if (ghost) for (auto& l:body.layers) if (l.kind!=VoxelLayerKind::VoxelPaint) {
-            for (auto& b:l.bricks) for (auto& v:b.voxels) if (v.material_id) v.material_id=33;
-            preview.layers.push_back(std::move(l));
+        preview.material_lut.push_back({EquipmentFit::bodyGuide,"ghost","Fit guide","mineral",{.32f,.48f,.65f},.8f,0,0,.68f});
+        preview.material_lut.push_back({EquipmentFit::penetration,"clip","Penetration","emissive",{1,.015f,.03f},.5f,0,.8f});
+        preview.material_lut.push_back({EquipmentFit::gearGuide,"gear","Worn gear","metal",{.15f,.66f,.59f},.65f,0,0,.32f});
+        preview.material_lut.push_back({EquipmentFit::overlap,"shared","Shared cell","emissive",{1,.025f,.68f},.4f,0,.8f});
+        if (!conflictsOnly && ghost) for (auto& source:hero.layers) {
+            if (!source.visible || source.kind==VoxelLayerKind::VoxelPaint) continue;
+            bool worn=source.kind==VoxelLayerKind::ModularOutfit;
+            if (worn && source.name==std::string("Studio ")+kSlots[size_t(target)].label) continue;
+            auto& guide=preview.layers.emplace_back(source);
+            for (auto& b:guide.bricks) for (auto& v:b.voxels)
+                if (v.material_id) v.material_id=worn ? EquipmentFit::gearGuide : EquipmentFit::bodyGuide;
         }
+        if (report) *report=fit;
         preview.layers.push_back(std::move(layer));
         result=std::move(preview);
         return true;

@@ -38,8 +38,17 @@ class Workstation {
     void upload() {
         if (author) {
             StudioProject preview;
-            if (!core.FitChest(author->project,project,preview,controls.ghost,controls.clips))
+            EquipmentFit fit;
+            if (!core.FitChest(author->project,project,preview,controls.ghost,controls.clips,
+                               &fit,controls.conflicts))
                 throw std::runtime_error(core.LastError());
+            controls.shared=fit.shared;
+            controls.fitSlots.clear();
+            for (size_t i=0;i<kSlots.size();++i) if (fit.bySlot[i]) {
+                if (!controls.fitSlots.empty()) controls.fitSlots+=", ";
+                controls.fitSlots+=std::string(kSlots[i].label)+" ("+std::to_string(fit.bySlot[i])+")";
+            }
+            if (!controls.shared && !controls.clips) controls.conflicts=false;
             auto& hero=author->project;
             auto slot=core.PieceSlot(project);
             controls.replacing=core.Equipped(hero,slot)==1;
@@ -274,7 +283,7 @@ class Workstation {
         auto& hero=author ? author->project : project;
         StudioProject preview;
         int clips=0;
-        if (!core.FitChest(hero,piece,preview,true,clips) || !core.MoveChest(piece,0,&hero))
+        if (!core.FitChest(hero,piece,preview,false,clips) || !core.MoveChest(piece,0,&hero))
             return ui.Status(core.LastError());
         if (author && history.Dirty() && !desktop::confirmDiscard(window,L"Discard edits to this equipment piece?")) return;
         if (!author) author.emplace(Session{std::move(project),std::move(history),brush,controls,camera,materialIndex,original});
@@ -343,8 +352,13 @@ class Workstation {
                 return pieceView(0);
             }
             if (action=="guide") {
-                controls.ghost=!controls.ghost;
-                return refreshSculpt(controls.ghost ? "Fit guide on" : "Isolated piece");
+                controls.ghost=controls.conflicts || !controls.ghost;
+                controls.conflicts=false;
+                return refreshSculpt(controls.ghost ? "Hero and worn gear" : "Isolated piece");
+            }
+            if (action=="conflicts") {
+                controls.conflicts=!controls.conflicts;
+                return refreshSculpt(controls.conflicts ? "Shared gear cells and body clips only" : "Full draft");
             }
             if (action=="front" || action=="side" || action=="rear" || action=="reset" || action=="torso")
                 return pieceView(action=="side" ? 90.f : action=="rear" ? 180.f : 0.f);
@@ -684,7 +698,11 @@ public:
                         if (author) throw std::runtime_error(core.LastError());
                     }
                     history.MarkSaved();
-                    if (option.ends_with(L"edit")) dispatch("editgear");
+                    if (option.ends_with(L"edit")) {
+                        if (option.size()>11 && option[11]>=L'0' && option[11]<=L'7') controls.slot=int(option[11]-L'0');
+                        dispatch("editgear");
+                        if (option.find(L"conflicts")!=std::wstring::npos) dispatch("conflicts");
+                    }
                 } else dispatch("draft");
                 if (captureMode && option==L"--craft3-switch") {
                     dispatch("leftpiece");
@@ -764,6 +782,20 @@ public:
             state.bloom = controls.bloom;
             viewport->SetCamera(camera);
             viewport->SetViewportState(state);
+            if (captureMode && !warmed && !frames && input==L"--craft-all2-pick-edit") {
+                auto sample=[&] {
+                    std::map<std::pair<int,int>,Vec3i> hits;
+                    for (int y=1;y<10;++y) for (int x=1;x<16;++x)
+                        if (auto cell=viewport->PickCell(x/16.f,y/10.f)) hits[{x,y}]=cell->position;
+                    return hits;
+                };
+                auto guided=sample();
+                dispatch("guide");
+                if (guided.empty() || guided.size()==135 || guided!=sample())
+                    throw std::runtime_error("Fit guides changed draft picking.");
+                logFile<<"Matched guided and isolated draft picks on 135 rays, "<<guided.size()<<" hits.\n";
+                dispatch("guide");
+            }
             std::optional<CellHit> hit;
             if (!controls.lod && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();

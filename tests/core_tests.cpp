@@ -269,6 +269,56 @@ int main() try {
                   loaded.layers.at(5).bricks==hero.layers.at(5).bricks,"Reveal intact sculpt and paint");
         }
         {
+            auto hero=core.CreateHeroProject();
+            auto arms=core.CreatePiece(hero,Slot::Arms,2,0,true);
+            check(core.AttachChest(hero,arms),"Wear paired seeds");
+            StudioProject preview;
+            EquipmentFit fit;
+            int clips=0;
+            auto inspect=[&](bool guides,bool only=false) {
+                check(core.FitChest(hero,arms,preview,guides,clips,&fit,only) && !clips,"Inspect paired seeds");
+                auto cells=BuildLodPreview(preview,LodTier::Lod0_2_5cm).cells;
+                std::set<Vec3i> picks;
+                for (auto& [pos,v]:cells) if (EquipmentFit::pickable(preview,v.material_id)) picks.insert(pos);
+                check(picks.size()==2,"Only draft cells are pickable");
+                for (auto& [pos,v]:BuildLodPreview(arms,LodTier::Lod0_2_5cm).cells)
+                    check(picks.contains(pos),"Both sides remain pickable");
+                return cells;
+            };
+            check(inspect(true).size()>2 && !fit.shared && inspect(false).size()==2,
+                  "Replacement excludes itself even with both shoulders visible");
+            check(EquipmentFit::pickable(hero,33) && EquipmentFit::pickable(hero,35),"Normal palette IDs remain pickable");
+            // Two independently socketed layers share both seed positions.
+            for (auto slot:{Slot::Back,Slot::Offhand}) {
+                auto other=core.CreatePiece(hero,slot,2,0,true);
+                other.layers.front().bricks=arms.layers.front().bricks;
+                for (auto& b:other.layers.front().bricks) for (auto& v:b.voxels)
+                    if (v.material_id) v.bone_id=kSlots[size_t(slot)].bone;
+                check(core.AttachChest(hero,other),"Intentional intersections allowed");
+            }
+            check(core.AttachChest(hero,core.CreatePiece(hero,Slot::Head)),"Add nonintersecting headwear");
+            auto guided=inspect(true);
+            check(std::ranges::any_of(guided,[](auto& cell){return cell.second.material_id==EquipmentFit::gearGuide;}),
+                  "Visible gear cannot add brush targets");
+            check(core.Equip(hero,Slot::Head,0),"Remove headwear");
+            auto original=hero.layers.back().bricks;
+            auto hits=inspect(true,true);
+            check(hits.size()==2 && fit.shared==2 && fit.bySlot[size_t(Slot::Back)]==2 &&
+                  fit.bySlot[size_t(Slot::Offhand)]==2 && !fit.bySlot[size_t(Slot::Arms)] &&
+                  hits.begin()->second.material_id==EquipmentFit::overlap,"Count coordinates once across visible slots");
+            check(inspect(false)==hits && hero.layers.back().bricks==original,"Isolating preserves report and source");
+            hero.layers.back().visible=false;
+            check(inspect(true).size()>2 && fit.shared==2 && !fit.bySlot[size_t(Slot::Offhand)],"Hidden neighbor excluded");
+            auto& mask=hero.layers.emplace_back(VoxelLayer{"Mask",VoxelLayerKind::CustomSculpt});
+            mask.cuts.insert(hits.begin()->first);
+            inspect(true);
+            check(fit.shared==1,"Higher sculpt mask hides one gear cell");
+            hero.layers.pop_back();
+            hero.layers[hero.layers.size()-2].visible=false;
+            inspect(true);
+            check(!fit.shared,"No visible neighbors");
+        }
+        {
             auto outfit=core.CreateHeroProject();
             auto body=outfit.bodyCells();
             CommandHistory history;
@@ -323,10 +373,20 @@ int main() try {
                 check(history.WearChest(core,outfit,saved) && core.Equipped(outfit,slot)==1 &&
                       outfit.bodyCells()==body,"Attach one draft");
             }
+            auto chest=core.EditEquipped(outfit,Slot::Chest);
+            EquipmentFit fit;
+            check(core.FitChest(outfit,chest,preview,true,clips,&fit) && !clips &&
+                  fit.bySlot[size_t(Slot::Arms)]>0 && fit.bySlot[size_t(Slot::Back)]>0 &&
+                  !fit.bySlot[size_t(Slot::Chest)],"Fitted chest intersects guards and back without self-conflicts");
             check(core.SaveProjectJson(outfit,target) && core.LoadProjectJson(target,saved) &&
                   saved.equipmentCells()==outfit.equipmentCells() && saved.material_lut==outfit.material_lut &&
                   BuildLodPreview(saved,LodTier::Lod0_2_5cm).cells==BuildLodPreview(outfit,LodTier::Lod0_2_5cm).cells,
                   "Full outfit round trip");
+            EquipmentFit reopenedFit;
+            auto reopenedChest=core.EditEquipped(saved,Slot::Chest);
+            check(core.FitChest(saved,reopenedChest,preview,true,clips,&reopenedFit) && !clips &&
+                  reopenedFit.shared==fit.shared && reopenedFit.bySlot==fit.bySlot,
+                  "Reopened outfit preserves unique overlap and per-slot counts");
             auto report=core.ValidateRig(saved);
             std::cout<<"Outfit rig "<<report.valid_joints<<" joints, "<<report.orphan_voxel_count<<" orphan cells\n";
             check(report.IsRigValid(),"Assembled rigid equipment");
