@@ -146,7 +146,7 @@ int main() try {
     auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(temp);
     {
-        auto hero=core.CreateHeroPreview();
+        auto hero=core.CreateHeroProject();
         auto report=core.ValidateRig(hero);
         auto shell=unpack(hero);
         check(hero.height_voxels==317 && hero.voxelMeters()==.005678f &&
@@ -175,12 +175,39 @@ int main() try {
         ++report.total_shell_voxels;
         check(!report.IsRigValid(),"Hero over budget");
         auto target=(temp/"hero.json").string();
-        check(!core.SaveProjectJson(hero,target) && !core.ExportLayerJson(hero,0,0,target) &&
+        check(!core.ExportLayerJson(hero,0,0,target) &&
               !core.ExportPair(hero,(temp/"hero.wolchar").string()) &&
               !fs::exists(target) && !fs::exists(temp/"hero.wolchar"),"Hero cannot write Classic files");
+        CommandHistory edits;
+        check(edits.AddHeroSample(hero) && edits.Dirty(),"Hero sample");
+        auto edited=BuildLodPreview(hero,LodTier::Lod0_2_5cm).cells;
+        check(edited.size()>shell.size() && edited.size()<=kHeroBudget && core.ValidateRig(hero).IsRigValid(),
+              "Raised Hero detail");
+        check(edits.Undo(hero) && BuildLodPreview(hero,LodTier::Lod0_2_5cm).cells==shell &&
+              edits.Redo(hero),"Hero undo/redo");
+        check(core.SaveProjectJson(hero,target),"Save edited Hero");
+        StudioProject reopened;
+        check(core.LoadProjectJson(target,reopened) && reopened.grid==GridProfile::Hero &&
+              reopened.integrity.grid==GridProfile::Hero && reopened.voxelMeters()==kHeroVoxelMeters &&
+              reopened.material_lut==hero.material_lut && reopened.sockets.size()==hero.sockets.size() &&
+              reopened.layers.at(4).bricks==hero.layers.at(4).bricks &&
+              reopened.layers.at(5).bricks==hero.layers.at(5).bricks &&
+              BuildLodPreview(reopened,LodTier::Lod0_2_5cm).cells==edited,"Hero JSON round trip");
+        auto invalid=nlohmann::json::parse(std::ifstream(target));
+        invalid["meters_per_voxel"]=.025;
+        std::ofstream(target)<<invalid;
+        check(!core.LoadProjectJson(target,reopened) && reopened.grid==GridProfile::Hero,"Reject mixed scales");
+        fs::remove(target);
+        auto tip=std::ranges::max_element(edited,{},[](const auto& cell){return cell.first.y;})->first;
+        CellHit hit{tip,{tip.x,tip.y+1,tip.z}};
+        reopened.integrity.total_shell_voxels=kHeroBudget-1;
+        CommandHistory boundary;
+        check(boundary.Apply(reopened,hit,SculptTool::AddBrush) &&
+              !boundary.Apply(reopened,{hit.adjacent,{tip.x,tip.y+2,tip.z}},SculptTool::AddBrush) &&
+              boundary.UndoCount()==1,"Hero final cell and rejected overflow");
         check(p.grid==GridProfile::Classic && p.height_voxels==70 && p.voxelMeters()==.025f &&
               p.shellBudget()==20000,"Classic defaults");
-        std::cout<<"Hero scale, rig, budget and export guards passed at "<<shell.size()<<" cells.\n";
+        std::cout<<"Edited Hero JSON, history, rig, budget and export guards passed at "<<edited.size()<<" cells.\n";
     }
     auto json = (temp/"test.json").string(), vox = (temp/"test.vox").string();
     StudioProject loaded;

@@ -312,9 +312,10 @@ static StudioProject mannequinBase(uint16_t height) {
     return project;
 }
 
-StudioProject StudioCore::CreateHeroPreview() {
+StudioProject StudioCore::CreateHeroProject() {
     auto project=mannequinBase(kHeroHeight);
     project.grid=GridProfile::Hero;
+    project.schema_version="0.7.0";
     project.asset_name="Hero Mannequin";
     project.integrity.grid=project.grid;
     // Sample the analytic profiles at native resolution with a blank border.

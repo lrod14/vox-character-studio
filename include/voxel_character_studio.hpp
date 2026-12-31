@@ -150,7 +150,7 @@ struct VoxelLayer {
 
 struct SculptBrushState {
     SculptTool active_tool = SculptTool::AddBrush;
-    uint8_t brush_size_voxels = 2; // 1 (2.5cm), 2 (5.0cm), or 3 (7.5cm)
+    uint8_t brush_size_voxels = 2; // 1 to 3 native cells
     BrushShape shape = BrushShape::Cube;
     bool symmetry_x = true;
     bool grid_snap = true;
@@ -237,11 +237,15 @@ enum class Slot;
 
 class CommandHistory {
     std::vector<std::unique_ptr<IStudioCommand>> done, undone;
+    bool dirty=false;
     void Commit(StudioProject&,std::unique_ptr<IStudioCommand>);
 public:
+    bool Dirty() const { return dirty; }
+    void MarkSaved() { dirty=false; }
     static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, SculptTool);
+    bool AddHeroSample(StudioProject&);
     bool EditLayer(StudioProject&, size_t index, LayerAction);
     bool EditMaterial(StudioProject&,const VoxelMaterialDef&);
     bool Equip(StudioCore&,StudioProject&,Slot,int variant,bool wholeSet=false);
@@ -286,7 +290,7 @@ public:
     int MaterialAt(StudioProject&, Vec3i position, bool unique);
     static HeadItem GetHeadItem(const StudioProject& project);
     bool SetHeadItem(StudioProject& project, HeadItem item);
-    StudioProject CreateHeroPreview();
+    StudioProject CreateHeroProject();
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
     bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);
     bool ExportLayerJson(const StudioProject&, size_t index, size_t socket, const std::string& path) const;

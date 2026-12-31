@@ -112,6 +112,10 @@ bool CommandHistory::EditLayer(StudioProject& p,size_t index,LayerAction action)
 }
 
 bool StudioCore::ExportLayerJson(const StudioProject& p,size_t index,size_t socket,const std::string& path) const {
+    if (p.grid==GridProfile::Hero) {
+        last_error="Layer parts require Classic. Save the Hero project as JSON.";
+        return false;
+    }
     if (index>=p.layers.size() || socket>=p.sockets.size() || p.layers[index].bricks.empty()) {
         last_error="Select a layer with voxels and an attachment socket.";
         return false;

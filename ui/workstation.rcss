@@ -64,7 +64,8 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
     font-size: 17dp;
 }
 .heading i { color: #75d9ff; font-size: 18dp; }
-.name.preview { margin-top: 16dp; }
+.header button { padding: 0 9dp; }
+.header .vr { margin: 0 10dp; }
 .name { font-size: 18dp; margin-bottom: 5dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .muted { color: #9cadc6; font-size: 13dp; }
 .dim { color: #92a3bc; margin-left: 4dp; font-size: 13dp; }

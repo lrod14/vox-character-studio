@@ -191,8 +191,8 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
                 continue;
             }
             bool mask=!add && current.layer!=&*l;
-            if ((mask && ++cuts>kMaxCharacterShellVoxels) ||
-                (add && ++count>kMaxCharacterShellVoxels)) return {};
+            if ((mask && ++cuts>p.shellBudget()) ||
+                (add && ++count>p.shellBudget())) return {};
             if (add) voxel.color_jitter=detail::jitterAt(cell);
             stroke.edits.emplace_back(l-p.layers.begin(),cell,voxel,add,mask);
         }
