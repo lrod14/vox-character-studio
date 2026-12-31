@@ -12,7 +12,7 @@ class WorkstationViewport : public IStudioViewport {
 public:
     virtual void UpdateMaterial(const VoxelMaterialDef&) = 0;
     virtual std::optional<CellHit> PickCell(float u, float v,bool reference=false) const = 0;
-    virtual bool Visible(Vec3i cell) const = 0;
+    virtual bool Visible(CellHit face) const = 0;
     virtual float SampleStep() const = 0;
     virtual Ruler Measure() const = 0;
     virtual float FramingHeight() const = 0;

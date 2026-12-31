@@ -133,7 +133,8 @@ class Workstation {
     }
     double lastX{}, lastY{};
     std::optional<BrushPath> path;
-    VisibilityTest visible=[this](Vec3i cell){return viewport->Visible(cell);};
+    VisibilityTest visible=[this](CellHit face){return viewport->Visible(face);};
+    bool previewDirty=false;
 
     void extendStroke(double x,double y) {
         int w,h;
@@ -142,8 +143,10 @@ class Workstation {
             path->stopped=true;
             return;
         }
+        auto previous=path->hits.size();
         path->extend(x,y,viewport->SampleStep(),controls.strokeMode==1,
                      [&](double px,double py){return viewport->PickCell(float(px/w),float(py/h));});
+        previewDirty|=controls.strokeMode==1 || previous!=path->hits.size();
     }
 
     void finishStroke() {
@@ -620,6 +623,18 @@ class Workstation {
         auto seed=ray(650,y);
         logFile<<"y="<<y<<", rendered cells "<<BuildLodPreview(project,LodTier::Lod0_2_5cm).cells.size()<<"\n";
         auto count=history.UndoCount();
+        auto before=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+        auto fillStart=Clock::now();
+        if (!history.Fill(project,*seed,brush,visible)) throw std::runtime_error("Live fill failed.");
+        logFile<<"Fill us "<<elapsed(fillStart)<<"\n";
+        if (!history.Undo(project)) throw std::runtime_error("Live fill undo failed.");
+        auto hoverStart=Clock::now();
+        size_t targets=0;
+        for (int x=650;x<=790;++x) {
+            auto h=ray(x,y);
+            if (h) targets+=history.PreviewStroke(project,{&*h,1},brush,visible).size();
+        }
+        logFile<<"Mean hover us (pick and plan) "<<elapsed(hoverStart)/141<<", targets "<<targets<<"\n";
         double total=0;
         for (int i=0;i<11;++i) {
             auto start=Clock::now();
@@ -636,6 +651,46 @@ class Workstation {
         auto start=Clock::now();
         refreshSculpt("Continuous seam stroke / Undo and redo verified");
         logFile<<"Refresh CPU us "<<elapsed(start)<<"\n";
+
+        // Replay registered callbacks without moving the desktop pointer.
+        auto move=glfwSetCursorPosCallback(window,nullptr);
+        auto button=glfwSetMouseButtonCallback(window,nullptr);
+        auto focusChanged=glfwSetWindowFocusCallback(window,nullptr);
+        glfwSetCursorPosCallback(window,move);
+        glfwSetMouseButtonCallback(window,button);
+        glfwSetWindowFocusCallback(window,focusChanged);
+        auto expected=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+        std::map<std::pair<int,int>,int> front;
+        for (auto& [c,v]:before) {
+            auto [it,fresh]=front.emplace(std::pair{c.x,c.y},c.z);
+            if (!fresh) it->second=std::max(it->second,c.z);
+        }
+        for (auto& [c,v]:expected)
+            if (v!=before.at(c) && c.z!=front.at({c.x,c.y})) throw std::runtime_error("Far-side paint.");
+        for (int x=650;x<=790;++x) {
+            auto h=ray(x,y);
+            if (!h || expected.at(h->position).material_id!=brush.active_material_id)
+                throw std::runtime_error("Gap in seam stroke.");
+        }
+        dispatch("undo");
+        move(window,650,y);
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_PRESS,0);
+        if (!path) throw std::runtime_error("Press failed to start a gesture.");
+        focusChanged(window,GLFW_FALSE);
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_RELEASE,0);
+        if (path || history.UndoCount()!=count) throw std::runtime_error("Focus loss committed a gesture.");
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_PRESS,GLFW_MOD_ALT);
+        if (!dragging || path) throw std::runtime_error("Orbit started a gesture.");
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_RELEASE,GLFW_MOD_ALT);
+        dispatch("stroke1");
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_PRESS,0);
+        move(window,670,y+10);
+        move(window,-1,y); // Line recovers after leaving the viewport.
+        move(window,790,y);
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_RELEASE,0);
+        if (path || history.UndoCount()!=count+1 || expected!=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells)
+            throw std::runtime_error("Line callback result differs from straight drag.");
+        logFile<<"Simulated focus cancellation, Alt orbit and line release passed.\n";
     }
 
     void setupInput() {
@@ -695,6 +750,7 @@ class Workstation {
                     if (a.controls.spin) a.dispatch("spin");
                     a.panning=false;
                     a.path.emplace(a.lastX,a.lastY,*hit);
+                    a.previewDirty=true;
                 }
                 return;
             }
@@ -925,7 +981,8 @@ public:
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             pollRig();
             if (path) {
-                viewport->SetBrushPreview(brush,history.PreviewStroke(project,path->hits,brush,visible));
+                if (previewDirty) viewport->SetBrushPreview(brush,history.PreviewStroke(project,path->hits,brush,visible));
+                previewDirty=false;
             } else if (!controls.lod && marker && !hit) {
                 SculptBrushState warning;
                 warning.active_tool=SculptTool::SubtractChisel;

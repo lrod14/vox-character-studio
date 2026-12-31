@@ -259,7 +259,7 @@ struct CellHit {
     bool operator==(const CellHit&) const = default;
 };
 
-using VisibilityTest = std::function<bool(Vec3i)>;
+using VisibilityTest = std::function<bool(CellHit)>;
 constexpr size_t kFillLimit=4096;
 enum class LayerAction { Visibility, Lock, Clear };
 

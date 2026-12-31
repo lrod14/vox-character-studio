@@ -10,3 +10,9 @@
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
 - **Prior QA** — Rig accounting, JSON limits, overlap order and draft switching fixed. Unused palette entries still count toward 255 shared material IDs.
 - **Unverified** — Native refit dialog interaction. Prior hidden capture simulated No.
+- **Release** ? Clean x64 Release and CTest passed, including fast seam drags, masks, aggregate overflow, fill boundaries, undo/redo, JSON reload, Classic and equipment paint.
+- **Hidden OpenGL running builds** ? [Hero, chest hidden](docs/stroke-hero.png) and [chest with guides](docs/stroke-chest.png). Each matched 1,271 reference rays including 165 and 88 negative-X hits. Guide toggle matched 135 rays.
+- **Dense Hero** ? 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 ?s. Mean hover incl. width-5 preview 117 ?s over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
+- **Freeze** ? Gemini Helium reviewed 51fa8ba. Follow-up guards matching fill seeds, checks visible faces, caches drag previews and verifies live fill, line re-entry, every seam pixel and far-side protection.
+- **Input** ? Simulated GLFW callbacks covered focus loss, Alt orbit and release. Physical input remains unverified.
+- **Handoff** ? PM queues row 4 workspace controls on this branch after PR #14. No merge or next implementation launched.

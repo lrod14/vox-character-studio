@@ -269,11 +269,14 @@ public:
         } else if (!nodes.empty()) visit(visit,0);
         return hit;
     }
-    bool Visible(Vec3i cell) const override {
-        auto clip=projection*view*glm::vec4((glm::vec3(cell.x,cell.y,cell.z)+.5f)*cellSize,1);
-        if (clip.w<=0) return false;
+    bool Visible(CellHit face) const override {
+        auto [cell,out]=face;
+        glm::vec3 center=glm::vec3(cell.x,cell.y,cell.z)+.5f;
+        glm::vec3 normal(out.x-cell.x,out.y-cell.y,out.z-cell.z);
+        auto clip=projection*view*glm::vec4((center+.499f*normal)*cellSize,1);
+        if (clip.w<=0 || std::abs(clip.x)>clip.w || std::abs(clip.y)>clip.w) return false;
         auto hit=PickCell(.5f+.5f*clip.x/clip.w,.5f-.5f*clip.y/clip.w);
-        return hit && hit->position==cell;
+        return hit && *hit==face;
     }
     float SampleStep() const override {
         return std::clamp(.2f*height*projection[1][1]*cellSize/orbit.distance_m,.125f,1.f);

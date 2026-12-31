@@ -724,11 +724,14 @@ int main() try {
         check(history.Undo(model) && model.layers.back().bricks.empty() && history.Redo(model) &&
               core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded) &&
               BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==grid,"gesture undo redo reload");
-        check(history.Undo(model) && history.Fill(model,seed,brush,[](Vec3i c){return c.x!=-1;}),
+        check(history.Undo(model) && history.Fill(model,seed,brush,[](CellHit h){return h.position.x!=-1;}),
               "bounded visible fill");
         grid=BuildLodPreview(model,LodTier::Lod0_2_5cm).cells;
         check(grid.at({-2,15,2}).material_id==2 && grid.at({0,11,2}).material_id==1 &&
               grid.at({-2,15,0}).material_id==1 && history.Undo(model),"fill stops at occlusion");
+        check(history.Apply(model,seed,brush),"asymmetric paint before mirrored fill");
+        brush.symmetry_x=true;
+        check(!history.Fill(model,seed,brush) && history.Undo(model),"matching seed cannot fill opposite side");
         brush={SculptTool::AddBrush,1,BrushShape::Cube,false};
         model.integrity.total_shell_voxels=kMaxCharacterShellVoxels-15;
         check(!history.ApplyStroke(model,path.hits,brush) && model.layers[4].bricks.empty() &&
@@ -742,6 +745,9 @@ int main() try {
         brush={SculptTool::PaintColor,7,BrushShape::Cube,false};
         brush.active_material_id=2;
         for (int x=-1;x<8;++x) for (int y=1;y<=8;++y) if (x>0 || y>1) tile(x,y);
+        auto limited=history.PreviewStroke(model,{&seed,1},brush,[](CellHit h){return h.position.x!=-7;});
+        check(!limited.empty() && std::ranges::all_of(limited,[](Vec3i c){return c.x<=-8;}),
+              "wide paint stops before a hidden column");
         check(!history.Fill(model,seed,brush) && model.layers.back().bricks.empty(),"oversize fill is atomic");
         std::cout<<"Seam gestures, bounded fill, budget and reload passed.\n";
     }
