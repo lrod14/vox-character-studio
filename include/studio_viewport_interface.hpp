@@ -11,6 +11,7 @@ struct StudioViewportState {
     LodTier preview_lod = LodTier::Lod0_2_5cm;
     bool animation_playing = false;
     bool show_voxel_edges = false;
+    bool bloom = true;
     bool show_scale_ruler = true;
     bool show_rig_joints = false;
     bool show_sockets = false;

@@ -8,7 +8,7 @@ struct ViewControls {
     bool layersOpen = false, rigOpen = false;
     int layer = 0, socket = 0;
     int tool = 0;
-    bool ruler = true, edges = false, spin = false;
+    bool ruler = true, edges = false, spin = false, bloom = true;
     int brushSize = 1, shape = 0;
     bool mirror = false;
     int lod = 0;

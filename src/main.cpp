@@ -216,6 +216,11 @@ class Workstation {
 
     void dispatch(std::string action) {
         if (action=="grid") return toggleGrid();
+        if (action=="bloom") {
+            controls.bloom=!controls.bloom;
+            ui.Controls(controls);
+            return;
+        }
         if (classic && !action.starts_with("lod") && !action.starts_with("light") &&
             action!="viewport" && action!="rig" && action!="reset" && action!="body" &&
             action!="torso" && action!="face" && action!="ruler" && action!="edges" && action!="spin") {
@@ -517,6 +522,7 @@ public:
             state.environment=ViewportEnvironment(controls.environment);
             state.show_scale_ruler = controls.ruler;
             state.show_voxel_edges = controls.edges;
+            state.bloom = controls.bloom;
             viewport->SetCamera(camera);
             viewport->SetViewportState(state);
             std::optional<CellHit> hit;

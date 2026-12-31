@@ -73,6 +73,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("equipped", &equipped);
     data.Bind("ruler", &controls.ruler);
     data.Bind("edges", &controls.edges);
+    data.Bind("bloom", &controls.bloom);
     data.Bind("spin", &controls.spin);
     data.BindEventCallback("action", [dispatch](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         auto command=args.at(0).Get<Rml::String>();

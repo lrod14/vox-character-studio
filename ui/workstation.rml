@@ -229,7 +229,9 @@
             <i>&#xE7AD;</i><span>Auto-rotate</span><div class="spring"/><div class="track"><div/></div>
         </button>
         <div class="rule"/>
-        <div class="muted section">Overlays</div>
+        <button class="switch" data-class-on="bloom" data-event-click="action('bloom')">
+            <i>&#xE706;</i><span>Emissive bloom</span><div class="spring"/><div class="track"><div/></div>
+        </button>
         <button class="switch" data-class-on="ruler" data-event-click="action('ruler')">
             <i>&#xE740;</i><span>Height ruler</span><div class="spring"/><div class="track"><div/></div>
         </button>
