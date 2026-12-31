@@ -382,6 +382,11 @@ int main() try {
                   saved.equipmentCells()==outfit.equipmentCells() && saved.material_lut==outfit.material_lut &&
                   BuildLodPreview(saved,LodTier::Lod0_2_5cm).cells==BuildLodPreview(outfit,LodTier::Lod0_2_5cm).cells,
                   "Full outfit round trip");
+            EquipmentFit reopenedFit;
+            auto reopenedChest=core.EditEquipped(saved,Slot::Chest);
+            check(core.FitChest(saved,reopenedChest,preview,true,clips,&reopenedFit) && !clips &&
+                  reopenedFit.shared==fit.shared && reopenedFit.bySlot==fit.bySlot,
+                  "Reopened outfit preserves unique overlap and per-slot counts");
             auto report=core.ValidateRig(saved);
             std::cout<<"Outfit rig "<<report.valid_joints<<" joints, "<<report.orphan_voxel_count<<" orphan cells\n";
             check(report.IsRigValid(),"Assembled rigid equipment");

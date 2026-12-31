@@ -2,11 +2,17 @@
 
 Run [studio.cmd](../studio.cmd) for a new Hero. Run [Studio-Equipment.cmd](../Studio-Equipment.cmd) to start with all eight fitted slots filled. Each checkout uses its own build. The launcher rebuilds when the executable is missing or its sources, shaders or UI have changed.
 
+## Inspect fit
+
+Run [Studio-Fit.cmd](../Studio-Fit.cmd) to edit the chest in a full outfit. Teal gear and the blue Hero are guides. Brushes target only the draft. Hidden pieces and the slot being replaced are excluded.
+
+**Shared gear** counts each pink coordinate once, even when multiple slots share it. The slot list counts each intersection separately. Pink overlaps are allowed. Red body clipping takes priority on screen and blocks equipping. Choose **Inspect conflicts only** to see buried intersections, then **Show full draft** to resume the full view.
+
 ## Make a reusable armor piece
 
 1. Select **Equipment**, choose a slot and select **New fitted draft**. To change a worn piece, use **Edit**.
-2. Check **Front**, **Side** and **Back** with **Ghost Hero** on. Adjust **Clearance** and **Width** before detailing. Both rebuild the shell, including both sides of paired gear. Undo restores the previous draft. **Depth offset** moves the existing piece.
-3. Sculpt and paint at LOD 0. Hold **Alt** while dragging to orbit without drawing. Switch off **Ghost Hero** to inspect the piece alone. For paired gear choose a side to edit independently.
+2. Check **Front**, **Side** and **Back** with **Ghost Hero + gear** on. Adjust **Clearance** and **Width** before detailing. Both rebuild the shell, including both sides of paired gear. Undo restores the previous draft. **Depth offset** moves the existing piece.
+3. Sculpt and paint at LOD 0. Hold **Alt** while dragging to orbit without drawing. Switch off **Ghost Hero + gear** to inspect the piece alone. For paired gear choose a side to edit independently.
 4. **Save piece** writes a reusable JSON file. **Equipment library** opens the file picker, starting in Documents/Voxel Character Studio/Equipment by default. Choose **Return without equipping** to leave the outfit unchanged.
 5. To wear the draft, resolve red body clipping and check the projected outfit count. Select **Equip on Hero** or **Replace on Hero**, then **Save project**. Keep the separate piece file if you want the original sculpt and paint layers. The outfit stores the composed finish.
 
