@@ -361,9 +361,16 @@ static StudioProject mannequinBase(uint16_t height) {
     return project;
 }
 
+void HeroBase::Validate() const {
+    detail::require(name.size()<=64 && name.find_first_not_of(' ')!=std::string::npos &&
+                    std::ranges::none_of(name,[](unsigned char c){return c<32 || c==127;}),
+                    "Enter a base name of 1 to 64 bytes.");
+    detail::require(chest>=85 && chest<=110 && waist>=75 && waist<=120 &&
+                    hips>=85 && hips<=115,"Proportions outside Hero range.");
+}
+
 StudioProject StudioCore::CreateHeroProject(const HeroBase& base) {
-    detail::require(base.chest>=85 && base.chest<=110 && base.waist>=75 && base.waist<=120 &&
-                    base.hips>=85 && base.hips<=115,"Proportions outside Hero range.");
+    base.Validate();
     auto project=mannequinBase(kHeroHeight);
     project.grid=GridProfile::Hero;
     project.schema_version="0.7.0";

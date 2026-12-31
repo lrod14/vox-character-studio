@@ -561,9 +561,7 @@ class Workstation {
                 bodyPreview.reset();
                 ui.creating=false;
             } else if (action=="basecreate") {
-                if (next.name.size()>64 || next.name.find_first_not_of(' ')==std::string::npos ||
-                    std::ranges::any_of(next.name,[](unsigned char c){return c<32 || c==127;}))
-                    throw std::runtime_error("Enter a base name of 1 to 64 bytes.");
+                next.Validate();
                 if (!prepareReplacement(GridProfile::Hero)) return;
                 bodyPreview->asset_name=next.name;
                 ui.creating=false;
@@ -595,7 +593,8 @@ class Workstation {
                     else return;
                     if (next==ui.base) throw std::runtime_error("At proportion limit");
                 }
-                auto body=core.CreateHeroProject(next);
+                // Text entry can leave the name temporarily blank while adjusting shape.
+                auto body=core.CreateHeroProject({"Preview",next.chest,next.waist,next.hips});
                 viewport->UploadProjectVoxels(body,LodTier::Lod0_2_5cm);
                 if (!ui.creating) {
                     dragging=panning=false;
@@ -610,7 +609,10 @@ class Workstation {
                 ui.baseCells=int(body.bodyCells());
                 bodyPreview=std::move(body);
             }
-        } catch (const std::exception& e) { ui.baseNotice=e.what(); }
+        } catch (const std::exception& e) {
+            if (!ui.creating) return ui.Status(e.what());
+            ui.baseNotice=e.what();
+        }
         ui.RefreshBase();
     }
 
@@ -1878,7 +1880,10 @@ public:
                 state.show_sockets=true;
                 state.show_scale_ruler=state.show_rig_joints=state.show_bones=state.show_bounds=false;
             }
-            if (ui.creating) state.show_scale_ruler=state.show_voxel_edges=false;
+            if (ui.creating) {
+                state.show_scale_ruler=state.show_voxel_edges=false;
+                state.show_rig_joints=state.show_sockets=state.show_bones=state.show_bounds=false;
+            }
             viewport->SetCamera(candidate || ui.creating ? previewCamera : camera);
             viewport->SetViewportState(state);
             if (captureMode && !warmed && !frames && input==L"--craft7-workspace") checkWorkspace();

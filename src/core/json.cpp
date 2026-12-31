@@ -415,18 +415,12 @@ void writeJson(const Json& json,const std::string& name,bool hero) {
     std::filesystem::remove(stage,cleanup);
 }
 
-void validateBase(const HeroBase& base) {
-    require(base.name.size()<=64 && base.name.find_first_not_of(' ')!=std::string::npos &&
-            std::ranges::none_of(base.name,[](unsigned char c){return c<32 || c==127;}),
-            "Enter a base name of 1 to 64 bytes.");
-    StudioCore{}.CreateHeroProject(base); // Also enforce the generated shell budget.
-}
 } // namespace
 
 bool StudioCore::SaveHeroBase(const HeroBase& base,const std::string& path) const {
     last_error.clear();
     try {
-        validateBase(base);
+        base.Validate();
         writeJson({{"hero_base",1},{"name",base.name},{"chest",base.chest},
                    {"waist",base.waist},{"hips",base.hips}},path,false);
         return true;
@@ -441,9 +435,9 @@ bool StudioCore::LoadHeroBase(const std::string& path,HeroBase& out) const {
         auto j=Json::parse(std::ifstream(file,std::ios::binary));
         require(j.is_object() && j.size()==5 && j.contains("hero_base") &&
                 number(j.at("hero_base"),1,1)==1,"Expected a version 1 Hero base.");
-        HeroBase base{j.at("name").get<std::string>(),number(j.at("chest"),85,110),
-                      number(j.at("waist"),75,120),number(j.at("hips"),85,115)};
-        validateBase(base);
+        HeroBase base{j.at("name").get<std::string>(),number(j.at("chest"),0,255),
+                      number(j.at("waist"),0,255),number(j.at("hips"),0,255)};
+        base.Validate();
         out=std::move(base);
         return true;
     } catch (const std::exception& e) { last_error=e.what(); return false; }

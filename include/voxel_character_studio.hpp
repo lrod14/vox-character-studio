@@ -390,6 +390,7 @@ struct EquipmentFit {
 struct HeroBase {
     std::string name="Hero Mannequin";
     int chest=100, waist=100, hips=100;
+    void Validate() const;
     bool operator==(const HeroBase&) const = default;
 };
 
