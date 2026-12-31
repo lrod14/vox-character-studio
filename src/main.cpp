@@ -337,6 +337,7 @@ class Workstation {
     bool prepareReplacement(GridProfile target) {
         bool switching=target!=project.grid;
         bool dirty=switching ? parked && parked->history.Dirty() : history.Dirty();
+        if (dirty && captureMode) return false; // Hidden checks model declining replacement.
         if (dirty && !desktop::confirmDiscard(window,target==GridProfile::Hero ?
             L"Discard unsaved Hero edits and replace that project?" :
             L"Discard unsaved Classic edits and replace that project?")) return false;
@@ -550,7 +551,71 @@ class Workstation {
         ui.RefreshLibrary();
     }
 
+    std::optional<StudioProject> bodyPreview;
+    void bodyAction(const std::string& action,const fs::path& fixture={}) {
+        auto next=ui.base;
+        ui.baseNotice.clear();
+        try {
+            if (action=="basecancel") {
+                upload(false);
+                bodyPreview.reset();
+                ui.creating=false;
+            } else if (action=="basecreate") {
+                if (next.name.size()>64 || next.name.find_first_not_of(' ')==std::string::npos ||
+                    std::ranges::any_of(next.name,[](unsigned char c){return c<32 || c==127;}))
+                    throw std::runtime_error("Enter a base name of 1 to 64 bytes.");
+                if (!prepareReplacement(GridProfile::Hero)) return;
+                bodyPreview->asset_name=next.name;
+                ui.creating=false;
+                replace(std::move(*bodyPreview),"New Hero / Save project to keep this body");
+                bodyPreview.reset();
+                history.MarkUnsaved();
+            } else if (action=="basefront" || action=="baseside" || action=="baseturn") {
+                previewCamera.yaw_deg=action=="basefront" ? 0.f :
+                    action=="baseside" ? 90.f : previewCamera.yaw_deg+30;
+            } else {
+                if (action=="basesave" || action=="baseload") {
+                    bool save=action=="basesave";
+                    auto file=captureMode ? fixture : desktop::chooseFile(window,save,false,false,false,true);
+                    if (file.empty()) return;
+                    if (_wcsicmp(file.extension().c_str(),L".json")) throw std::runtime_error("Choose a .json file.");
+                    if (save) {
+                        ui.baseNotice=core.SaveHeroBase(next,desktop::utf8(file)) ? "Base saved" : core.LastError();
+                        return ui.RefreshBase();
+                    }
+                    if (!core.LoadHeroBase(desktop::utf8(file),next)) throw std::runtime_error(core.LastError());
+                } else if (action=="new" || action=="standard") next={};
+                else if (action=="slender") next={"Slender",85,75,85};
+                else if (action=="broad") next={"Broad",110,120,115};
+                else {
+                    int d=action.ends_with("more") ? 5 : -5;
+                    if (action.starts_with("chest")) next.chest=std::clamp(next.chest+d,85,110);
+                    else if (action.starts_with("waist")) next.waist=std::clamp(next.waist+d,75,120);
+                    else if (action.starts_with("hips")) next.hips=std::clamp(next.hips+d,85,115);
+                    else return;
+                    if (next==ui.base) throw std::runtime_error("At proportion limit");
+                }
+                auto body=core.CreateHeroProject(next);
+                viewport->UploadProjectVoxels(body,LodTier::Lod0_2_5cm);
+                if (!ui.creating) {
+                    dragging=panning=false;
+                    previewCamera={};
+                    previewCamera.orthographic=true;
+                    previewCamera.target_m={0,.90f,0};
+                    previewCamera.distance_m=viewport->FramingHeight()*2.9f;
+                    previewCamera.yaw_deg=previewCamera.pitch_deg=0;
+                }
+                ui.creating=true;
+                ui.base=std::move(next);
+                ui.baseCells=int(body.bodyCells());
+                bodyPreview=std::move(body);
+            }
+        } catch (const std::exception& e) { ui.baseNotice=e.what(); }
+        ui.RefreshBase();
+    }
+
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
+        if (ui.creating) return bodyAction(action);
         if (ui.library.open) return libraryAction(action);
         hover.reset();
         if (action=="preview" && !author) return;
@@ -727,11 +792,10 @@ class Workstation {
             marker.reset();
             upload(false);
             ui.Status(controls.lod ? "Read only / F1 for LOD 0" : "Authored detail");
-        } else if (action=="new" || action=="newclassic") {
-            bool hero=action=="new";
-            if (prepareReplacement(hero ? GridProfile::Hero : GridProfile::Classic))
-                replace(hero ? core.CreateHeroProject() : core.CreateDefaultPlaceholderProject(),
-                        hero ? "New Hero" : "New Classic");
+        } else if (action=="new") return bodyAction(action);
+        else if (action=="newclassic") {
+            if (prepareReplacement(GridProfile::Classic))
+                replace(core.CreateDefaultPlaceholderProject(),"New Classic");
         }
         else if (action == "open" || action == "import") {
             auto path = desktop::chooseFile(window,false,action == "import");
@@ -1346,7 +1410,7 @@ class Workstation {
                 a.finishStroke();
                 a.updateSliders(true);
             }
-            if (a.path || a.ui.library.open) return;
+            if (a.path || a.ui.creating || a.ui.library.open) return;
             if (action == GLFW_PRESS && !a.context->IsMouseInteracting()) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
@@ -1402,7 +1466,7 @@ class Workstation {
         });
         glfwSetScrollCallback(window, [](GLFWwindow* w, double, double y) {
             auto& a = app(w);
-            if (a.ui.library.open || a.path || a.context->IsMouseInteracting()) return;
+            if (a.ui.creating || a.ui.library.open || a.path || a.context->IsMouseInteracting()) return;
             a.hover.reset();
             float size = a.viewport->FramingHeight();
             a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),12.f*a.project.voxelMeters(),7.f*size);
@@ -1413,6 +1477,14 @@ class Workstation {
         glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
             auto context=app(w).context;
             auto focus=context->GetFocusElement();
+            if (app(w).ui.creating) {
+                if (action==GLFW_PRESS && key==GLFW_KEY_ESCAPE) app(w).pending="basecancel";
+                else if (focus && focus->GetId()=="basename") {
+                    if (key==GLFW_KEY_ENTER) focus->Blur();
+                    else RmlGLFW::ProcessKeyCallback(context,key,action,mods);
+                }
+                return;
+            }
             if (app(w).ui.library.open || (focus && focus->GetId()=="assetname")) {
                 if (action==GLFW_PRESS && (key==GLFW_KEY_ENTER || key==GLFW_KEY_ESCAPE)) {
                     auto& a=app(w);
@@ -1463,7 +1535,7 @@ class Workstation {
             }
         });
         glfwSetDropCallback(window, [](GLFWwindow* w, int count, const char** paths) {
-            if (count > 0 && !app(w).ui.library.open) app(w).dropped = fs::u8path(paths[0]);
+            if (count > 0 && !app(w).ui.creating && !app(w).ui.library.open) app(w).dropped = fs::u8path(paths[0]);
         });
     }
 
@@ -1490,6 +1562,62 @@ public:
         setupInput();
     }
 
+    void checkBody(const std::wstring& option) {
+        auto verify=[](bool ok){ if (!ok) throw std::runtime_error("New Hero regression"); };
+        auto shell=project.bodyCells();
+        dispatch("stacknew");
+        verify(history.Dirty());
+        dispatch("new");
+        dispatch("broad");
+        dispatch("waistless");
+        verify(ui.base.waist==115 && ui.creating && shell==project.bodyCells());
+        context->Update();
+        auto field=context->GetDocument(0)->GetElementById("basename");
+        field->Focus();
+        auto type=glfwSetCharCallback(window,nullptr);
+        glfwSetCharCallback(window,type);
+        auto key=glfwSetKeyCallback(window,nullptr);
+        glfwSetKeyCallback(window,key);
+        type(window,'Z');
+        verify(ui.base.name.find('Z')!=std::string::npos);
+        auto custom=ui.base;
+        auto folder=fs::temp_directory_path()/("studio-base-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        verify(fs::create_directory(folder));
+        auto file=folder/"named.json";
+        bodyAction("basesave",file);
+        dispatch("standard");
+        bodyAction("baseload",file);
+        fs::remove(file);
+        fs::remove(folder);
+        verify(ui.base==custom);
+        dispatch("basecreate");
+        verify(ui.creating && history.Dirty() && project.bodyCells()==shell);
+        key(window,GLFW_KEY_ESCAPE,0,GLFW_PRESS,0);
+        verify(pending=="basecancel");
+        dispatch(std::exchange(pending,{}));
+        verify(!ui.creating && history.Dirty() && history.Undo(project) && history.Redo(project));
+        dispatch("grid");
+        verify(project.grid==GridProfile::Classic);
+        dispatch("new");
+        dispatch("basecreate");
+        verify(ui.creating && parked && parked->history.Dirty() && project.grid==GridProfile::Classic);
+        dispatch("basecancel");
+        dispatch("grid");
+        verify(history.Dirty() && history.Undo(project));
+        history.MarkSaved();
+        dispatch("new");
+        dispatch(option.ends_with(L"broad") ? "broad" : "slender");
+        verify(ui.creating && ui.baseCells!=shell);
+        if (option.starts_with(L"--base-fit")) {
+            auto chest=core.CreateChest(project,2,0);
+            dispatch("basecreate");
+            verify(!ui.creating && history.Dirty() && project.bodyCells()==ui.baseCells);
+            beginCraft(std::move(chest));
+            verify(author && (controls.clips>0)==option.ends_with(L"broad"));
+            logFile<<"Original chest clips "<<controls.clips<<std::endl;
+        }
+    }
+
     void run(StudioRenderer& renderer, const fs::path& capture, const fs::path& input) {
         thumbnails=&renderer;
         renderer.library=&ui.library;
@@ -1498,7 +1626,8 @@ public:
         else {
             replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
             auto option=input.wstring();
-            if (captureMode && option.starts_with(L"--library")) checkLibrary(option==L"--library-weapon");
+            if (captureMode && option.starts_with(L"--base-")) checkBody(option);
+            else if (captureMode && option.starts_with(L"--library")) checkLibrary(option==L"--library-weapon");
             else if (captureMode && option.starts_with(L"--inspect")) checkInspection(option);
             else if (captureMode && option.starts_with(L"--layers")) {
                 dispatch("layers");
@@ -1711,7 +1840,7 @@ public:
                 glfwSetWindowShouldClose(window,GLFW_FALSE);
             }
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
-            if (inspecting() || ui.library.open) dropped.clear();
+            if (inspecting() || ui.creating || ui.library.open) dropped.clear();
             if (!dropped.empty()) {
                 try { openPath(std::exchange(dropped,{})); }
                 catch (const std::exception& e) { desktop::error(window,e.what()); }
@@ -1733,7 +1862,7 @@ public:
             double now = glfwGetTime();
             float dt = float(std::min(.1,now-previous));
             previous = now;
-            if (controls.spin && !ui.library.open) camera.yaw_deg += dt * 20;
+            if (controls.spin && !ui.creating && !ui.library.open) camera.yaw_deg += dt * 20;
             state.preview_lod=LodTier(controls.lod);
             state.environment=ViewportEnvironment(controls.environment);
             state.show_scale_ruler = controls.ruler;
@@ -1749,7 +1878,8 @@ public:
                 state.show_sockets=true;
                 state.show_scale_ruler=state.show_rig_joints=state.show_bones=state.show_bounds=false;
             }
-            viewport->SetCamera(candidate ? previewCamera : camera);
+            if (ui.creating) state.show_scale_ruler=state.show_voxel_edges=false;
+            viewport->SetCamera(candidate || ui.creating ? previewCamera : camera);
             viewport->SetViewportState(state);
             if (captureMode && !warmed && !frames && input==L"--craft7-workspace") checkWorkspace();
             if (captureMode && !warmed && !frames && (input==L"--craft-all-stroke" || input==L"--craft-all2-stroke-edit"))
@@ -1769,7 +1899,7 @@ public:
                 dispatch("guide");
             }
             std::optional<CellHit> hit;
-            if (!ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
+            if (!ui.creating && !ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             if (input==L"--craft2-limits" && !capture.empty()) {
                 hit=viewport->PickCell(.5f,.5f);
@@ -1783,7 +1913,7 @@ public:
             } else if (hit) {
                 if (hit!=hover) previewStroke({&*hit,1});
                 hover=hit;
-            } else if (!ui.library.open && !controls.lod && marker) {
+            } else if (!ui.creating && !ui.library.open && !controls.lod && marker) {
                 SculptBrushState warning;
                 warning.active_tool=SculptTool::SubtractChisel;
                 viewport->SetBrushPreview(warning,{*marker});
@@ -1822,7 +1952,7 @@ public:
                     logFile << "Hidden capture (uncapped request, swap interval 0, no host limiter)   "
                             << width << " x " << height << "   " << std::round(fps) << " FPS   "
                             << 1000.0/fps << " ms/frame   "
-                            << project.integrity.total_shell_voxels << " shell voxels\n";
+                            << (bodyPreview ? ui.baseCells : project.integrity.total_shell_voxels) << " shell voxels\n";
                     if (glGetError() != GL_NO_ERROR) throw std::runtime_error("OpenGL error during capture.");
                     captureMode = false;
                 }

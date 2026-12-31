@@ -122,10 +122,10 @@ namespace {
 struct Section { float y, x, z, rx, rz; };
 struct Surface { uint8_t bone, material = 1; };
 
-Surface mannequin(float x, float y, float z) {
+Surface mannequin(float x, float y, float z, float girth=1.f) {
     int side = x < 0 ? 4 : 0;
     x = std::abs(x);
-    auto volume = [=](std::initializer_list<Section> profile) {
+    auto volume = [=](std::initializer_list<Section> profile,float radius=1.f) {
         auto a = profile.begin();
         if (y < a->y) return false;
         for (auto b = a + 1; b != profile.end(); a = b++) {
@@ -133,7 +133,7 @@ Surface mannequin(float x, float y, float z) {
             float t = (y - a->y) / (b->y - a->y);
             float dx = (x - std::lerp(a->x, b->x, t)) / std::lerp(a->rx, b->rx, t);
             float dz = (z - std::lerp(a->z, b->z, t)) / std::lerp(a->rz, b->rz, t);
-            return dx * dx + dz * dz <= 1.f;
+            return dx * dx + dz * dz <= radius*radius;
         }
         return false;
     };
@@ -151,7 +151,7 @@ Surface mannequin(float x, float y, float z) {
 
     if (volume({{31,0,-.5f,4,3}, {34,0,-.6f,7.2f,4.9f}, {37,0,0,7,4.5f},
                 {41,0,0,5.9f,4}, {45,0,0,6.7f,4.3f}, {49,0,0,8.5f,5.2f},
-                {53,0,0,9,4.7f}, {55,0,0,7.9f,3.5f}, {57,0,0,3,2.6f}})) {
+                {53,0,0,9,4.7f}, {55,0,0,7.9f,3.5f}, {57,0,0,3,2.6f}},girth)) {
         if (y >= 52 && x >= 5) return {uint8_t(7 + side)};
         uint8_t bone = y < 38 ? 1 : y < 43 ? 2 : y < 48 ? 3 : 4;
         // Recessed flexible seams edge the rigid chest and pelvis shells.
@@ -361,22 +361,34 @@ static StudioProject mannequinBase(uint16_t height) {
     return project;
 }
 
-StudioProject StudioCore::CreateHeroProject() {
+StudioProject StudioCore::CreateHeroProject(const HeroBase& base) {
+    detail::require(base.chest>=85 && base.chest<=110 && base.waist>=75 && base.waist<=120 &&
+                    base.hips>=85 && base.hips<=115,"Proportions outside Hero range.");
     auto project=mannequinBase(kHeroHeight);
     project.grid=GridProfile::Hero;
     project.schema_version="0.7.0";
-    project.asset_name="Hero Mannequin";
+    project.asset_name=base.name;
     project.integrity.grid=project.grid;
     // Sample the analytic profiles at native resolution with a blank border.
     constexpr float step=70.f/kHeroHeight;
     constexpr int width=2*(int(19/step)+2), depth=2*(int(8/step)+2);
     constexpr int plane=width*depth;
     std::vector<Surface> volume(plane*(kHeroHeight+2),Surface{0,0});
-    for (int y=0;y<kHeroHeight;++y)
+    // Blend torso radii between landmarks without moving joint centerlines.
+    for (int y=0;y<kHeroHeight;++y) {
+        float h=(y+.5f)*step;
+        auto blend=[h](float a,float b,float start,float end) {
+            return std::lerp(a,b,std::clamp((h-start)/(end-start),0.f,1.f))/100.f;
+        };
+        float girth=h<35 ? blend(100,base.hips,31,35) :
+                    h<41 ? blend(base.hips,base.waist,35,41) :
+                    h<49 ? blend(base.waist,base.chest,41,49) :
+                           blend(base.chest,100,52,57);
         for (int z=1;z<depth-1;++z)
             for (int x=1;x<width-1;++x)
                 volume[(y+1)*plane+z*width+x]=mannequin(
-                    (x-width/2+.5f)*step,(y+.5f)*step,(z-depth/2+.5f)*step);
+                    (x-width/2+.5f)*step,h,(z-depth/2+.5f)*step,girth);
+    }
 
     // Keep the six exposed faces of each rigid segment, including both
     // sides of joint caps. Diagonal steps need occasional interior backing.

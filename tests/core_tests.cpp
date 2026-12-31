@@ -59,6 +59,64 @@ std::string fixture(int root=0,int rotation=4) {
     return "VOX " + word(150) + "MAIN" + word(0) + word(int(chunks.size())) + chunks;
 }
 
+void heroBaseTests(StudioCore& core,const fs::path& temp) {
+    auto original=core.CreateHeroProject();
+    auto chest=core.CreateChest(original,2,0);
+    auto arms=core.CreatePiece(original,Slot::Arms);
+    check(core.MovePiece(arms,{1,0,3},1) && core.MovePiece(arms,{-2,1,4},-1),"Offset paired guards");
+    auto savedArmor=unpack(chest), savedArms=unpack(arms);
+    auto recipe=(temp/"base.json").string(), file=(temp/"hero-body.json").string();
+    for (HeroBase base:{HeroBase{"Slender",85,75,85},HeroBase{"Broad",110,120,115}}) {
+        HeroBase loaded;
+        check(core.SaveHeroBase(base,recipe) && core.LoadHeroBase(recipe,loaded) && loaded==base,"Reusable proportions");
+        check(!core.SaveHeroBase({" ",100,100,100},recipe) && core.LoadHeroBase(recipe,loaded) &&
+              loaded==base,"Protect good recipe on invalid save");
+        auto body=core.CreateHeroProject(loaded);
+        auto cells=unpack(body);
+        auto rig=core.ValidateRig(body);
+        check(rig.IsRigValid() && rig.valid_joints==24 && body.bodyCells()<=125000 &&
+              body.voxelMeters()==.005678f && body.height_voxels==317,"Native body and rig");
+        int low=317,high=-1;
+        for (auto [p,v]:cells) {
+            low=std::min(low,p.y);
+            high=std::max(high,p.y);
+            check(cells.contains({-1-p.x,p.y,p.z}),"Symmetric body");
+        }
+        check(low==0 && high==316 && body.sockets.size()==original.sockets.size(),"Grounded body");
+        for (size_t i=0;i<body.sockets.size();++i) {
+            auto& a=body.sockets[i];
+            auto& b=original.sockets[i];
+            check(a.socket_id==b.socket_id && a.parent_bone_id==b.parent_bone_id &&
+                  a.local_voxel_offset==b.local_voxel_offset &&
+                  RigPivot(a.parent_bone_id,body.height_voxels)==RigPivot(b.parent_bone_id,317),"Fixed rest socket");
+        }
+        StudioProject preview, reopened;
+        check(core.SaveProjectJson(body,file) && core.LoadProjectJson(file,reopened) &&
+              reopened.asset_name==base.name && unpack(reopened)==cells,"Body JSON exact cells");
+        check(!core.LoadHeroBase(file,loaded) && loaded==base,"Keep recipe on project mismatch");
+        int clips=0;
+        check(core.FitChest(body,chest,preview,true,clips),"Check existing armor");
+        std::cout<<base.name<<" body="<<cells.size()<<" old chest clips="<<clips<<std::endl;
+        check((clips>0)==(base.name=="Broad"),"Old armor fit differs by build");
+        check(core.AttachChest(body,chest)==(clips==0) && unpack(chest)==savedArmor,"Old plate unchanged");
+        if (clips) {
+            auto fitted=core.CreateChest(body,2,0);
+            check(core.FitChest(body,fitted,preview,true,clips) && !clips && core.AttachChest(body,fitted),
+                  "Fresh chest fits broader body");
+        }
+        CommandHistory history;
+        check(history.WearChest(core,body,arms) && history.Undo(body) && history.Redo(body) &&
+              core.SaveProjectJson(body,file) && core.LoadProjectJson(file,reopened),"Outfit history and JSON");
+        auto edited=core.EditEquipped(reopened,Slot::Arms);
+        check(edited.offsets==arms.offsets && unpack(edited)==savedArms,"Rigid asymmetric armor preserved");
+    }
+    HeroBase prior;
+    std::ofstream(recipe)<<R"({"hero_base":1,"name":"Bad","chest":200,"waist":80,"hips":90})";
+    check(!core.LoadHeroBase(recipe,prior) && prior==HeroBase{},"Reject invalid proportions atomically");
+    fs::remove(recipe);
+    fs::remove(file);
+}
+
 void libraryTests(StudioCore& core,const fs::path& temp) {
     auto hero=core.CreateHeroProject();
     auto file=(temp/"Beacon.vox").string(), json=(temp/"weapon.json").string();
@@ -521,6 +579,7 @@ int main() try {
 
     auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(temp);
+    heroBaseTests(core,temp);
     libraryTests(core,temp);
     bodyFitTests(core);
     placementTests(core,temp);

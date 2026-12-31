@@ -4,7 +4,7 @@
     <link type="text/rcss" href="workstation.rcss"/>
 </head>
 <body data-model="studio">
-    <div data-if="!browsing" class="desktop">
+    <div data-if="!browsing &amp;&amp; !creating" class="desktop">
     <div class="header row">
         <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
         <div class="brand">Voxel Character Studio</div>
@@ -416,6 +416,39 @@
         <div class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</div><div class="vr"/>
         <div>LOD {{lod}} · {{spacing}}</div><div class="vr"/><div>{{framestats}}</div>
     </div>
+    </div>
+    <div class="browser" data-if="creating">
+        <div class="shelf panel">
+            <div class="brand">New Hero</div>
+            <div class="muted">Starting proportions</div>
+            <div class="row">
+                <button data-event-click="action('standard')"><span>Mannequin</span></button>
+                <button data-event-click="action('slender')"><span>Slender</span></button>
+                <button data-event-click="action('broad')"><span>Broad</span></button>
+            </div>
+            <div class="rule"/>
+            <div class="muted">Width and depth relative to mannequin</div>
+            <div class="row"><span>Chest</span><div class="spring"/><button data-event-click="action('chestless')"><span>-</span></button><b>{{basechest}}%</b><button data-event-click="action('chestmore')"><span>+</span></button></div>
+            <div class="row"><span>Waist</span><div class="spring"/><button data-event-click="action('waistless')"><span>-</span></button><b>{{basewaist}}%</b><button data-event-click="action('waistmore')"><span>+</span></button></div>
+            <div class="row"><span>Hips</span><div class="spring"/><button data-event-click="action('hipsless')"><span>-</span></button><b>{{basehips}}%</b><button data-event-click="action('hipsmore')"><span>+</span></button></div>
+            <div class="rule"/>
+            <div class="muted">Base name</div>
+            <div class="row naming"><input id="basename" type="text" maxlength="64" data-value="basename"/></div>
+            <div class="row"><button data-event-click="action('basesave')"><span>Save base</span></button><button data-event-click="action('baseload')"><span>Load base</span></button></div>
+            <div class="alert">{{basenotice}}</div>
+        </div>
+        <div class="review panel">
+            <div class="muted">BODY PREVIEW</div>
+            <div class="name">317 cells / 1.80 m</div>
+            <div>5.678 mm per cell</div>
+            <div>{{basecells}} / 125,000 body cells</div>
+            <div class="rule"/>
+            <div class="row"><button data-event-click="action('basefront')"><span>Front</span></button><button data-event-click="action('baseside')"><span>Side</span></button><button data-event-click="action('baseturn')"><span>Turn</span></button></div>
+            <div class="muted">New project</div>
+            <div>Start without equipment. Check saved pieces in the library before equipping.</div>
+            <button class="set primary" data-event-click="action('basecreate')"><span>Create Hero</span></button>
+            <button class="set" data-event-click="action('basecancel')"><span>Cancel</span></button>
+        </div>
     </div>
     <div class="browser" data-if="browsing">
         <div class="shelf panel">

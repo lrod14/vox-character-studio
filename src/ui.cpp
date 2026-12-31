@@ -24,6 +24,13 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     card.RegisterMember("metadata",&LibraryCard::metadata);
     card.RegisterMember("image",&LibraryCard::image);
     data.RegisterArray<std::vector<LibraryCard>>();
+    data.Bind("creating",&creating);
+    data.Bind("basename",&base.name);
+    data.Bind("basechest",&base.chest);
+    data.Bind("basewaist",&base.waist);
+    data.Bind("basehips",&base.hips);
+    data.Bind("basecells",&baseCells);
+    data.Bind("basenotice",&baseNotice);
     data.Bind("cards",&library.cards);
     data.Bind("browsing",&library.open);
     data.Bind("query",&library.query);

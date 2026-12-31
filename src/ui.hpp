@@ -31,6 +31,11 @@ public:
                     std::function<void(std::string)> dispatch);
     void Project(const StudioProject& project, std::string status);
     EquipmentLibrary library;
+    bool creating=false;
+    HeroBase base;
+    int baseCells=0;
+    std::string baseNotice;
+    void RefreshBase() { model.DirtyAllVariables(); }
     std::string assetText;
     void RefreshLibrary() { model.DirtyAllVariables(); }
     std::string layerText;

@@ -3,7 +3,7 @@
 - **Base** — feat/v0.8.10-equipment-library at 46e16c5, PR #21.
 - **Goal** — Preview, customize and reuse neutral New Hero bodies.
 - **Done when** — Two builds ground correctly, preserve sockets and report actual armor fit. Cancel protects edits and history.
-- **Branch** — feat/v0.8.11-hero-proportions · draft
+- **Branch** — feat/v0.8.11-hero-proportions · [#22](https://github.com/lrod14/vox-character-studio/pull/22)
 - **Skip** — PM queues row 11 delivery and motion. No runtime changes.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
@@ -16,5 +16,5 @@
 - **Freeze** — Gemini Helium reviewed 5c40029. Keep previews on failed turns, isolate directory entry errors, clarify schema and share the capture fixture. Preserve 0.8.9 XYZ and asymmetric placement gates.
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
 - **Fit** — Preview and equip require face-connected exterior air. A face-sized opening vents a hollow shell. Neighbor overlap is advisory. Shared-depth saves keep their old layout.
-- **Handoff** — Preserve native scale and rigid rest-pose placement for row 11.
-- **Handoff** — PM queues row 10 on #21. Check grounding, socket pivots and gear fit on two builds at unchanged native scale.
+- **Library** — Isolated fixtures only. Synchronous folder reads, four thumbnails per page. Native pickers, including base save/load, and physical input unverified.
+- **Handoff** — PM queues row 11 delivery and motion on #22. Retain native scale, fixed rest pivots and both builds. Rest-pose fit cannot predict posed clipping.
