@@ -50,6 +50,14 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("framestats", &frameStats);
     data.Bind("lod",&controls.lod);
     data.Bind("hero",&hero);
+    data.Bind("craft",&craft);
+    data.Bind("ghost",&controls.ghost);
+    data.Bind("clips",&controls.clips);
+    data.Bind("bodycount",&controls.bodyCount);
+    data.Bind("gearcount",&gearCount);
+    data.Bind("gap",&clearance);
+    data.Bind("fitwidth",&fitWidth);
+    data.Bind("offset",&offset);
     data.Bind("budget",&budget);
     data.Bind("basespacing",&baseSpacing);
     data.Bind("brushwidth",&brushWidth);
@@ -89,6 +97,12 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
 
 void StudioUI::Project(const StudioProject& p, std::string message) {
     hero=p.grid==GridProfile::Hero;
+    craft=p.isPiece();
+    if (craft) Rig(nullptr);
+    gearCount=int(p.equipmentCells());
+    clearance=p.clearance;
+    fitWidth=p.widthAdjustment;
+    offset=p.depthOffset;
     baseSpacing=hero ? std::format("{:.3f} mm",1000*p.voxelMeters()) : "2.5 cm";
     budget=std::to_string(p.shellBudget());
     budget.insert(budget.size()-3,",");
@@ -116,7 +130,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     Controls(controls);
     source = hero ? "Hero Grid · Native authoring" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
              p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
-    auto size = p.integrity.total_shell_voxels;
+    auto size = p.bodyCells();
     count = std::to_string(size);
     if (size >= 1000) count.insert(count.size()-3, ",");
     percent = std::format("{:.2f}%", 100.f * size / p.shellBudget());
@@ -189,8 +203,8 @@ void StudioUI::Status(std::string message) {
 }
 void StudioUI::Rig(const RigIntegrityReport* r) {
     rigBusy=!r;
-    rigWarning=r && (!r->IsRigValid() || !r->visible_voxels);
-    rigStatus=rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
+    rigWarning=!craft && r && (!r->IsRigValid() || !r->visible_voxels);
+    rigStatus=craft ? "Chest workspace" : rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
     if (r) {
         joints=r->valid_joints;
         bridges=r->joint_bridge_count;

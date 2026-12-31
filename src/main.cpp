@@ -36,7 +36,13 @@ class Workstation {
     std::optional<Vec3i> marker;
 
     void upload() {
-        viewport->UploadProjectVoxels(project,LodTier(controls.lod));
+        if (author) {
+            StudioProject preview;
+            if (!core.FitChest(author->project,project,preview,controls.ghost,controls.clips))
+                throw std::runtime_error(core.LastError());
+            viewport->UploadProjectVoxels(preview,LodTier(controls.lod));
+            ui.Controls(controls);
+        } else viewport->UploadProjectVoxels(project,LodTier(controls.lod));
         rigDirty=true;
         report.reset();
         marker.reset();
@@ -44,6 +50,7 @@ class Workstation {
     }
 
     void pollRig() {
+        if (author) return;
         if (validation.valid()) {
             if (validation.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
             auto result=validation.get();
@@ -71,7 +78,7 @@ class Workstation {
         int material;
         VoxelMaterialDef original;
     };
-    std::optional<Session> parked;
+    std::optional<Session> parked,author;
     StudioUI ui;
     std::unique_ptr<WorkstationViewport> viewport;
     StudioViewportState state;
@@ -170,6 +177,11 @@ class Workstation {
             desktop::error(window, core.LastError());
             return;
         }
+        if (next.isPiece()) {
+            if (project.grid!=GridProfile::Hero) return ui.Status("Switch to Hero before opening a chest piece");
+            return beginCraft(std::move(next));
+        }
+        if (author) return ui.Status("Return to Hero before opening another character");
         if (!prepareReplacement(next.grid)) return;
         replace(std::move(next),import ? "Model imported" : runtime ? "Runtime base loaded - open JSON for editable layers" : "Project opened");
     }
@@ -228,7 +240,97 @@ class Workstation {
         return true;
     }
 
+    void chestView(float angle) {
+        camera.target_m={0,218*kHeroVoxelMeters,0};
+        camera.distance_m=1.74f;
+        camera.pitch_deg=4;
+        camera.yaw_deg=angle;
+        controls.spin=false;
+        controls.focus=-1;
+        controls.ruler=false;
+        ui.Controls(controls);
+    }
+
+    void beginCraft(StudioProject piece) {
+        auto& hero=author ? author->project : project;
+        StudioProject preview;
+        int clips=0;
+        if (!core.FitChest(hero,piece,preview,true,clips) || !core.MoveChest(piece,0,&hero))
+            return ui.Status(core.LastError());
+        if (author && history.Dirty() && !desktop::confirmDiscard(window,L"Discard edits to this chest piece?")) return;
+        if (!author) author.emplace(Session{std::move(project),std::move(history),brush,controls,camera,materialIndex,original});
+        replace(std::move(piece),"Chest draft / Save piece keeps it independent");
+        controls.bodyCount=int(author->project.bodyCells());
+        controls.mirror=brush.symmetry_x=true;
+        selectMaterial(project.material_lut.size()>1 ? 1 : 0);
+        chestView(-18);
+    }
+
+    void endCraft(bool equip) {
+        if (equip && !author->history.WearChest(core,author->project,project))
+            return ui.Status(core.LastError());
+        if (!equip && history.Dirty() && !desktop::confirmDiscard(window,L"Discard unsaved piece edits and return to Hero?")) return;
+        project=std::move(author->project);
+        history=std::move(author->history);
+        controls=author->controls;
+        camera=author->camera;
+        brush=author->brush;
+        original=author->original;
+        materialIndex=author->material;
+        author.reset();
+        if (equip) {
+            controls.panel=0;
+            controls.slot=int(Slot::Chest);
+            controls.lod=0;
+            controls.layersOpen=controls.rigOpen=false;
+            selectMaterial(0);
+            chestView(-18);
+        } else ui.SelectMaterial(project,materialIndex);
+        ui.Controls(controls);
+        refreshSculpt(equip ? "Crafted chest equipped / Undo restores previous outfit" : "Hero restored");
+    }
+
     void dispatch(std::string action) {
+        if (action=="craft" && !author && project.grid==GridProfile::Hero) {
+            try { beginCraft(core.CreateChest(project,2,0)); }
+            catch (const std::exception& e) { ui.Status(e.what()); }
+            return;
+        }
+        if (author) {
+            if (action=="cancelpiece" || action=="wear") return endCraft(action=="wear");
+            if (action=="guide") {
+                controls.ghost=!controls.ghost;
+                return refreshSculpt(controls.ghost ? "Fit guide on" : "Isolated chest");
+            }
+            if (action=="front" || action=="side" || action=="rear" || action=="reset" || action=="torso")
+                return chestView(action=="side" ? 90.f : action=="rear" ? 180.f : 0.f);
+            if (action=="grid" || action=="new" || action=="import" || action=="assembly" ||
+                action.starts_with("lod")) return ui.Status("Return to Hero to change projects or LOD");
+            if (action=="blank" || action=="refit" || action.starts_with("gap") ||
+                action.starts_with("width") || action.starts_with("depth")) {
+                try {
+                    int d=action.ends_with("up") ? 1 : -1;
+                    auto next=project;
+                    bool move=action.starts_with("depth");
+                    if (move) {
+                        if (!core.MoveChest(next,d)) return ui.Status(core.LastError());
+                    } else {
+                        int gap=project.clearance+(action.starts_with("gap") ? d : 0);
+                        int width=project.widthAdjustment+(action.starts_with("width") ? d : 0);
+                        next=core.CreateChest(author->project,gap,width,action=="blank");
+                        next.material_lut=project.material_lut;
+                    }
+                    history.ReplaceDraft(project,std::move(next));
+                    refreshSculpt(move ? "Depth adjusted" : "Shell replaced / Undo restores previous edits");
+                    if (action=="blank") {
+                        chestView(0);
+                        camera.target_m.y=228.5f*kHeroVoxelMeters;
+                        camera.distance_m=.55f;
+                    } else if (!move) chestView(-18);
+                } catch (const std::exception& e) { ui.Status(e.what()); }
+                return;
+            }
+        }
         if (action=="grid") return toggleGrid();
         if (action=="bloom") {
             controls.bloom=!controls.bloom;
@@ -264,7 +366,7 @@ class Workstation {
             if (_wcsicmp(path.extension().c_str(),L".json")) return ui.Status("Choose a .json file for projects");
             if (core.SaveProjectJson(project,desktop::utf8(path))) {
                 history.MarkSaved();
-                ui.Status("Project saved");
+                ui.Status(author ? "Piece saved independently" : "Project saved");
             }
             else desktop::error(window,core.LastError());
         } else if (action=="findbridge" || action=="findorphan") {
@@ -448,7 +550,7 @@ class Workstation {
                         default: a.refreshSculpt("Added stroke"); break;
                     }
                 } else if ((a.brush.active_tool==SculptTool::AddBrush || a.brush.active_tool==SculptTool::Extrude) &&
-                           a.project.integrity.total_shell_voxels+54>a.project.shellBudget()) {
+                           a.project.bodyCells()+54>a.project.shellBudget()) {
                     a.ui.Status("Near the shell limit. Try a smaller stroke or remove sculpted cells.");
                 } else if (a.brush.symmetry_x) {
                     a.ui.Status("No change. X symmetry needs editable surfaces on both sides.");
@@ -457,7 +559,7 @@ class Workstation {
                 } else a.ui.Status("No change. Check the target, material and hidden or locked paint.");
                 return;
             }
-            if (a.controls.panel==2 && button==GLFW_MOUSE_BUTTON_LEFT && (mods & (GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))) {
+            if (!a.author && a.controls.panel==2 && button==GLFW_MOUSE_BUTTON_LEFT && (mods & (GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))) {
                 auto hit=a.pick();
                 if (!hit) { a.ui.Status("Click a voxel on the model"); return; }
                 bool unique=(mods&GLFW_MOD_CONTROL)!=0;
@@ -526,7 +628,22 @@ public:
         if (input==L"--classic") replace(core.CreateDefaultPlaceholderProject(),"Classic ready");
         else {
             replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
-            if (input==L"--meridian" || input==L"--meridian-coral") {
+            auto option=input.wstring();
+            if (option.starts_with(L"--craft")) {
+                if (option.find(L"edited")!=std::wstring::npos) showDetail();
+                dispatch("craft");
+                if (option.find(L"blank")!=std::wstring::npos) dispatch("blank");
+                if (option.find(L"clip")!=std::wstring::npos) for (int i=0;i<6;++i) dispatch("depthup");
+                if (option.find(L"cancel")!=std::wstring::npos) {
+                    dispatch("cancelpiece");
+                    if (author || project.isPiece() || history.UndoCount()!=1 || !history.Dirty())
+                        throw std::runtime_error("Cancel failed to restore Hero edits.");
+                }
+                if (option.find(L"wear")!=std::wstring::npos) dispatch("wear");
+                if (option.ends_with(L"side")) chestView(90);
+                if (option.ends_with(L"back")) chestView(180);
+                if (option.ends_with(L"front")) chestView(0);
+            } else if (input==L"--meridian" || input==L"--meridian-coral") {
                 dispatch("assembly");
                 dispatch("set");
                 if (input==L"--meridian-coral") {
@@ -553,8 +670,8 @@ public:
                           glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS);
             // Close events can arrive in either PollEvents or WaitEventsTimeout.
             if (glfwWindowShouldClose(window)) {
-                if ((!history.Dirty() && !(parked && parked->history.Dirty())) ||
-                    desktop::confirmDiscard(window,L"Close Studio and discard all unsaved edits on both grids?")) break;
+                if ((!history.Dirty() && !(author && author->history.Dirty()) && !(parked && parked->history.Dirty())) ||
+                    desktop::confirmDiscard(window,L"Close Studio and discard unsaved character and equipment edits?")) break;
                 glfwSetWindowShouldClose(window,GLFW_FALSE);
             }
             if (!pending.empty()) dispatch(std::exchange(pending,{}));

@@ -78,7 +78,7 @@ void packShell(StudioProject& project, const Grid& solid, bool jointCaps) {
                 }
         if (!exposed) continue;
         require(++project.integrity.total_shell_voxels <= project.shellBudget(),
-                project.grid==GridProfile::Hero ? "Cannot equip beyond 125,000 Hero shell cells." :
+                project.grid==GridProfile::Hero ? "Equipment exceeds its 125,000-cell limit." :
                 "This model exceeds the 20,000 shell voxel limit.");
         // Signed right shift in C++20 rounds toward minus infinity.
         Vec3i coord{p.x >> 3, p.y >> 3, p.z >> 3};

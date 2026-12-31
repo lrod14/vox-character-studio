@@ -143,7 +143,7 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
     // Anchor at the selected face. Add grows outwards, Subtract cuts inwards.
     Stroke stroke;
     std::set<Vec3i> seen;
-    size_t cuts=l->cuts.size(), count=p.integrity.total_shell_voxels;
+    size_t cuts=l->cuts.size(), count=p.bodyCells();
     // Face tools use just the contact slice of the brush, one grid step per click.
     int slices=(extrude || smooth) ? 1 : n;
     for (int depth=0;depth<slices;++depth) for (int u=0;u<n;++u) for (int v=0;v<n;++v) {
@@ -156,7 +156,7 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
         Vec3i pos{a.x+(normal.x ? d*normal.x : i),
                   a.y+(normal.y ? d*normal.y : normal.x ? i : j),
                   a.z+(normal.z ? d*normal.z : j)};
-        if (pos.y<0) continue;
+        if (pos.y<0 || (p.isPiece() && (pos.y<165 || pos.y>270 || pos.x< -72 || pos.x>=72 || pos.z< -80 || pos.z>80))) continue;
         for (int side=0;side<=(brush.symmetry_x ? 1 : 0);++side) {
             Vec3i cell=side ? mirror(pos) : pos;
             if (!seen.insert(cell).second) continue;

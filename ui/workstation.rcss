@@ -163,3 +163,10 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 
 .rigstate { color: #6ce2bb; }
 .rigstate.alert, .pair b.alert { color: #ffb07a; }
+
+.forge { padding-top: 14dp; }
+.forge .adjust { height: 37dp; }
+.forge .adjust b { width: 32dp; text-align: center; }
+.forge .adjust button { width: 28dp; padding: 0; height: 28dp; background-color: #203852; }
+.forge .primary { width: 100%; box-sizing: border-box; margin-top: 9dp; }
+.forge .set { margin-top: 7dp; }

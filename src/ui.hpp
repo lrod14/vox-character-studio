@@ -5,6 +5,8 @@
 
 namespace wol::studio {
 struct ViewControls {
+    bool ghost=true;
+    int clips=0, bodyCount=0;
     bool layersOpen = false, rigOpen = false;
     int layer = 0, socket = 0;
     int tool = 0;
@@ -44,7 +46,8 @@ private:
     std::string layerStat, socketName;
     int page{}, pages{};
     ViewControls controls;
-    bool hero=false;
+    bool hero=false,craft=false;
+    int gearCount=0,clearance=0,fitWidth=0,offset=0;
     std::string spacing, brushWidth, baseSpacing, budget;
     std::string name, source, count, meters, units, percent = "0%", status;
     int joints{}, bridges{}, orphans{}, visibleCells{};

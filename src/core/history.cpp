@@ -118,6 +118,17 @@ bool CommandHistory::SetHeroFinish(StudioProject& p,HeroFinish finish) {
     return true;
 }
 
+void CommandHistory::ReplaceDraft(StudioProject& p,StudioProject next) {
+    Commit(p,std::make_unique<ProjectEdit>(std::move(next),"Chest fit"));
+}
+
+bool CommandHistory::WearChest(StudioCore& core,StudioProject& p,const StudioProject& piece) {
+    auto next=p;
+    if (!core.AttachChest(next,piece)) return false;
+    Commit(p,std::make_unique<ProjectEdit>(std::move(next),"Equip crafted chest"));
+    return true;
+}
+
 bool CommandHistory::Equip(StudioCore& core,StudioProject& p,Slot slot,int variant,bool wholeSet) {
     auto next=p;
     bool changed=false;

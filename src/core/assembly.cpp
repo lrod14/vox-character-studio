@@ -317,7 +317,7 @@ detail::Grid generate(const StudioProject& p, Slot slot, bool alt) {
 
 int StudioCore::Equipped(const StudioProject& p, Slot slot) {
     if (p.grid==GridProfile::Hero) {
-        if (slot>=Slot::Count || p.height_voxels!=kHeroHeight ||
+        if (int(slot)<0 || slot>=Slot::Count || p.height_voxels!=kHeroHeight ||
             p.base_source!=BaseAssetSource::ProceduralPlaceholder) return 3;
         auto def=kSlots.at(size_t(slot));
         auto part=p.attached_modular_parts.find(def.socket);
@@ -327,7 +327,7 @@ int StudioCore::Equipped(const StudioProject& p, Slot slot) {
                 part==p.attached_modular_parts.end() || part->second!=right->second) return 3;
         }
         if (part==p.attached_modular_parts.end()) return 0;
-        return part->second==heroPart(slot) ? 1 : 3;
+        return part->second==heroPart(slot) || (slot==Slot::Chest && part->second=="crafted_chest") ? 1 : 3;
     }
     if (slot==Slot::Head) return int(GetHeadItem(p));
     auto def=kSlots.at(size_t(slot));
@@ -380,9 +380,10 @@ bool StudioCore::Equip(StudioProject& project, Slot slot, int variant) {
                 if (!hero && std::ranges::find(kit.material_lut,m.id,&VoxelMaterialDef::id)==kit.material_lut.end())
                     kit.material_lut.push_back(m);
             kit.layers.push_back({name,VoxelLayerKind::ModularOutfit});
-            kit.integrity.total_shell_voxels=p.integrity.total_shell_voxels;
+            auto body=hero ? p.bodyCells() : 0u;
+            kit.integrity.total_shell_voxels=p.integrity.total_shell_voxels-body;
             detail::packShell(kit,grid,true);
-            p.integrity.total_shell_voxels=kit.integrity.total_shell_voxels;
+            p.integrity.total_shell_voxels=body+kit.integrity.total_shell_voxels;
             // Stable overlap priority, independent of the order of swaps.
             auto rank=[](const VoxelLayer& l) {
                 if (l.kind==VoxelLayerKind::ModularOutfit)

@@ -14,8 +14,10 @@
     "sockets",
     "layers"
   ],
-  "if": { "properties": { "schema_version": { "const": "0.7.0" } } },
+  "if": { "properties": { "schema_version": { "enum": ["0.7.0", "0.8.0"] } } },
   "then": {
+    "if": { "properties": { "schema_version": { "const": "0.8.0" } } },
+    "then": { "required": ["equipment_budget_max"] },
     "required": ["grid_profile", "meters_per_voxel", "voxel_budget_max"],
     "properties": {
       "height_voxels": { "const": 317 }, "voxel_budget_max": { "const": 125000 },
@@ -94,7 +96,7 @@
     "sockets": { "type": "array", "items": { "$ref": "#/$defs/socket" } },
     "schema_version": {
       "type": "string",
-      "enum": ["0.5.0", "0.7.0"]
+      "enum": ["0.5.0", "0.7.0", "0.8.0"]
     },
     "asset_name": {
       "type": "string",
@@ -132,6 +134,15 @@
       }
     },
     "grid_profile": { "const": "hero" },
+    "equipment_budget_max": { "const": 125000 },
+    "chest_fit": {
+      "type": "array", "minItems": 3, "maxItems": 3,
+      "prefixItems": [
+        { "type": "integer", "minimum": 0, "maximum": 8 },
+        { "type": "integer", "minimum": -8, "maximum": 8 },
+        { "type": "integer", "minimum": -20, "maximum": 20 }
+      ]
+    },
     "meters_per_voxel": { "type": "number" },
     "voxel_scale_cm": { "type": "number" },
     "voxel_budget_max": { "type": "integer" },

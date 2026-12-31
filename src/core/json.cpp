@@ -28,7 +28,7 @@ int indexOf(const auto& names, const Json& key) {
 
 void validateMetadata(const StudioProject& p) {
     bool hero=p.grid==GridProfile::Hero;
-    require(p.schema_version == (hero ? "0.7.0" : "0.5.0"), "Unsupported studio project version.");
+    require(hero ? (p.schema_version=="0.7.0" || p.schema_version=="0.8.0") : p.schema_version=="0.5.0", "Unsupported studio project version.");
     require(!p.asset_name.empty() && p.asset_name.size() <= 64, "Invalid asset name.");
     require(p.asset_category == "full_character" || p.asset_category == "parent_preset" ||
             p.asset_category == "modular_part", "Invalid asset category.");
@@ -58,6 +58,11 @@ Json encode(const StudioProject& p) {
         {"allow_floating_voxels",p.allow_floating_voxels}, {"modular_attachments",p.attached_modular_parts},
         {"layers",Json::array()}, {"materials",Json::array()}, {"sockets",Json::array()}};
     if (p.grid==GridProfile::Hero) result["grid_profile"]="hero";
+    if (p.isPiece() || p.equipmentCells() || p.schema_version=="0.8.0") {
+        result["schema_version"]="0.8.0";
+        result["equipment_budget_max"]=kEquipmentBudget;
+    }
+    if (p.isPiece()) result["chest_fit"]={p.clearance,p.widthAdjustment,p.depthOffset};
     if (p.imported_source_path) result["imported_source_path"] = *p.imported_source_path;
     for (auto& m : p.material_lut) {
         validateMaterial(m);
@@ -72,7 +77,7 @@ Json encode(const StudioProject& p) {
         result["sockets"].push_back({{"id",s.socket_id}, {"bone",s.parent_bone_id},
                                       {"offset",{t.x,t.y,t.z}}, {"rotation",{r.x,r.y,r.z}}});
     }
-    size_t count = 0, overrides = 0;
+    size_t count = 0, overrides = 0, equipment=0;
     for (auto& l : p.layers) {
         Json layer = {{"name",l.name}, {"kind",kinds.at(size_t(l.kind))}, {"locked",l.locked},
                       {"visible",l.visible}, {"delta_blob_path",nullptr}, {"bricks",Json::array()}};
@@ -83,7 +88,8 @@ Json encode(const StudioProject& p) {
             for (int i = 0; i < 512; ++i) {
                 auto v = b.voxels[i];
                 if (!v.material_id) continue;
-                auto& budget=l.kind==VoxelLayerKind::VoxelPaint ? overrides : count;
+                auto& budget=l.kind==VoxelLayerKind::VoxelPaint ? overrides :
+                    p.grid==GridProfile::Hero && l.kind==VoxelLayerKind::ModularOutfit ? equipment : count;
                 require(++budget <= p.shellBudget(), "Voxel budget exceeded.");
                 cells.push_back({i,v.material_id,v.color_jitter,v.bone_id,v.flags});
             }
@@ -99,7 +105,8 @@ StudioProject decode(const Json& data) {
     StudioProject p;
     data.at("schema_version").get_to(p.schema_version);
     require(data.at("coordinate_system")==coordinates,"Incompatible coordinates.");
-    if (p.schema_version=="0.7.0") {
+    if (p.schema_version=="0.7.0" || p.schema_version=="0.8.0") {
+        if (p.schema_version=="0.8.0") require(data.at("equipment_budget_max")==kEquipmentBudget,"Invalid equipment budget.");
         p.integrity.grid=p.grid=GridProfile::Hero;
         require(data.at("grid_profile")=="hero" && data.at("meters_per_voxel")==.005678 &&
                 data.at("voxel_scale_cm")==.5678 && data.at("voxel_budget_max")==kHeroBudget,
@@ -114,6 +121,13 @@ StudioProject decode(const Json& data) {
     data.at("asset_category").get_to(p.asset_category);
     p.height_voxels = uint16_t(number(data.at("height_voxels"), 32, kHeroHeight));
     validateMetadata(p);
+    if (p.isPiece() && data.contains("chest_fit")) {
+        auto& fit=data.at("chest_fit");
+        require(fit.is_array() && fit.size()==3,"Invalid chest fit.");
+        p.clearance=number(fit.at(0),0,8);
+        p.widthAdjustment=number(fit.at(1),-8,8);
+        p.depthOffset=number(fit.at(2),-20,20);
+    }
     p.base_source = BaseAssetSource(indexOf(sources, data.at("base_source")));
     if (data.contains("imported_source_path") && !data.at("imported_source_path").is_null())
         p.imported_source_path = data.at("imported_source_path").get<std::string>();
@@ -153,7 +167,7 @@ StudioProject decode(const Json& data) {
         p.sockets.push_back({id, uint8_t(number(s.at("bone"),0,23)),
             {offset(t.at(0)),offset(t.at(1)),offset(t.at(2))},rotation});
     }
-    uint32_t overrides=0;
+    uint32_t overrides=0, body=0, equipment=0;
     for (auto& l : data.at("layers")) {
         VoxelLayer layer{l.at("name"), VoxelLayerKind(indexOf(kinds, l.at("kind"))),
                          l.at("visible"), l.at("locked")};
@@ -186,7 +200,8 @@ StudioProject decode(const Json& data) {
                 require(ids.contains(material), "Unknown voxel material.");
                 auto a = brick.brick_coord;
                 require(seen.insert({8*a.x+i%8,8*a.y+i/8%8,8*a.z+i/64}).second, "Duplicate voxel in layer.");
-                auto& count=layer.kind==VoxelLayerKind::VoxelPaint ? overrides : p.integrity.total_shell_voxels;
+                auto& count=layer.kind==VoxelLayerKind::VoxelPaint ? overrides :
+                    p.schema_version=="0.8.0" && layer.kind==VoxelLayerKind::ModularOutfit ? equipment : body;
                 require(++count <= p.shellBudget(), "Voxel budget exceeded.");
                 brick.voxels[i] = {uint8_t(material), uint8_t(number(entry.at(2),0,255)),
                     uint8_t(number(entry.at(3),0,23)), uint8_t(number(entry.at(4),0,255))};
@@ -197,7 +212,8 @@ StudioProject decode(const Json& data) {
         }
         p.layers.push_back(std::move(layer));
     }
-    require(p.integrity.total_shell_voxels > 0, "This project has no embedded voxel data.");
+    p.integrity.total_shell_voxels=body+equipment;
+    require(body > 0, "This project has no embedded voxel data.");
     return p;
 }
 } // namespace
@@ -228,7 +244,7 @@ bool StudioCore::SaveProjectJson(const StudioProject& p, const std::string& name
             if (text.size()>=32*1024*1024 && p.grid==GridProfile::Hero) text=json.dump();
             stream << text << '\n';
             stream.close();
-            require(std::filesystem::file_size(temp)<=32*1024*1024,"Project exceeds the 32 MiB reload limit.");
+            require(std::filesystem::file_size(temp)<=64*1024*1024,"Project exceeds the 64 MiB reload limit.");
             std::filesystem::rename(temp, dest);
         } catch (...) {
             std::filesystem::remove(temp,cleanup);
@@ -247,7 +263,7 @@ bool StudioCore::LoadProjectJson(const std::string& name, StudioProject& out) co
     last_error.clear();
     try {
         auto path = detail::path(name);
-        require(std::filesystem::file_size(path) <= 32*1024*1024, "Project exceeds 32 MiB.");
+        require(std::filesystem::file_size(path) <= 64*1024*1024, "Project exceeds 64 MiB.");
         std::ifstream file(path, std::ios::binary);
         out = decode(Json::parse(file));
         return true;
