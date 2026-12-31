@@ -10,5 +10,5 @@
 - **Library** — Independent JSON pieces default to Documents/Voxel Character Studio/Equipment. Assembly stores the visible finish and local palette. Paired brushes can target either side. Fit rebuilds both.
 - **Skip for now** — Hero runtime export, pose preview and engine integration.
 - **Branch / PR** — feat/v0.8.1-equipment-editing · [PR #11](https://github.com/lrod14/vox-character-studio/pull/11)
-- **Visual inspection** — User approved the all-slot workflow. Clean Release and CTest passed. After QA fixes, CTest and four OpenGL launches passed. Merge approval pending.
+- **Visual inspection** — User approved the all-slot workflow. Clean Release and CTest passed. After QA fixes, CTest and four OpenGL launches passed. User approved merging PR #11.
 - **Freeze QA** — Gemini held for overlap order and draft switching. Preserved layer position, verified switching, tightened sockets and metadata. The shared 255 material IDs include unused palette entries.
