@@ -52,6 +52,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("hero",&hero);
     data.Bind("budget",&budget);
     data.Bind("basespacing",&baseSpacing);
+    data.Bind("brushwidth",&brushWidth);
     data.Bind("spacing",&spacing);
     data.Bind("focus", &controls.focus);
     data.Bind("slot",&controls.slot);
@@ -113,7 +114,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
         int v=variants[i]=StudioCore::Equipped(p,Slot(i));
         worn.push_back(v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
     }
-    source = hero ? "Hero Grid · Read-only preview" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
+    source = hero ? "Hero Grid · Native authoring" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
              p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
     auto size = p.integrity.total_shell_voxels;
     count = std::to_string(size);
@@ -170,6 +171,7 @@ bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
 
 void StudioUI::Controls(const ViewControls& c) {
     controls = c;
+    brushWidth=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*c.brushSize) : std::format("{} cm",kBaseVoxelSizeCm*c.brushSize);
     spacing=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*(1<<c.lod)) : std::format("{} cm",kBaseVoxelSizeCm*(1<<c.lod));
     page=1+std::max(0,int(layers.size())-1-c.layer)/6;
     layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";

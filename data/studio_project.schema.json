@@ -14,6 +14,25 @@
     "sockets",
     "layers"
   ],
+  "if": { "properties": { "schema_version": { "const": "0.7.0" } } },
+  "then": {
+    "required": ["grid_profile", "meters_per_voxel", "voxel_budget_max"],
+    "properties": {
+      "height_voxels": { "const": 317 }, "voxel_budget_max": { "const": 125000 },
+      "meters_per_voxel": { "const": 0.005678 }, "voxel_scale_cm": { "const": 0.5678 }
+    }
+  },
+  "else": {
+    "properties": {
+      "grid_profile": false, "height_voxels": { "maximum": 96 }, "voxel_budget_max": { "const": 20000 },
+      "meters_per_voxel": { "const": 0.025 }, "voxel_scale_cm": { "const": 2.5 },
+      "layers": { "items": { "properties": { "cuts": { "maxItems": 20000 } } } },
+      "rig_integrity": { "properties": {
+        "total_shell_voxels": { "maximum": 20000 }, "joint_bridge_count": { "maximum": 20000 },
+        "orphan_voxel_count": { "maximum": 20000 }
+      } }
+    }
+  },
   "$defs": {
     "unit": { "type": "number", "minimum": 0, "maximum": 1 },
     "material": {
@@ -75,7 +94,7 @@
     "sockets": { "type": "array", "items": { "$ref": "#/$defs/socket" } },
     "schema_version": {
       "type": "string",
-      "const": "0.5.0"
+      "enum": ["0.5.0", "0.7.0"]
     },
     "asset_name": {
       "type": "string",
@@ -112,15 +131,10 @@
         }
       }
     },
-    "meters_per_voxel": { "type": "number", "const": 0.025 },
-    "voxel_scale_cm": {
-      "type": "number",
-      "const": 2.5
-    },
-    "voxel_budget_max": {
-      "type": "integer",
-      "const": 20000
-    },
+    "grid_profile": { "const": "hero" },
+    "meters_per_voxel": { "type": "number" },
+    "voxel_scale_cm": { "type": "number" },
+    "voxel_budget_max": { "type": "integer" },
     "base_source": {
       "type": "string",
       "enum": [
@@ -138,7 +152,7 @@
     "height_voxels": {
       "type": "integer",
       "minimum": 32,
-      "maximum": 96
+      "maximum": 317
     },
     "allow_floating_voxels": {
       "type": "boolean"
@@ -192,7 +206,7 @@
           },
           "cuts": {
             "type": "array",
-            "maxItems": 20000,
+            "maxItems": 125000,
             "uniqueItems": true,
             "items": {
               "type": "array",
@@ -229,10 +243,10 @@
       "description": "Optional advisory snapshot. Studio recomputes rig integrity from the current geometry before export.",
       "type": "object",
       "properties": {
-        "total_shell_voxels": { "type": "integer", "minimum": 0, "maximum": 20000 },
+        "total_shell_voxels": { "type": "integer", "minimum": 0, "maximum": 125000 },
         "valid_joints": { "type": "integer", "minimum": 0, "maximum": 24 },
-        "joint_bridge_count": { "type": "integer", "minimum": 0, "maximum": 20000 },
-        "orphan_voxel_count": { "type": "integer", "minimum": 0, "maximum": 20000 }
+        "joint_bridge_count": { "type": "integer", "minimum": 0, "maximum": 125000 },
+        "orphan_voxel_count": { "type": "integer", "minimum": 0, "maximum": 125000 }
       }
     }
   }

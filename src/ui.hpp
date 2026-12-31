@@ -45,7 +45,7 @@ private:
     int page{}, pages{};
     ViewControls controls;
     bool hero=false;
-    std::string spacing, baseSpacing, budget;
+    std::string spacing, brushWidth, baseSpacing, budget;
     std::string name, source, count, meters, units, percent = "0%", status;
     int joints{}, bridges{}, orphans{}, visibleCells{};
     bool rigBusy=true, rigWarning=false, floating=false;

@@ -14,3 +14,14 @@ See [the handoff](docs/HANDOFF.md) for acceptance criteria and [the specificatio
 - **Hero scale** — At **5.678 mm** per voxel, a standard hero stands **317 voxels** tall (≈1.80 m).
 - **LOD 0 budget** — Cap each hero at **125,000 occupied shell voxels**.
 - **Vertex AO and bloom** — Refine per-vertex ambient occlusion (AO) to keep shading continuous across brick boundaries. Add bloom around emissive voxels.
+
+## v0.7 Hero authoring
+
+Hero becomes the default for new projects. Sculpt and paint at native scale, undo and redo, and round-trip versioned JSON. Keep Classic creation and WOLC v1 compatible. Never convert implicitly.
+
+## Beyond v0.7
+
+1. Build native Hero assembly kits with socket fitting and expanded material controls.
+2. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
+3. Reach four-LOD and export parity with an explicit scale-aware runtime format.
+4. Inspect poses and joint caps on assembled Heroes. World of Legend remains separate.

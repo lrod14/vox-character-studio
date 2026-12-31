@@ -62,9 +62,16 @@ class Workstation {
     CommandHistory history;
     SculptBrushState brush{SculptTool::AddBrush,1,BrushShape::Cube,false};
     StudioProject project;
-    std::optional<StudioProject> classic;
-    ViewControls classicControls;
-    CameraOrbitState classicCamera;
+    struct Session {
+        StudioProject project;
+        CommandHistory history;
+        SculptBrushState brush;
+        ViewControls controls;
+        CameraOrbitState camera;
+        int material;
+        VoxelMaterialDef original;
+    };
+    std::optional<Session> parked;
     StudioUI ui;
     std::unique_ptr<WorkstationViewport> viewport;
     StudioViewportState state;
@@ -79,7 +86,6 @@ class Workstation {
     std::optional<VoxelMaterialDef> previewMaterial;
 
     void updateSliders(bool finish) {
-        if (classic) return;
         auto value=previewMaterial ? *previewMaterial : project.material_lut.at(materialIndex);
         if (ui.ApplySliders(value)) {
             previewMaterial=value;
@@ -129,12 +135,14 @@ class Workstation {
 
     void replace(StudioProject next, const std::string& status) {
         history={};
+        controls={};
+        brush={SculptTool::AddBrush,1,BrushShape::Cube,false};
         previewMaterial.reset();
         project = std::move(next);
         controls.slot = 0;
         controls.layer=std::max(0,int(project.layers.size())-2);
         controls.socket=0;
-        controls.panel = core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
+        controls.panel = project.grid==GridProfile::Hero ? 3 : core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
         selectMaterial(0);
         controls.selection = core.GetHeadItem(project)==HeadItem::Circlet ? 2 : 1;
         upload();
@@ -162,6 +170,7 @@ class Workstation {
             desktop::error(window, core.LastError());
             return;
         }
+        if (!prepareReplacement(next.grid)) return;
         replace(std::move(next),import ? "Model imported" : runtime ? "Runtime base loaded - open JSON for editable layers" : "Project opened");
     }
 
@@ -188,30 +197,35 @@ class Workstation {
     }
 
     void toggleGrid() {
-        // Only exchange the displayed model. History, brush and material
-        // selection remain bound to the parked Classic project.
-        if (!classic) {
-            auto hero=core.CreateHeroPreview();
-            glfwSetWindowTitle(window,"Voxel Character Studio - Hero Grid Preview");
-            classic.emplace(std::move(project));
-            classicControls=controls;
-            classicCamera=camera;
-            project=std::move(hero);
-            controls={};
-            controls.panel=1;
-            upload();
-            ui.Project(project,"Hero Grid preview");
-            reset();
-        } else {
-            glfwSetWindowTitle(window,"Voxel Character Studio - Classic v0.5");
-            project=std::move(*classic);
-            classic.reset();
-            controls=classicControls;
-            camera=classicCamera;
-            upload();
-            ui.Project(project,"Classic project restored");
-            ui.Controls(controls);
+        auto next=std::move(parked);
+        bool hero=project.grid==GridProfile::Classic;
+        parked.emplace(Session{std::move(project),std::move(history),brush,controls,camera,materialIndex,original});
+        if (!next) {
+            replace(hero ? core.CreateHeroProject() : core.CreateDefaultPlaceholderProject(),
+                    hero ? "New Hero" : "New Classic");
+            return;
         }
+        project=std::move(next->project);
+        history=std::move(next->history);
+        brush=next->brush;
+        controls=next->controls;
+        camera=next->camera;
+        original=next->original;
+        materialIndex=next->material;
+        ui.SelectMaterial(project,materialIndex);
+        upload();
+        ui.Project(project,hero ? "Hero restored" : "Classic restored");
+        ui.Controls(controls);
+    }
+
+    bool prepareReplacement(GridProfile target) {
+        bool switching=target!=project.grid;
+        bool dirty=switching ? parked && parked->history.Dirty() : history.Dirty();
+        if (dirty && !desktop::confirmDiscard(window,target==GridProfile::Hero ?
+            L"Discard unsaved Hero edits and replace that project?" :
+            L"Discard unsaved Classic edits and replace that project?")) return false;
+        if (switching) toggleGrid();
+        return true;
     }
 
     void dispatch(std::string action) {
@@ -221,10 +235,8 @@ class Workstation {
             ui.Controls(controls);
             return;
         }
-        if (classic && !action.starts_with("lod") && !action.starts_with("light") &&
-            action!="viewport" && action!="rig" && action!="reset" && action!="body" &&
-            action!="torso" && action!="face" && action!="ruler" && action!="edges" && action!="spin") {
-            ui.Status("Preview only - return to Classic to edit, open or save");
+        if (project.grid==GridProfile::Hero && (action=="pair" || action=="exportpart" || action=="assembly")) {
+            ui.Status("Assembly and export require Classic. Save Hero as JSON.");
             return;
         }
         if (action.starts_with("lod")) {
@@ -232,7 +244,12 @@ class Workstation {
             marker.reset();
             viewport->UploadProjectVoxels(project,LodTier(controls.lod));
             ui.Status(controls.lod ? "Preview only - choose LOD 0 to sculpt or pick" : "Authored detail");
-        } else if (action == "new") replace(core.CreateDefaultPlaceholderProject(),"New project");
+        } else if (action=="new" || action=="newclassic") {
+            bool hero=action=="new";
+            if (prepareReplacement(hero ? GridProfile::Hero : GridProfile::Classic))
+                replace(hero ? core.CreateHeroProject() : core.CreateDefaultPlaceholderProject(),
+                        hero ? "New Hero" : "New Classic");
+        }
         else if (action == "open" || action == "import") {
             auto path = desktop::chooseFile(window,false,action == "import");
             if (!path.empty()) load(path,action == "import",true);
@@ -244,7 +261,11 @@ class Workstation {
         } else if (action == "save") {
             auto path = desktop::chooseFile(window,true);
             if (path.empty()) return;
-            if (core.SaveProjectJson(project,desktop::utf8(path))) ui.Status("Project saved");
+            if (_wcsicmp(path.extension().c_str(),L".json")) return ui.Status("Choose a .json file for projects");
+            if (core.SaveProjectJson(project,desktop::utf8(path))) {
+                history.MarkSaved();
+                ui.Status("Project saved");
+            }
             else desktop::error(window,core.LastError());
         } else if (action=="findbridge" || action=="findorphan") {
             if (!report) return;
@@ -300,7 +321,7 @@ class Workstation {
             controls.tool=action.at(4)-'0';
             brush.active_tool=SculptTool(controls.tool);
             if (brush.active_tool==SculptTool::Eyedropper) ui.Status("Click a voxel to sample its material");
-            else if (brush.active_tool==SculptTool::Extrude) ui.Status("Extend the selected face by 2.5 cm per click");
+            else if (brush.active_tool==SculptTool::Extrude) ui.Status("Extend the selected face by one voxel per click");
             else if (brush.active_tool==SculptTool::SmoothErode) ui.Status("Trim raised tips and corners with solid backing");
             else if (brush.active_tool==SculptTool::Erase) ui.Status("Erase paint to reveal the underlying material");
             else ui.Status("Click to apply the brush");
@@ -362,6 +383,17 @@ class Workstation {
         ui.Controls(controls);
     }
 
+    void showDetail() {
+        if (!history.AddHeroSample(project)) throw std::runtime_error("Could not apply Hero sample.");
+        selectMaterial(5);
+        dispatch("tool2");
+        refreshSculpt("Winged crest - Ctrl + Z to compare");
+        focus(1);
+        camera.target_m.y=230.5f*project.voxelMeters();
+        camera.distance_m=1.24f;
+        camera.yaw_deg=-12;
+    }
+
     void setupInput() {
         glfwSetWindowUserPointer(window,this);
         glfwSetCursorPosCallback(window, [](GLFWwindow* w, double x, double y) {
@@ -403,11 +435,14 @@ class Workstation {
                     switch (a.brush.active_tool) {
                         case SculptTool::PaintColor: a.refreshSculpt("Paint applied"); break;
                         case SculptTool::Erase: a.refreshSculpt("Paint erased"); break;
-                        case SculptTool::Extrude: a.refreshSculpt("Extended surface by 2.5 cm"); break;
+                        case SculptTool::Extrude: a.refreshSculpt("Extended surface by one voxel"); break;
                         case SculptTool::SmoothErode: a.refreshSculpt("Trimmed raised edges"); break;
                         case SculptTool::SubtractChisel: a.refreshSculpt("Subtracted stroke"); break;
                         default: a.refreshSculpt("Added stroke"); break;
                     }
+                } else if ((a.brush.active_tool==SculptTool::AddBrush || a.brush.active_tool==SculptTool::Extrude) &&
+                           a.project.integrity.total_shell_voxels+54>a.project.shellBudget()) {
+                    a.ui.Status("Near the shell limit. Try a smaller stroke or remove sculpted cells.");
                 } else if (a.brush.symmetry_x) {
                     a.ui.Status("No change. X symmetry needs editable surfaces on both sides.");
                 } else if (a.brush.active_tool==SculptTool::SmoothErode) {
@@ -481,24 +516,30 @@ public:
 
     void run(RenderInterface_GL3& renderer, const fs::path& capture, const fs::path& input) {
         captureMode = !capture.empty();
-        replace(core.CreateDefaultPlaceholderProject(),"Ready");
-        if (input==L"--hero") toggleGrid();
-        else if (!input.empty()) openPath(input);
+        if (input==L"--classic") replace(core.CreateDefaultPlaceholderProject(),"Classic ready");
+        else {
+            replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
+            if (input==L"--detail") showDetail();
+            else if (!input.empty() && input!=L"--hero") openPath(input);
+        }
         int width = 0, height = 0, frames = 0;
         float dp = 1;
         double previous = glfwGetTime(), start = previous;
         bool warmed = false;
-        while (!glfwWindowShouldClose(window)) {
+        for (;;) {
             const double frameStart = glfwGetTime();
             glfwPollEvents();
             updateSliders(!pending.empty() || !dropped.empty() ||
                           glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS);
+            // Close events can arrive in either PollEvents or WaitEventsTimeout.
+            if (glfwWindowShouldClose(window)) {
+                if ((!history.Dirty() && !(parked && parked->history.Dirty())) ||
+                    desktop::confirmDiscard(window,L"Close Studio and discard all unsaved edits on both grids?")) break;
+                glfwSetWindowShouldClose(window,GLFW_FALSE);
+            }
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
             if (!dropped.empty()) {
-                if (classic) {
-                    dropped.clear();
-                    ui.Status("Return to Classic before opening a file");
-                } else try { openPath(std::exchange(dropped,{})); }
+                try { openPath(std::exchange(dropped,{})); }
                 catch (const std::exception& e) { desktop::error(window,e.what()); }
             }
             int w,h;
@@ -526,7 +567,7 @@ public:
             viewport->SetCamera(camera);
             viewport->SetViewportState(state);
             std::optional<CellHit> hit;
-            if (controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
+            if (!controls.lod && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             pollRig();
             if (!controls.lod && marker && !hit) {
@@ -592,7 +633,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
-    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - Classic v0.5",nullptr,nullptr);
+    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - v0.7",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);

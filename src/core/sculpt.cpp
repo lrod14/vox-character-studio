@@ -191,8 +191,8 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
                 continue;
             }
             bool mask=!add && current.layer!=&*l;
-            if ((mask && ++cuts>kMaxCharacterShellVoxels) ||
-                (add && ++count>kMaxCharacterShellVoxels)) return {};
+            if ((mask && ++cuts>p.shellBudget()) ||
+                (add && ++count>p.shellBudget())) return {};
             if (add) voxel.color_jitter=detail::jitterAt(cell);
             stroke.edits.emplace_back(l-p.layers.begin(),cell,voxel,add,mask);
         }
@@ -204,7 +204,8 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
 std::vector<Vec3i> CommandHistory::Preview(const StudioProject& p, CellHit hit, const SculptBrushState& brush) {
     std::vector<Vec3i> cells;
     if (brush.active_tool==SculptTool::Eyedropper) return {hit.position};
-    for (auto& edit:plan(p,hit,brush).edits)
+    const auto stroke=plan(p,hit,brush);
+    for (const auto& edit:stroke.edits)
         if (cells.empty() || cells.back()!=edit.Position()) cells.push_back(edit.Position());
     return cells;
 }

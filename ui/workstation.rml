@@ -8,23 +8,23 @@
         <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
         <div class="brand">Voxel Character Studio</div>
         <button class="grid" data-if="!hero" data-event-click="action('grid')"><span>Hero Grid</span></button>
-        <div class="version" data-if="hero">v0.6 · Hero Grid preview</div>
-        <div class="vr" data-if="!hero"/>
-        <button data-if="!hero" data-event-click="action('new')"><i>&#xE710;</i><span>New</span></button>
-        <button data-if="!hero" data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
+        <button class="grid" data-if="hero" data-event-click="action('grid')"><span>Classic</span></button>
+        <div class="vr"/>
+        <button data-event-click="action('new')"><i>&#xE710;</i><span>New Hero</span></button>
+        <button data-if="!hero" data-event-click="action('newclassic')"><span>New Classic</span></button>
+        <button data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
         <button data-if="!hero" data-event-click="action('import')"><i>&#xE7B5;</i><span>Import .vox</span></button>
         <div class="spring"/>
-        <button data-if="!hero" class="history" data-class-empty="undos == 0" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
-        <button data-if="!hero" class="history" data-class-empty="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
-        <div class="vr" data-if="!hero"/>
+        <button class="history" data-class-empty="undos == 0" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
+        <button class="history" data-class-empty="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
+        <div class="vr"/>
         <button data-if="!hero" data-event-click="action('pair')"><span>Export pair</span></button>
-        <button data-if="!hero" class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span>Save project</span></button>
-        <button class="primary" data-if="hero" data-event-click="action('grid')"><span>Return to Classic</span></button>
+        <button class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span>Save project</span></button>
     </div>
 
     <div class="panel asset">
-        <div class="row segments tabs" data-if="!hero">
-            <button data-class-chosen="panel == 0" data-event-click="action('assembly')"><span>Assembly</span></button>
+        <div class="row segments tabs">
+            <button data-if="!hero" data-class-chosen="panel == 0" data-event-click="action('assembly')"><span>Assembly</span></button>
             <button data-class-chosen="panel == 3" data-event-click="action('sculpt')"><span>Sculpt</span></button>
             <button data-class-chosen="panel == 2" data-event-click="action('materials')"><span>Materials</span></button>
             <button data-class-chosen="panel == 1" data-event-click="action('details')"><span>Info</span></button>
@@ -51,7 +51,7 @@
                 <button data-event-click="action('next')"><span>&#x203A;</span></button>
             </div>
             </div>
-            <div class="pair row"><span>Brush width</span><b>{{brushsize * 2.5}} cm</b></div>
+            <div class="pair row"><span>Brush width</span><b>{{brushwidth}}</b></div>
             <div class="row segments">
                 <button data-class-chosen="brushsize == 1" data-event-click="action('size1')"><span>1</span></button>
                 <button data-class-chosen="brushsize == 2" data-event-click="action('size2')"><span>2</span></button>
@@ -97,7 +97,7 @@
             <div class="muted tips">Shift + click to pick a material<br/>Ctrl + click to isolate one voxel</div>
         </div>
         <div data-if="panel == 1">
-        <div class="name" data-class-preview="hero">{{title}}</div>
+        <div class="name">{{title}}</div>
         <div class="muted">{{source}}</div>
         <div class="rule"/>
         <div class="pair row"><span>Height</span><b>{{meters}}</b></div>
@@ -114,10 +114,7 @@
             <div class="chip" data-for="swatch : swatches" data-style-background-color="swatch"><span/></div>
             <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
         </div>
-        </div>
-        <div data-if="hero">
-            <div class="rule"/>
-            <div class="muted">Your Classic project and undo history stay in memory. Return to Classic to edit, save or export.</div>
+        <div class="muted tips" data-if="hero">Save Hero as JSON. Assembly, .vox import and WOLC v1 export use Classic.</div>
         </div>
         <div data-if="panel == 0">
         <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Headwear</span><div class="spring"/><b>{{worn[0]}}</b></button>
@@ -151,7 +148,7 @@
     <div class="panel view">
         <div class="row segments tabs">
             <button data-class-chosen="!layersopen &amp;&amp; !rigopen" data-event-click="action('viewport')"><span>Viewport</span></button>
-            <button data-if="!hero" data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
+            <button data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
             <button data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
         </div>
         <div data-if="layersopen">
@@ -180,7 +177,7 @@
                 <span class="spring">{{socketname}}</span>
                 <button data-event-click="action('socketnext')"><span>&#x203A;</span></button>
             </div>
-            <button class="set" data-event-click="action('exportpart')"><span>Export layer as JSON part</span></button>
+            <button data-if="!hero" class="set" data-event-click="action('exportpart')"><span>Export layer as JSON part</span></button>
         </div>
         <div data-if="rigopen">
             <div class="pair row"><b>Rig integrity</b><span class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</span></div>

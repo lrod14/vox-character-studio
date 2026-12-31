@@ -25,6 +25,11 @@ std::string fontPath(const char* name) {
     return utf8(fs::path(root)/"Fonts"/name);
 }
 
+bool confirmDiscard(GLFWwindow* window,const wchar_t* message) {
+    return MessageBoxW(glfwGetWin32Window(window),message,L"Unsaved changes",
+                       MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2)==IDYES;
+}
+
 void error(GLFWwindow* window, const std::string& message) {
     auto text = std::u8string(message.begin(),message.end());
     MessageBoxW(window ? glfwGetWin32Window(window) : nullptr,fs::path(text).c_str(),
@@ -57,7 +62,7 @@ std::optional<bool> chooseScale(GLFWwindow* window) {
     TASKDIALOGCONFIG dialog{sizeof(TASKDIALOGCONFIG)};
     dialog.hwndParent = glfwGetWin32Window(window);
     dialog.pszWindowTitle = L"Import MagicaVoxel model";
-    dialog.pszMainInstruction = L"Choose a scale";
+    dialog.pszMainInstruction = L"Import into Classic (25 mm)";
     dialog.cButtons = 2;
     dialog.pButtons = buttons;
     dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_POSITION_RELATIVE_TO_WINDOW;

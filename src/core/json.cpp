@@ -27,12 +27,13 @@ int indexOf(const auto& names, const Json& key) {
 }
 
 void validateMetadata(const StudioProject& p) {
-    require(p.grid==GridProfile::Classic, "Hero Grid is preview only.");
-    require(p.schema_version == "0.5.0", "Unsupported studio project version.");
+    bool hero=p.grid==GridProfile::Hero;
+    require(p.schema_version == (hero ? "0.7.0" : "0.5.0"), "Unsupported studio project version.");
     require(!p.asset_name.empty() && p.asset_name.size() <= 64, "Invalid asset name.");
     require(p.asset_category == "full_character" || p.asset_category == "parent_preset" ||
             p.asset_category == "modular_part", "Invalid asset category.");
-    require(p.height_voxels >= 32 && p.height_voxels <= 96,
+    if (hero) require(p.height_voxels==kHeroHeight,"Expected a 317-cell Hero grid.");
+    else require(p.height_voxels >= 32 && p.height_voxels <= 96,
             "Studio projects require 32 to 96 voxels in height. Import with Normalize to 70 to save this model.");
 }
 
@@ -51,10 +52,12 @@ Json encode(const StudioProject& p) {
     validateMetadata(p);
     Json result = {{"schema_version",p.schema_version}, {"asset_name",p.asset_name},
         {"asset_category",p.asset_category}, {"coordinate_system",coordinates},
-        {"meters_per_voxel",0.025}, {"voxel_scale_cm",kBaseVoxelSizeCm}, {"voxel_budget_max",kMaxCharacterShellVoxels},
+        {"meters_per_voxel",p.grid==GridProfile::Hero ? .005678 : .025},
+        {"voxel_scale_cm",p.grid==GridProfile::Hero ? .5678 : 2.5}, {"voxel_budget_max",p.shellBudget()},
         {"base_source",sources.at(size_t(p.base_source))}, {"height_voxels",p.height_voxels},
         {"allow_floating_voxels",p.allow_floating_voxels}, {"modular_attachments",p.attached_modular_parts},
         {"layers",Json::array()}, {"materials",Json::array()}, {"sockets",Json::array()}};
+    if (p.grid==GridProfile::Hero) result["grid_profile"]="hero";
     if (p.imported_source_path) result["imported_source_path"] = *p.imported_source_path;
     for (auto& m : p.material_lut) {
         validateMaterial(m);
@@ -81,7 +84,7 @@ Json encode(const StudioProject& p) {
                 auto v = b.voxels[i];
                 if (!v.material_id) continue;
                 auto& budget=l.kind==VoxelLayerKind::VoxelPaint ? overrides : count;
-                require(++budget <= kMaxCharacterShellVoxels, "Voxel budget exceeded.");
+                require(++budget <= p.shellBudget(), "Voxel budget exceeded.");
                 cells.push_back({i,v.material_id,v.color_jitter,v.bone_id,v.flags});
             }
             layer["bricks"].push_back({{"coord",{c.x,c.y,c.z}}, {"cells",std::move(cells)}});
@@ -93,14 +96,23 @@ Json encode(const StudioProject& p) {
 }
 
 StudioProject decode(const Json& data) {
-    require(data.at("coordinate_system") == coordinates && data.at("voxel_scale_cm") == kBaseVoxelSizeCm &&
-            (!data.contains("meters_per_voxel") || data.at("meters_per_voxel")==0.025) &&
-            data.value("voxel_budget_max", 20000) == kMaxCharacterShellVoxels, "Incompatible grid settings.");
     StudioProject p;
     data.at("schema_version").get_to(p.schema_version);
+    require(data.at("coordinate_system")==coordinates,"Incompatible coordinates.");
+    if (p.schema_version=="0.7.0") {
+        p.integrity.grid=p.grid=GridProfile::Hero;
+        require(data.at("grid_profile")=="hero" && data.at("meters_per_voxel")==.005678 &&
+                data.at("voxel_scale_cm")==.5678 && data.at("voxel_budget_max")==kHeroBudget,
+                "Incompatible Hero grid settings.");
+    } else {
+        require(!data.contains("grid_profile") && data.at("voxel_scale_cm")==2.5 &&
+                (!data.contains("meters_per_voxel") || data.at("meters_per_voxel")==.025) &&
+                (!data.contains("voxel_budget_max") || data.at("voxel_budget_max")==kMaxCharacterShellVoxels),
+                "Incompatible Classic grid settings.");
+    }
     data.at("asset_name").get_to(p.asset_name);
     data.at("asset_category").get_to(p.asset_category);
-    p.height_voxels = uint16_t(number(data.at("height_voxels"), 32, 96));
+    p.height_voxels = uint16_t(number(data.at("height_voxels"), 32, kHeroHeight));
     validateMetadata(p);
     p.base_source = BaseAssetSource(indexOf(sources, data.at("base_source")));
     if (data.contains("imported_source_path") && !data.at("imported_source_path").is_null())
@@ -115,7 +127,7 @@ StudioProject decode(const Json& data) {
         const auto& rig=data.at("rig_integrity");
         require(rig.is_object(),"Invalid optional rig summary.");
         for (auto field:{"total_shell_voxels","joint_bridge_count","orphan_voxel_count","valid_joints"})
-            if (rig.contains(field)) number(rig.at(field),0,std::string_view(field)=="valid_joints" ? 24 : 20000);
+            if (rig.contains(field)) number(rig.at(field),0,std::string_view(field)=="valid_joints" ? 24 : p.shellBudget());
     }
     std::set<int> ids;
     for (auto& m : data.at("materials")) {
@@ -151,7 +163,7 @@ StudioProject decode(const Json& data) {
         if (l.contains("cuts")) {
             auto& cuts = l.at("cuts");
             require(layer.kind == VoxelLayerKind::CustomSculpt && cuts.is_array() &&
-                    cuts.size() <= kMaxCharacterShellVoxels, "Invalid sculpt mask.");
+                    cuts.size() <= p.shellBudget(), "Invalid sculpt mask.");
             for (auto& c : cuts) {
                 auto coord = [](auto& v) { return number(v,-8000000,8000007); };
                 require(c.is_array() && c.size()==3 &&
@@ -175,7 +187,7 @@ StudioProject decode(const Json& data) {
                 auto a = brick.brick_coord;
                 require(seen.insert({8*a.x+i%8,8*a.y+i/8%8,8*a.z+i/64}).second, "Duplicate voxel in layer.");
                 auto& count=layer.kind==VoxelLayerKind::VoxelPaint ? overrides : p.integrity.total_shell_voxels;
-                require(++count <= kMaxCharacterShellVoxels, "Voxel budget exceeded.");
+                require(++count <= p.shellBudget(), "Voxel budget exceeded.");
                 brick.voxels[i] = {uint8_t(material), uint8_t(number(entry.at(2),0,255)),
                     uint8_t(number(entry.at(3),0,23)), uint8_t(number(entry.at(4),0,255))};
                 ++brick.occupied_count;
@@ -211,7 +223,10 @@ bool StudioCore::SaveProjectJson(const StudioProject& p, const std::string& name
         try {
             std::ofstream stream(temp, std::ios::binary);
             stream.exceptions(std::ios::badbit | std::ios::failbit);
-            stream << json.dump(2) << '\n';
+            // Keep large projects readable, falling back to compact JSON near the reload limit.
+            auto text=json.dump(p.grid==GridProfile::Hero ? 1 : 2);
+            if (text.size()>=32*1024*1024 && p.grid==GridProfile::Hero) text=json.dump();
+            stream << text << '\n';
             stream.close();
             require(std::filesystem::file_size(temp)<=32*1024*1024,"Project exceeds the 32 MiB reload limit.");
             std::filesystem::rename(temp, dest);

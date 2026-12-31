@@ -346,6 +346,7 @@ public:
             glDisable(GL_CULL_FACE);
             glUseProgram(wire);
             matrix(wire,"viewProj",projection*view);
+            glUniform1f(glGetUniformLocation(wire,"characterSize"),cellSize);
             glUniform1i(glGetUniformLocation(wire,"cellCount"),int(targets.size()));
             std::array<GLfloat,54*3> coords{};
             size_t i=0;

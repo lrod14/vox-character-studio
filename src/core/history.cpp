@@ -30,8 +30,40 @@ public:
 void CommandHistory::Commit(StudioProject& p,std::unique_ptr<IStudioCommand> command) {
     done.push_back(std::move(command));
     done.back()->Execute(p);
+    dirty=true;
     undone.clear();
     if (done.size()>128) done.erase(done.begin());
+}
+
+// The detail launcher starts with a fresh Hero. Stage ordinary one-cell
+// brush edits so the entire sample can be undone as a single command.
+bool CommandHistory::AddHeroSample(StudioProject& p) {
+    if (p.grid!=GridProfile::Hero || p.material_lut.size()!=3) return false;
+    auto next=p;
+    next.material_lut.push_back({4,"obsidian","Obsidian","metal",{.05f,.12f,.2f},.35f,.55f});
+    next.material_lut.push_back({5,"brass","Sun brass","metal",{1.f,.63f,.19f},.32f,.45f});
+    next.material_lut.push_back({6,"aqua","Arc light","emissive",{.04f,.83f,1.f},.3f,0,1.5f});
+    auto cells=BuildLodPreview(p,LodTier::Lod0_2_5cm).cells;
+    CommandHistory strokes;
+    SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,true};
+    SculptBrushState raise{SculptTool::Extrude,1,BrushShape::Cube,true};
+    for (int x=0;x<26;++x) for (int y=-14;y<=14;++y) {
+        int radius=x+std::abs(y)*3/4;
+        int stripe=y-x/3;
+        bool wing=x>=10 && stripe>=-6 && stripe<=3 && x<=25+std::min(0,stripe);
+        if (radius>10 && !wing) continue;
+        int z=30;
+        while (z>0 && !cells.contains({x,230+y,z})) --z;
+        if (!z) return false;
+        paint.active_material_id=radius<=3 ? 6 : radius==6 || radius==9 ? 5 :
+                                 wing && (stripe==2 || stripe==-1 || stripe==-4) ? 5 : 4;
+        int depth=radius<=3 ? 3 : paint.active_material_id==5 ? 2 : 1;
+        for (int i=0;i<depth;++i,++z)
+            if (!strokes.Apply(next,{{x,230+y,z},{x,230+y,z+1}},raise)) return false;
+        if (!strokes.Apply(next,{{x,230+y,z},{x,230+y,z+1}},paint)) return false;
+    }
+    Commit(p,std::make_unique<ProjectEdit>(std::move(next),"Winged crest"));
+    return true;
 }
 
 bool CommandHistory::EditMaterial(StudioProject& p,const VoxelMaterialDef& value) {
@@ -67,6 +99,7 @@ bool CommandHistory::Undo(StudioProject& p) {
     done.back()->Undo(p);
     undone.push_back(std::move(done.back()));
     done.pop_back();
+    dirty=true;
     return true;
 }
 
@@ -75,6 +108,7 @@ bool CommandHistory::Redo(StudioProject& p) {
     undone.back()->Execute(p);
     done.push_back(std::move(undone.back()));
     undone.pop_back();
+    dirty=true;
     return true;
 }
 } // namespace wol::studio
