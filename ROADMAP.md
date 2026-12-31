@@ -19,9 +19,11 @@ See [the handoff](docs/HANDOFF.md) for acceptance criteria and [the specificatio
 
 Hero becomes the default for new projects. Sculpt and paint at native scale, undo and redo, and round-trip versioned JSON. Keep Classic creation and WOLC v1 compatible. Never convert implicitly.
 
-## Beyond v0.7
+## v0.8 Equipment workspace
 
-1. Build native Hero assembly kits with socket fitting and expanded material controls.
-2. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
-3. Reach four-LOD and export parity with an explicit scale-aware runtime format.
-4. Inspect poses and joint caps on assembled Heroes. World of Legend remains separate.
+Craft reusable pieces independently from the Hero. Start with chest fitting, sculpting, painting, independent saves and optional equip. Extend to multi-slot crafting, assembly, a library and per-piece materials. The 125,000-cell limit covers the body. Equipment has its own bounded capacity.
+
+## Beyond v0.8
+1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
+2. Reach four-LOD and export parity with an explicit scale-aware runtime format.
+3. Inspect poses and joint caps on assembled Heroes. World of Legend remains separate.
