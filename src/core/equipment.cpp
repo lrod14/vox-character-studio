@@ -506,7 +506,7 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
             require(n>3,"No free Hero material IDs.");
             ids[m.id]=uint8_t(n);
             m.id=uint8_t(n);
-            m.key="voxel_"+std::to_string(n);
+            m.key=detail::voxelKey(next,n);
             next.material_lut.push_back(m);
             layer.palette.push_back(m.id);
         }

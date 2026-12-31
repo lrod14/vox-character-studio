@@ -39,6 +39,17 @@ std::array<bool,256> referencedMaterials(const StudioProject& p) {
     return used;
 }
 
+std::string voxelKey(const StudioProject& p,int id) {
+    auto key="voxel_"+std::to_string(id);
+    while (std::ranges::find(p.material_lut,key,&VoxelMaterialDef::key)!=p.material_lut.end()) key+="_";
+    return key;
+}
+
+bool isVoxelMaterial(const VoxelMaterialDef& m) {
+    auto key="voxel_"+std::to_string(m.id);
+    return m.key.starts_with(key) && m.key.find_first_not_of('_',key.size())==std::string::npos;
+}
+
 void removePartLayer(StudioProject& p, std::vector<VoxelLayer>::iterator layer) {
     std::array<bool,256> orphan{};
     for (auto id:layer->palette) orphan[id]=true;
@@ -49,7 +60,7 @@ void removePartLayer(StudioProject& p, std::vector<VoxelLayer>::iterator layer) 
     p.layers.erase(layer);
     auto used=referencedMaterials(p);
     std::erase_if(p.material_lut,[&](const auto& m) {
-        return orphan[m.id] && !used[m.id] && m.key=="voxel_"+std::to_string(m.id);
+        return orphan[m.id] && !used[m.id] && isVoxelMaterial(m);
     });
 }
 
@@ -200,7 +211,7 @@ int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
                 last_error="This voxel is locked.";
                 return -1;
             }
-            if (it->key=="voxel_"+std::to_string(it->id)) {
+            if (detail::isVoxelMaterial(*it)) {
                 int references=0;
                 for (auto& l:p.layers) for (auto& brick:l.bricks)
                     for (auto cellValue:brick.voxels) references+=cellValue.material_id==it->id;
@@ -210,11 +221,23 @@ int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
             }
             std::array<bool,256> used{};
             for (auto& m:p.material_lut) used[m.id]=true;
-            int id=255;
-            while (id>11 && used[id]) --id;
-            if (id<=11) {
+            int id=p.isPiece() ? 32 : 255;
+            int reserved=p.isPiece() ? 4 : p.grid==GridProfile::Hero ? 3 : 11;
+            while (id>reserved && used[id]) --id;
+            if (id<=reserved) {
                 last_error="No free material IDs outside the built-in palette.";
                 return -1;
+            }
+            if (!paint && p.grid==GridProfile::Hero && layer.kind==VoxelLayerKind::ModularOutfit &&
+                layer.palette.empty()) {
+                // Legacy gear has no explicit palette. Count the resulting distinct IDs.
+                std::array<bool,256> colors{};
+                for (auto& brick:layer.bricks) for (auto& cell:brick.voxels)
+                    if (&cell!=&v && cell.material_id) colors[cell.material_id]=true;
+                if (std::ranges::count(colors,true)>=32) {
+                    last_error="This equipment piece already has 32 materials.";
+                    return -1;
+                }
             }
             if (!paint && !layer.palette.empty()) {
                 if (layer.palette.size()>=32) {
@@ -225,7 +248,7 @@ int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
             }
             auto copy=*it;
             copy.id=uint8_t(id);
-            copy.key="voxel_"+std::to_string(id);
+            copy.key=detail::voxelKey(p,id);
             copy.display_name="Voxel "+std::to_string(id);
             p.material_lut.push_back(copy);
             v.material_id=copy.id;

@@ -36,6 +36,21 @@
     }
   },
   "allOf": [{
+    "if": { "properties": {
+      "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3"] },
+      "asset_category": { "const": "modular_part" }
+    } },
+    "then": { "properties": { "materials": {
+      "minItems": 4, "maxItems": 32,
+      "items": { "properties": { "id": { "maximum": 32 } } },
+      "allOf": [
+        { "contains": { "properties": { "id": { "const": 1 } } } },
+        { "contains": { "properties": { "id": { "const": 2 } } } },
+        { "contains": { "properties": { "id": { "const": 3 } } } },
+        { "contains": { "properties": { "id": { "const": 4 } } } }
+      ]
+    } } }
+  }, {
     "if": { "properties": { "schema_version": { "const": "0.8.3" }, "asset_category": { "not": { "const": "modular_part" } } } },
     "else": { "properties": { "layers": { "items": { "$ref": "#/$defs/composedOnly" } } } }
   }, {

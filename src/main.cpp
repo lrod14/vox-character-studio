@@ -872,12 +872,29 @@ class Workstation {
         auto count=history.UndoCount();
         auto doc=context->GetDocument(0);
         auto name=doc->GetElementById("swatchname");
+        auto key=glfwSetKeyCallback(window,nullptr);
+        glfwSetKeyCallback(window,key);
+        auto type=glfwSetCharCallback(window,nullptr);
+        glfwSetCharCallback(window,type);
         name->Focus();
-        context->ProcessTextInput("X");
+        type(window,'X');
+        key(window,GLFW_KEY_ESCAPE,0,GLFW_PRESS,0);
+        if (!pending.empty() || project.material_lut.at(materialIndex)!=before ||
+            ui.renameText!=before.display_name) throw std::runtime_error("Escape did not cancel rename");
         context->Update();
-        name->Blur();
-        if (ui.renameText==before.display_name) throw std::runtime_error("Name input did not update");
-        dispatch("rename");
+        name->Focus();
+        type(window,'F');
+        key(window,GLFW_KEY_ENTER,0,GLFW_PRESS,0);
+        if (pending!="rename") throw std::runtime_error("Enter did not schedule rename");
+        dispatch(std::exchange(pending,{}));
+        auto renamed=project.material_lut.at(materialIndex);
+        if (history.UndoCount()!=count+1 || renamed.display_name.find('F')==std::string::npos)
+            throw std::runtime_error("Rename did not commit");
+        dispatch("undo");
+        if (history.UndoCount()!=count || project.material_lut.at(materialIndex)!=before)
+            throw std::runtime_error("Rename undo failed");
+        dispatch("redo");
+        if (project.material_lut.at(materialIndex)!=renamed) throw std::runtime_error("Rename redo failed");
         dispatch("undo");
         dispatch("channels");
         context->Update();
@@ -895,7 +912,7 @@ class Workstation {
         if (project.material_lut.at(materialIndex)!=before) throw std::runtime_error("Slider undo failed");
         dispatch("redo");
         if (project.material_lut.at(materialIndex)!=after) throw std::runtime_error("Slider redo failed");
-        logFile<<"Bound rename and slider commit, undo and redo passed.\n";
+        logFile<<"GLFW rename Enter/Escape, bound slider commit, undo and redo passed.\n";
     }
 
     void setupInput() {
@@ -993,6 +1010,7 @@ class Workstation {
             if (focus && focus->GetId()=="swatchname") {
                 if (action==GLFW_PRESS && (key==GLFW_KEY_ENTER || key==GLFW_KEY_ESCAPE)) {
                     if (key==GLFW_KEY_ENTER) app(w).pending="rename";
+                    else app(w).ui.SelectMaterial(app(w).project,app(w).materialIndex);
                     focus->Blur();
                 } else RmlGLFW::ProcessKeyCallback(context,key,action,mods);
                 return;

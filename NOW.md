@@ -13,3 +13,7 @@
 - **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
 - **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
 - **Hidden OpenGL captures** — [Fitted accent](docs/materials-piece.png) and [equipped Hero](docs/materials-hero.png).
+- **Release** — Clean x64 Release and CTest passed. Post-review build and CTest passed, including 32/255 overflow, sparse ID reuse, four equip cycles, legacy and current JSON and Classic.
+- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms this run.
+- **Freeze** — Gemini Helium reviewed bb7e14d. Follow-up verified simulated GLFW Enter/Escape, rename and slider history, clarified Clean, aligned piece schema and protected generated keys.
+- **Handoff** — PM queues row 6 layers and selection from #17. Preserve hidden and underlying material references, worn palette ownership and overlap order.

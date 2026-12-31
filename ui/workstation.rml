@@ -117,7 +117,7 @@
                     <button data-event-click="action('duplicate')"><span>Duplicate</span></button>
                     <button data-event-click="action('clean')"><span>Clean</span></button>
                 </div>
-                <div class="muted">Clean removes unused swatches</div>
+                <div class="muted">Clean skips built-ins and used IDs</div>
                 <div class="row matnav presets">
                     <button data-event-click="action('presetprev')"><span>&#x2039;</span></button>
                     <div class="chip" data-style-background-color="presetcolor"/>

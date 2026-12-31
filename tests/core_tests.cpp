@@ -102,6 +102,13 @@ void materialTests(StudioCore& core,const fs::path& temp) {
     check(core.AttachChest(hero,core.CreatePiece(hero,Slot::Head)),"Neighbor slot");
     auto initial=hero.material_lut;
     auto head=core.EditEquipped(hero,Slot::Head);
+    {
+        auto collision=hero;
+        collision.material_lut.front().key="voxel_251";
+        auto original=collision.material_lut;
+        check(core.AttachChest(collision,chest) && collision.material_lut.at(original.size()).key=="voxel_251_" &&
+              core.Equip(collision,Slot::Chest,0) && collision.material_lut==original,"Avoid colliding worn keys");
+    }
     for (int i=0;i<4;++i) {
         check(core.AttachChest(hero,chest) && !edits.CleanMaterials(hero),"Worn palettes stay intact");
         auto reopened=core.EditEquipped(hero,Slot::Chest);
@@ -113,6 +120,30 @@ void materialTests(StudioCore& core,const fs::path& temp) {
         check(core.Equip(hero,Slot::Chest,0) && hero.material_lut==initial &&
               core.EditEquipped(hero,Slot::Head).material_lut==head.material_lut,"No collateral changes");
     }
+    {
+        auto draft=chest;
+        CommandHistory local;
+        local.AddMaterial(draft,accent);
+        local.AddMaterial(draft,accent);
+        auto& base=draft.layers.front().bricks.front();
+        auto cell=std::ranges::find_if(base.voxels,[](auto v){ return v.material_id!=0; });
+        cell->material_id=7;
+        check(local.CleanMaterials(draft)==1 && draft.material_lut.back().id==7,"Sparse palette stays valid");
+        auto sparse=draft.material_lut;
+        auto reused=local.AddMaterial(draft,accent);
+        check(draft.material_lut.at(reused).id==6 && local.Undo(draft) && draft.material_lut==sparse &&
+              local.Undo(draft) && draft.material_lut.size()==7 && local.Redo(draft) &&
+              draft.material_lut==sparse,"Recycled IDs and undo restore exact table");
+        auto worn=hero;
+        check(core.AttachChest(worn,draft),"Equip sparse piece");
+        auto layer=std::ranges::find(worn.layers,std::string("Studio Chest"),&VoxelLayer::name);
+        check(layer!=worn.layers.end() && layer->palette.size()==6,"Sparse palette mapped once");
+        layer->visible=false;
+        check(!local.CleanMaterials(worn),"Keep hidden equipment palette");
+        auto restored=core.EditEquipped(worn,Slot::Chest);
+        check(restored.material_lut.size()==6 && restored.material_lut.back().display_name==accent.display_name,
+              "Reopen sparse palette");
+    }
     auto fill=[&](StudioProject& p) {
         CommandHistory history;
         while (AvailableMaterials(p)>0) history.AddMaterial(p,accent);
@@ -123,6 +154,22 @@ void materialTests(StudioCore& core,const fs::path& temp) {
         check(rejected && before==p.material_lut && history.UndoCount()==count,"Atomic palette overflow");
     };
     fill(chest);
+    auto capped=chest.material_lut;
+    check(core.MaterialAt(chest,pos,true)<0 && chest.material_lut==capped,"Isolation respects piece capacity");
+    {
+        auto legacy=core.CreateHeroProject();
+        check(core.Equip(legacy,Slot::Chest,1),"Implicit kit palette");
+        auto& gear=*std::ranges::find(legacy.layers,std::string("Studio Chest"),&VoxelLayer::name);
+        int isolated=0;
+        for (auto& b:gear.bricks) for (int i=0;i<512 && isolated<32;++i) {
+            if (!b.voxels[i].material_id) continue;
+            auto c=b.brick_coord;
+            if (core.MaterialAt(legacy,{8*c.x+i%8,8*c.y+i/8%8,8*c.z+i/64},true)>=0) ++isolated;
+            else break;
+        }
+        check(isolated<32 && core.EditEquipped(legacy,Slot::Chest).material_lut.size()==32,
+              "Legacy isolation keeps piece editable");
+    }
     check(chest.material_lut.size()==32 && core.AttachChest(hero,chest),"Full piece accepted");
     fill(hero);
     auto full=hero.material_lut;
@@ -131,6 +178,7 @@ void materialTests(StudioCore& core,const fs::path& temp) {
     full=hero.material_lut;
     check(!core.AttachChest(hero,core.CreatePiece(hero,Slot::Arms)) && hero.material_lut==full &&
           core.EditEquipped(hero,Slot::Chest).material_lut.size()==32,"Failed equip preserves full outfit");
+    fs::remove(file);
     auto classic=core.CreateDefaultPlaceholderProject();
     CommandHistory classicHistory;
     check(classic.material_lut.at(classicHistory.AddMaterial(classic,accent)).id==12 &&
