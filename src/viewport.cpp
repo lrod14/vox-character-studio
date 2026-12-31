@@ -65,7 +65,7 @@ class Viewport final : public WorkstationViewport {
     GLuint vao{}, compute{}, sky{}, depth{}, surface{}, fbo{}, shadow{};
     GLuint buffers[4]{}, wire{};
     GLuint emission{}, bloom{}, glowFbo{}, glow{}, glowDepth{};
-    std::bitset<256> emitters;
+    std::bitset<256> emitters, visibleMaterials;
     std::vector<Vec3i> visibleCells;
     std::vector<Vec3i> targets;
     bool subtract{};
@@ -135,6 +135,7 @@ class Viewport final : public WorkstationViewport {
 
         glViewport(0,0,width,height);
         glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_COLOR);
         glBindTextureUnit(1,glow);
@@ -143,6 +144,7 @@ class Viewport final : public WorkstationViewport {
         glDrawArrays(GL_TRIANGLES,0,3);
         glBindTextureUnit(1,0);
         glDisable(GL_BLEND);
+        glEnable(GL_CULL_FACE);
         glEnable(GL_DEPTH_TEST);
     }
 
@@ -261,7 +263,9 @@ public:
             dst = material;
         };
         visibleCells.clear();
+        visibleMaterials.reset();
         for (auto [pos,value]:preview.cells) {
+            visibleMaterials.set(value.material_id);
             if (tier==LodTier::Lod0_2_5cm) visibleCells.push_back(pos);
             write(pos.x,pos.y,pos.z,std::bit_cast<uint32_t>(value)&0x7fffffffu);
         }
@@ -336,7 +340,7 @@ public:
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         draw(surface,projection*view);
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-        if (state.bloom && emitters.any()) drawBloom();
+        if (state.bloom && (emitters & visibleMaterials).any()) drawBloom();
         if (!targets.empty()) {
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_CULL_FACE);
