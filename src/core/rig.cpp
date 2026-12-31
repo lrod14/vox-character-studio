@@ -52,13 +52,19 @@ void inspectGear(detail::Grid& cells,RigIntegrityReport& report,const StudioProj
         return it!=p.sockets.end() && it->parent_bone_id==bone &&
                !it->local_euler_deg.x && !it->local_euler_deg.y && !it->local_euler_deg.z;
     };
-    if (slot!=Slot::Count && (p.isPiece() || StudioCore::Equipped(p,slot)==1)) {
+    if (slot!=Slot::Count) {
         auto& def=kSlots[size_t(slot)];
-        if (socket(def.socket,def.bone)) {
+        auto bound=[&](const char* name) {
+            auto it=p.attached_modular_parts.find(name);
+            return p.isPiece() || (it!=p.attached_modular_parts.end() && !it->second.empty());
+        };
+        bool legacyHair=slot==Slot::Hair && !p.isPiece() &&
+            std::ranges::find(p.sockets,"socket_hair",&NamedSocket::socket_id)==p.sockets.end();
+        if (bound(def.socket) && socket(legacyHair ? "socket_head" : def.socket,def.bone)) {
             if (slot==Slot::Legs) mounted.set(16).set(20);
             else mounted.set(def.bone);
         }
-        if (slot==Slot::Arms && socket("socket_shoulder_r",12)) mounted.set(12);
+        if (slot==Slot::Arms && bound("socket_shoulder_r") && socket("socket_shoulder_r",12)) mounted.set(12);
     }
     struct Panel {
         size_t size{};
@@ -157,7 +163,9 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
         bool worn=!p.isPiece() && p.grid==GridProfile::Hero && layer.kind==VoxelLayerKind::ModularOutfit;
         if (worn && layer.visible && !layer.bricks.empty()) {
             auto def=std::ranges::find_if(kSlots,[&](const auto& s){return layer.name==std::string("Studio ")+s.label;});
-            gear.push_back({Slot(def-kSlots.begin())});
+            // Unslotted modular geometry retains ordinary body connectivity.
+            worn=def!=kSlots.end();
+            if (worn) gear.push_back({Slot(def-kSlots.begin())});
         }
         if (layer.visible) for (auto pos:layer.cuts) {
             grid.erase(pos);

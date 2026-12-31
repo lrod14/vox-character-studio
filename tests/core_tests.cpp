@@ -60,6 +60,15 @@ std::string fixture(int root=0,int rotation=4) {
 
 void inspectionTests(StudioCore& core,const fs::path& temp) {
     auto hero=core.CreateHeroProject();
+    auto legacy=hero;
+    check(core.Equip(legacy,Slot::Hair,1),"Attach hair");
+    std::erase_if(legacy.sockets,[](auto& s){return s.socket_id=="socket_hair";});
+    legacy.attached_modular_parts["socket_hair"]="custom_hair";
+    check(core.ValidateRig(legacy).IsRigValid(),"Head socket anchors legacy hair with custom ID");
+    VoxelLayer patch{"Custom patch",VoxelLayerKind::ModularOutfit};
+    patch.bricks.push_back(hero.layers.front().bricks.front());
+    legacy.layers.push_back(std::move(patch));
+    check(core.ValidateRig(legacy).IsRigValid(),"Unslotted patch retains body connectivity");
     auto piece=core.CreatePiece(hero,Slot::Arms,2,0,true);
     auto seed=unpack(piece).rbegin()->first;
     CommandHistory history;

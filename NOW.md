@@ -12,6 +12,9 @@
 - **Unverified** — Native refit dialog interaction. Prior hidden capture simulated No.
 - **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
 - **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
-- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in v0.8.7.
-- **Prior freeze** - Gemini Helium reviewed 50df7c6. Follow-up tightened schema limits, visibility, storage counts and last-cell feedback. Hidden layer Enter/Escape and undo passed.
+- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in v0.8.7. This run measured 82/114 ms during regression checks.
+- **Freeze** — Gemini Helium reviewed e738ae5. Fixed legacy hair mounts, custom outfit connectivity, preview routing, focus and redundant Locate uploads.
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
+- **Hidden OpenGL captures** — [Draft](docs/inspect.png), [worn](docs/inspect-worn.png) and [LOD 2](docs/inspect-view.png). Both rig checks located 98 elbow bridge cells and one loose tip.
+- **Verification** — Clean x64 Release and CTest passed. Draft and worn warnings survived reload. Preview checks covered paint, hidden layers, selection, palette and history. Painted 300k outfit reopened.
+- **Handoff** — PM queues row 8 fit refinement on #19. Keep open gaps separate from enclosed hollows and preserve independent shoulder transforms with undo.

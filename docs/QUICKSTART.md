@@ -16,7 +16,7 @@ Open **Rig** on the right. **Bones** colors the rigid bindings. **Bounds** boxes
 
 These rest-pose warnings are advisory. Each rigid binding uses its largest face-connected panel as the mount, with ties resolved by proximity to its rest joint. Separate shoulders and shins are intentional. A stepped ankle lip and a held weapon extending above the wrist are allowed. The checks do not simulate motion.
 
-In Craft choose **View** for five lighting setups, bloom, edges and **LOD 0?3** (F1?F4). Rig, Craft View and reduced LODs are read-only. Return to **Fit** in Craft or **Viewport** and F1 on the Hero to edit.
+In Craft choose **View** for five lighting setups, bloom, edges and **LOD 0-3** (F1-F4). Rig, Craft View and reduced LODs are read-only. Return to **Fit** in Craft or **Viewport** and F1 on the Hero to edit.
 
 ## Make a reusable armor piece
 

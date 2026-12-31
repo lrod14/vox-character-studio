@@ -427,11 +427,12 @@ class Workstation {
 
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
         hover.reset();
+        if (action=="preview" && !author) return;
         if (inspecting()) {
             static const std::set<std::string> allowed{
                 "lod0","lod1","lod2","lod3","light0","light1","light2","light3","light4",
                 "viewport","preview","layers","rig","bones","mounts","pivots","bounds",
-                "findbridge","findorphan","projection","volume","framevolume","axis4","axis5",
+                "findbridge","findorphan","focuscell","projection","volume","framevolume","axis4","axis5",
                 "axis6","axis7","front","side","rear","reset","body","torso","face","ruler",
                 "spin","edges","bloom","guide","conflicts","cancelpiece"};
             if (!allowed.contains(action)) return ui.Status(author ?
@@ -615,8 +616,8 @@ class Workstation {
             else desktop::error(window,core.LastError());
         } else if (action=="findbridge" || action=="findorphan") {
             if (!report) return;
-            if (controls.lod) dispatch("lod0");
-            if (author && controls.conflicts) {
+            if (controls.lod || (author && controls.conflicts)) {
+                controls.lod=0;
                 controls.conflicts=false;
                 upload(false);
             }
@@ -782,7 +783,12 @@ class Workstation {
         }
         if (!history.Apply(project,{{tip.x,tip.y+1,tip.z},tip},SculptTool::SubtractChisel))
             throw std::runtime_error("Cannot detach loose tip");
-        history.Select(project,{tip});
+        SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,false};
+        paint.active_material_id=3;
+        if (!history.Apply(project,{tip,{tip.x,tip.y-1,tip.z}},paint) ||
+            !history.Stack(project,project.sculptIndex(),StackAction::Duplicate) ||
+            !history.EditLayer(project,project.sculptIndex(),LayerAction::Visibility) ||
+            !history.Select(project,{tip})) throw std::runtime_error("Missing painted layer or selection");
         refreshSculpt("Left elbow / loose tip");
         auto original=project;
         auto undo=history.UndoCount();
@@ -805,6 +811,7 @@ class Workstation {
             if (author) throw std::runtime_error("Could not wear inspection plate");
         }
         dispatch("rig");
+        dispatch("lod1");
         while (!report) {
             pollRig();
             if (validation.valid()) validation.wait();
@@ -813,6 +820,7 @@ class Workstation {
             !report->first_bridge || report->bridge_zone!="Left elbow")
             throw std::runtime_error("Stale or incorrect rig report");
         logFile<<"Left elbow "<<report->joint_bridge_count<<" bridge cells, one loose tip. Preview guards passed.\n";
+        if (!author) dispatch("lod0");
         if (author) {
             dispatch("bounds");
             dispatch("findbridge");
