@@ -74,7 +74,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("gearcount",&gearCount);
     data.Bind("gap",&clearance);
     data.Bind("fitwidth",&fitWidth);
-    data.Bind("offset",&offset);
+    data.Bind("movex",&moveX);
+    data.Bind("movey",&moveY);
+    data.Bind("movez",&moveZ);
     data.Bind("budget",&budget);
     data.Bind("basespacing",&baseSpacing);
     data.Bind("brushwidth",&brushWidth);
@@ -127,7 +129,11 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     gearCount=int(p.equipmentStorage());
     clearance=p.clearance;
     fitWidth=p.widthAdjustment;
-    offset=p.depthOffset;
+    auto value=[](int a,int b){return a==b ? std::to_string(a) : std::format("{} / {}",a,b);};
+    auto [left,right]=p.offsets;
+    moveX=value(left.x,right.x);
+    moveY=value(left.y,right.y);
+    moveZ=value(left.z,right.z);
     baseSpacing=hero ? std::format("{:.3f} mm",1000*p.voxelMeters()) : "2.5 cm";
     budget=std::to_string(p.shellBudget());
     budget.insert(budget.size()-3,",");

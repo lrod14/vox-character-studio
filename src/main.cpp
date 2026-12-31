@@ -550,27 +550,31 @@ class Workstation {
                 return pieceView(action=="side" ? 90.f : action=="rear" ? 180.f : 0.f);
             if (action=="grid" || action=="new" || action=="newclassic" || action=="import" || action=="assembly") return ui.Status("Return to Hero to change projects");
             if (action=="blank" || action=="refit" || action.starts_with("gap") ||
-                action.starts_with("width") || action.starts_with("depth")) {
+                action.starts_with("width") || action.starts_with("depth") || action.starts_with("nudge")) {
                 try {
                     int d=action.ends_with("up") ? 1 : -1;
                     auto next=project;
-                    bool move=action.starts_with("depth");
+                    bool move=action.starts_with("depth") || action.starts_with("nudge");
                     if (move) {
-                        if (!core.MoveChest(next,d)) return ui.Status(core.LastError());
+                        Vec3i delta{action.starts_with("nudgeX") ? d : 0,action.starts_with("nudgeY") ? d : 0,
+                                    action.starts_with("depth") ? d : 0};
+                        if (!core.MovePiece(next,delta,controls.equipmentSide,action=="nudgereset"))
+                            return ui.Status(core.LastError());
+                        if (next.offsets==project.offsets) return ui.Status("Already at the socket origin");
                     } else {
                         int gap=project.clearance+(action.starts_with("gap") ? d : 0);
                         int width=project.widthAdjustment+(action.starts_with("width") ? d : 0);
                         if (gap<0 || gap>8 || width< -8 || width>8) return ui.Status("Invalid equipment dimensions.");
                         bool paired=Slot(controls.slot)==Slot::Arms || Slot(controls.slot)==Slot::Legs;
                         if (captureMode ? !captureAcceptRebuild : !desktop::confirmDiscard(window,paired ?
-                            L"Rebuild BOTH sides? This replaces sculpt and paint on both sides and resets depth, even when editing one side." :
-                            L"Rebuild this piece? This replaces sculpt and paint and resets depth.")) return;
+                            L"Rebuild BOTH sides? This replaces sculpt and paint on both sides and resets placement, even when editing one side." :
+                            L"Rebuild this piece? This replaces sculpt and paint and resets placement.")) return;
                         next=core.CreatePiece(author->project,Slot(controls.slot),gap,width,action=="blank");
                         next.material_lut=project.material_lut;
                     }
                     history.ReplaceDraft(project,std::move(next));
                     selectLayer(int(project.sculptIndex()));
-                    refreshSculpt(move ? "Depth adjusted" : "Shell replaced / Undo restores previous edits");
+                    refreshSculpt(move ? "Socket placement adjusted" : "Shell replaced / Undo restores previous edits");
                     if (!move) pieceView(camera.yaw_deg);
                 } catch (const std::exception& e) { ui.Status(e.what()); }
                 return;
@@ -1346,6 +1350,24 @@ public:
                 }
                 if (option.find(L"isolated")!=std::wstring::npos) dispatch("guide");
                 if (option.find(L"blank")!=std::wstring::npos) dispatch("blank",true);
+                if (captureMode && option.starts_with(L"--craft3-fit")) {
+                    dispatch("leftpiece");
+                    for (int i=0;i<6;++i) dispatch("nudgeXup");
+                    dispatch("nudgeYup");
+                    dispatch("depthup");
+                    dispatch("rightpiece");
+                    dispatch("nudgeXdown");
+                    dispatch("depthup");
+                    dispatch("depthup");
+                    dispatch("both");
+                    if (project.offsets!=SocketOffsets{Vec3i{6,1,1},Vec3i{-1,0,2}} || controls.clips)
+                        throw std::runtime_error("Asymmetric placement failed");
+                    if (option.ends_with(L"worn")) {
+                        history.MarkSaved();
+                        dispatch("wear");
+                        if (author) throw std::runtime_error("Asymmetric equip failed");
+                    }
+                }
                 if (captureMode && option==L"--craft3-decline") {
                     auto shell=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
                     SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,false};
@@ -1361,7 +1383,7 @@ public:
                     auto count=history.UndoCount();
                     for (auto action:{"refit","blank","gapup","widthdown"}) dispatch(action);
                     if (project.layers[0].bricks!=before.layers[0].bricks || project.layers[1].bricks!=before.layers[1].bricks ||
-                        project.material_lut!=before.material_lut || project.depthOffset!=before.depthOffset ||
+                        project.material_lut!=before.material_lut || project.offsets!=before.offsets ||
                         project.clearance!=before.clearance || project.widthAdjustment!=before.widthAdjustment ||
                         controls.equipmentSide!=1 || count!=history.UndoCount())
                         throw std::runtime_error("Declined rebuild modified paired edits.");

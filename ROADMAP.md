@@ -35,6 +35,10 @@ In v0.8.6, create named swatches, import individual bundled finishes and safely 
 
 In v0.8.7, organize Hero and draft sculpts into layers, mask brush edits and extract selected geometry to a socketed piece JSON.
 
+In v0.8.8, inspect rigid bindings, sockets, joint bounds, elbow bridges and loose cells in Craft and on the Hero. Preview four LODs and lighting without editing.
+
+In v0.8.9, distinguish exterior passages from sealed rest-pose interiors. Move and reset socket placement on X, Y and Z, independently for paired armor. Keep overlapping gear advisory and preserve offsets across draft and outfit saves.
+
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
 2. Reach four-LOD and export parity with an explicit scale-aware runtime format.

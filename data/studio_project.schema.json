@@ -201,6 +201,12 @@
     "grid_profile": { "const": "hero" },
     "equipment_budget_max": { "enum": [125000, 300000] },
     "piece_fit": { "$ref": "#/properties/chest_fit" },
+    "socket_offsets": {
+      "description": "Native XYZ cells baked into geometry. Left then right, identical for single mounts. First Z matches legacy depth.",
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "items": { "type": "array", "minItems": 3, "maxItems": 3,
+        "items": { "type": "integer", "minimum": -20, "maximum": 20 } }
+    },
     "chest_fit": {
       "type": "array", "minItems": 3, "maxItems": 3,
       "prefixItems": [
@@ -269,7 +275,7 @@
           "else": { "$ref": "#/$defs/composedOnly" }
         }],
         "if": { "required": ["cuts"] },
-        "dependentRequired": { "piece_palette": ["piece_fit"], "piece_fit": ["piece_palette"] },
+        "dependentRequired": { "socket_offsets": ["piece_fit"], "piece_palette": ["piece_fit"], "piece_fit": ["piece_palette"] },
         "then": { "properties": { "kind": { "const": "custom_sculpt" } } },
         "properties": {
           "name": {
@@ -292,6 +298,7 @@
           "locked": {
             "type": "boolean"
           },
+          "socket_offsets": { "$ref": "#/properties/socket_offsets" },
           "piece_fit": { "$ref": "#/properties/chest_fit" },
           "piece_source": {
             "$ref": "#", "properties": { "asset_category": { "const": "modular_part" },

@@ -58,6 +58,118 @@ std::string fixture(int root=0,int rotation=4) {
     return "VOX " + word(150) + "MAIN" + word(0) + word(int(chunks.size())) + chunks;
 }
 
+void bodyFitTests(StudioCore& core) {
+    auto hero=core.CreateHeroProject();
+    auto piece=core.CreateChest(hero,2,0,true);
+    hero.layers={{"Body",VoxelLayerKind::CustomSculpt}};
+    auto& shell=hero.layers.front().bricks.emplace_back();
+    shell.brick_coord={0,28,0};
+    auto put=[&](int x,int y,int z) {
+        auto& v=shell.voxels[x+8*y+64*z];
+        if (!v.material_id) ++shell.occupied_count;
+        v={1,128,4};
+    };
+    auto& draft=piece.layers.front().bricks;
+    draft={SparseBrick8x8x8{{0,28,0}}};
+    draft.front().voxels[3+8*3+64*3]={1,128,4};
+    draft.front().occupied_count=piece.integrity.total_shell_voxels=1;
+    auto probe=[&](const char* name) {
+        auto worn=hero;
+        StudioProject preview;
+        int clips=-1;
+        check(core.FitChest(hero,piece,preview,true,clips),name);
+        bool equipped=core.AttachChest(worn,piece);
+        std::cout<<name<<" clips="<<clips<<" equip="<<equipped<<std::endl;
+        check(equipped==(clips==0),"Fit and equip disagree");
+        return clips;
+    };
+    for (int i=1;i<=5;++i) { put(3,i,1); put(3,i,5); put(3,5,i); }
+    int arch=probe("Open arch");
+    for (int i=1;i<=5;++i) for (int j=1;j<=5;++j)
+        for (int k:{1,5}) { put(i,j,k); put(i,k,j); put(k,i,j); }
+    check(probe("Sealed torso")==1,"Interior must block");
+    check(!arch,"An arch is exterior air");
+    put(3,3,3);
+    check(probe("Solid")==1,"Body surface must block");
+    hero.layers.push_back({"Carve",VoxelLayerKind::CustomSculpt});
+    hero.layers.back().cuts={{3,227,3},{1,227,3}};
+    check(!probe("Masked opening"),"Carved tunnel must pass");
+    hero.layers.back().visible=false;
+    check(probe("Hidden cut")==1,"Hidden cut cannot open a tunnel");
+}
+
+void placementTests(StudioCore& core,const fs::path& temp) {
+    auto file=(temp/"placement.json").string();
+    for (auto slot:{Slot::Arms,Slot::Legs}) {
+        auto hero=core.CreateHeroProject();
+        auto piece=core.CreatePiece(hero,slot,4,0,true);
+        auto seeds=unpack(piece);
+        auto left=seeds.rbegin()->first,right=seeds.begin()->first;
+        CommandHistory history;
+        SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,false};
+        paint.active_material_id=4;
+        check(history.Apply(piece,{left,{left.x,left.y,left.z+1}},paint),"Paint left");
+        check(history.Apply(piece,{right,{right.x,right.y,right.z+1}},SculptTool::AddBrush),"Extend right");
+        if (slot==Slot::Arms) {
+            piece.selection={left,right};
+            piece.layers[0].cuts={{left.x,left.y+2,left.z}};
+        }
+        auto before=piece;
+        auto cells=[](const StudioProject& p){return BuildLodPreview(p,LodTier(0)).cells;};
+        auto original=cells(piece);
+        auto next=piece;
+        check(core.MovePiece(next,{3,2,1},1) && cells(next).at(right)==original.at(right),"Move left only");
+        history.ReplaceDraft(piece,std::move(next));
+        next=piece;
+        check(core.MovePiece(next,{-2,-1,3},-1),"Move right only");
+        history.ReplaceDraft(piece,std::move(next));
+        auto moved=cells(piece);
+        for (auto [c,v]:original) {
+            auto d=c.x<0 ? Vec3i{-2,-1,3} : Vec3i{3,2,1};
+            check(moved.at({c.x+d.x,c.y+d.y,c.z+d.z})==v,"Preserve painted and edited rigid cells");
+        }
+        if (slot==Slot::Arms)
+            check(piece.selection.contains({right.x-2,right.y-1,right.z+3}) &&
+                  piece.layers[0].cuts.contains({left.x+3,left.y+4,left.z+1}),"Move cuts and selection");
+        check(history.Undo(piece) && piece.offsets[1]==Vec3i{} && history.Redo(piece) &&
+              cells(piece)==moved,"Undo and redo one side");
+        StudioProject saved;
+        check(core.SaveProjectJson(piece,file) && core.LoadProjectJson(file,saved) &&
+              saved.offsets==piece.offsets && cells(saved)==moved,"Reopen asymmetric draft");
+        auto json=nlohmann::json::parse(std::ifstream(file));
+        json["socket_offsets"][1][0]=21;
+        std::ofstream(file)<<json;
+        check(!core.LoadProjectJson(file,saved) && cells(saved)==moved,"Reject corrupt placement atomically");
+        CommandHistory wear;
+        check(wear.WearChest(core,hero,saved) && wear.Undo(hero) && wear.Redo(hero) &&
+              core.SaveProjectJson(hero,file) && core.LoadProjectJson(file,saved),"Equip and reopen placement");
+        auto edited=core.EditEquipped(saved,slot);
+        check(edited.offsets==piece.offsets && cells(edited)==moved && edited.selection==piece.selection &&
+              edited.layers.front().cuts==piece.layers.front().cuts &&
+              edited.layers.back().bricks==piece.layers.back().bricks &&
+              edited.material_lut[3].albedo_rgb==piece.material_lut[3].albedo_rgb,"Restore placement and finish");
+        auto reset=edited;
+        check(core.MovePiece(reset,{},1,true) && reset.offsets[1]==piece.offsets[1] &&
+              cells(reset).at(left)==original.at(left),"Reset left only");
+        CommandHistory edit;
+        edit.ReplaceDraft(edited,std::move(reset));
+        check(edit.Undo(edited) && edited.offsets==piece.offsets && cells(edited)==moved,"Undo after reopen");
+        check(core.MovePiece(edited,{},0,true) && cells(edited)==original && edited.selection==before.selection,
+              "Reset all preserves geometry");
+        check(core.MovePiece(edited,{0,20,0},1) && !core.MovePiece(edited,{0,1,0}) &&
+              !core.MovePiece(edited,{INT_MAX,0,0}) && edited.offsets[1]==Vec3i{},"Atomic offset limit");
+        edited.selection={{0,120,0}};
+        check(!core.MovePiece(edited,{-1,0,0},1),"Reject crossing center");
+        edited.selection={{-200,120,0}};
+        check(!core.MovePiece(edited,{-1,0,0},-1),"Reject outside volume");
+        check(core.MoveChest(before,2) && core.SaveProjectJson(before,file) &&
+              !nlohmann::json::parse(std::ifstream(file)).contains("socket_offsets") &&
+              core.LoadProjectJson(file,saved) && saved.offsets[1].z==2 &&
+              core.MovePiece(saved,{},0,true) && cells(saved)==original,"Read legacy shared depth");
+    }
+    fs::remove(file);
+}
+
 void inspectionTests(StudioCore& core,const fs::path& temp) {
     auto hero=core.CreateHeroProject();
     auto legacy=hero;
@@ -326,6 +438,8 @@ int main() try {
 
     auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(temp);
+    bodyFitTests(core);
+    placementTests(core,temp);
     inspectionTests(core,temp);
     materialTests(core,temp);
     {

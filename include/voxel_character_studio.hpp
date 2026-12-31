@@ -150,6 +150,10 @@ struct PiecePaint {
 };
 
 struct StudioProject;
+// XYZ in native cells, already baked into geometry. Left then right for
+// paired gear. Single mounts keep identical entries.
+using SocketOffsets=std::array<Vec3i,2>;
+
 struct VoxelLayer {
     std::string name;
     VoxelLayerKind kind = VoxelLayerKind::CustomSculpt;
@@ -157,6 +161,7 @@ struct VoxelLayer {
     bool locked = false;
     std::vector<SparseBrick8x8x8> bricks;
     std::array<int,3> fit{2,0,0};
+    SocketOffsets offsets{};
     std::vector<uint8_t> palette; // Local piece order in the assembled material table.
     std::map<Vec3i,PiecePaint> piecePaint;
     std::shared_ptr<const StudioProject> source; // Editable layered draft behind a worn surface.
@@ -235,7 +240,8 @@ struct StudioProject {
     bool selected(Vec3i c) const { return selection.empty() || selection.contains(c); }
     RigIntegrityReport integrity;
     GridProfile grid = GridProfile::Classic;
-    int clearance=2, widthAdjustment=0, depthOffset=0;
+    int clearance=2, widthAdjustment=0;
+    SocketOffsets offsets{};
     bool isPiece() const { return grid==GridProfile::Hero && asset_category=="modular_part"; }
     uint32_t equipmentCells() const {
         uint32_t count=0;
@@ -389,6 +395,7 @@ public:
     StudioProject CreatePiece(const StudioProject&,Slot,int clearance=2,int width=0,bool blank=false);
     StudioProject EditEquipped(const StudioProject&,Slot);
     StudioProject CreateChest(const StudioProject&,int clearance,int width,bool blank=false);
+    bool MovePiece(StudioProject&,Vec3i delta,int side=0,bool reset=false,const StudioProject* alignTo=nullptr);
     bool MoveChest(StudioProject&,int delta,const StudioProject* alignTo=nullptr);
     static StudioProject ExtractSelection(const StudioProject&,Slot);
     bool FitChest(const StudioProject& hero,const StudioProject& piece,StudioProject& result,bool ghost,int& clips,

@@ -1,10 +1,10 @@
-# NOW ? v0.8.9 Fit refinement
+# NOW · v0.8.9 Fit refinement
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
-- **Base** ? feat/v0.8.8-rig-inspection at ebcad24, PR #19.
-- **Goal** ? Check rest-pose fit through gaps and move paired armor independently.
-- **Done when** ? Sealed interiors block, arches pass, XYZ edits survive undo and both JSON paths.
-- **Branch** ? feat/v0.8.9-fit-refinement ? draft against #19
-- **Skip** ? PM queues row 9 library and reuse. No posed collision or runtime changes.
+- **Base** — feat/v0.8.8-rig-inspection at ebcad24, PR #19.
+- **Goal** — Check rest-pose fit through gaps and move paired armor independently.
+- **Done when** — Sealed interiors block, arches pass, XYZ edits survive undo and both JSON paths.
+- **Branch** — feat/v0.8.9-fit-refinement · [#20](https://github.com/lrod14/vox-character-studio/pull/20)
+- **Skip** — PM queues row 9 library and reuse. No posed collision or runtime changes.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
