@@ -1,29 +1,47 @@
-# Run the M2 Assembly workstation
+# Voxel Character Studio quickstart
 
-Double-click [Studio-Assembly.cmd](../Studio-Assembly.cmd) in the M2 worktree. The window title should say **M2 Assembly**. Each checkout runs its own build. The launcher uses the local `studio.cmd` and rebuilds when the executable is missing, source files are newer, or the packaged UI or shaders differ. After code changes, close the studio and run `build.cmd` to rebuild and run the focused core checks.
+Run [studio.cmd](../studio.cmd) for a new Hero. Run [Studio-Equipment.cmd](../Studio-Equipment.cmd) to start with all eight fitted slots filled. Each checkout uses its own build. The launcher rebuilds when the executable is missing or its sources, shaders or UI have changed.
 
-Select **Assembly → Equip set** to dress a new mannequin. To restore a saved outfit, open its JSON project with Ctrl+O.
+## Make a reusable armor piece
 
-### Materials and lighting
+1. Select **Equipment**, choose a slot and select **New fitted draft**. To change a worn piece, use **Edit**.
+2. Check **Front**, **Side** and **Back** with **Ghost Hero** on. Adjust **Clearance** and **Width** before detailing. Both rebuild the shell, including both sides of paired gear. Undo restores the previous draft. **Depth offset** moves the existing piece.
+3. Sculpt and paint at LOD 0. Hold **Alt** while dragging to orbit without drawing. Switch off **Ghost Hero** to inspect the piece alone. For paired gear choose a side to edit independently.
+4. **Save piece** writes a reusable JSON file. **Equipment library** opens the file picker, starting in Documents/Voxel Character Studio/Equipment by default. Choose **Return without equipping** to leave the outfit unchanged.
+5. To wear the draft, resolve red body clipping and check the projected outfit count. Select **Equip on Hero** or **Replace on Hero**, then **Save project**. Keep the separate piece file if you want the original sculpt and paint layers. The outfit stores the composed finish.
 
-Open **Materials** and use the arrows or **Shift + left click** on the model to select a shared material. The sliders change all voxels that use that material. **Ctrl + left click** creates a separate palette entry for a single voxel. The project has a finite palette. Replacing a modular part regenerates its voxels, including any isolated cells on that part.
+The Hero body has a 125,000-cell limit. All worn items together share another 300,000 cells. Replacing a piece subtracts the previous piece from the projected count. A piece has up to 32 material IDs. The whole project shares 255, including unused palette entries.
 
-Adjust RGB, roughness, metallic, emission, translucency and color jitter. Emission goes up to 400%. Translucency uses multisample coverage and keeps opaque shadows. **Revert material** restores values from when you selected that entry. Save the JSON project to keep your edits.
+## Choose a grid and save format
 
-Choose **Starry Space**, **Daylight**, **Dungeon**, **Underwater** or **Biolume** in the Viewport panel. Lighting is a preview setting for the session and does not change saved material values.
+| Workflow | Hero | Classic |
+| --- | --- | --- |
+| Standard mannequin | 317 cells at 5.678 mm, about 1.80 m | 70 cells at 25 mm, 1.75 m |
+| Editable work | Hero project or equipment JSON | Classic project JSON |
+| Runtime | Preview four LODs in Studio | **Export pair** writes JSON and WOLC v1 to a fresh file stem |
+| MagicaVoxel import | Switch to Classic first | Keep original voxels or normalize to 70 |
 
-The first build needs internet access, Visual Studio with Desktop development with C++, CMake 3.24 or newer, and Python 3 for the GLAD generator. The build can use Visual Studio's CMake and Blender's Python. Neither Python nor Blender runs with the application. The executable uses Windows 11 fonts and OpenGL 4.6 Core. Keep the `ui` and `shaders` directories beside it.
+Switch grids with **Classic** or **Hero Grid**. Save each project before closing Studio. Switching grids does not convert a project. Reopening a Classic runtime package gives a composed base. Open its JSON for editable layers. See [WOLC v1](WOLC.md).
+
+Classic VOX import uses the first pose, converts Z-up to Y-up, centers the footprint and grounds the model. Classic saves require a height of 32–96 voxels and at most 20,000 shell cells. For an imported model outside the height range, reimport with normalization before saving.
+
+## Controls
 
 | Action | Control |
 | --- | --- |
-| Orbit, zoom, move vertically | Left drag, wheel, right drag |
-| Frame body, torso, face | 1, 2, 3 |
-| Reset camera, toggle rotation | R, Space |
-| New mannequin, open JSON, import VOX, save JSON | Ctrl+N, Ctrl+O, Ctrl+I, Ctrl+S |
-| Capture the viewport and panels | F12 saves a PNG in the working directory's `output` folder |
+| Sculpt, orbit while sculpting, zoom, vertical pan | Left click, Alt + left drag, wheel, right drag |
+| Frame body, torso or face in character view | 1, 2, 3 |
+| Reset camera, toggle character rotation | R, Space |
+| Undo, redo | Ctrl+Z, Ctrl+Y |
+| Preview character LOD 0–3 | F1–F4. Return to F1 to edit |
+| New Hero, open, save | Ctrl+N, Ctrl+O, Ctrl+S |
+| Import VOX, export pair in Classic | Ctrl+I, Ctrl+E |
+| Capture viewport and panels | F12 writes a PNG under output |
 
-Drag a project or model into the window to open it. A MagicaVoxel scene loads its first pose, converts Z-up to Y-up, centers the footprint and grounds the model. Choose **Keep original voxels** for 1:1 import or **Normalize to 70 voxels** to fit the standard 1.75 m height. The supplied JSON schema allows saved heights of 32–96 voxels. You can preview other heights at 1:1, then import again with normalization to save. The shell limit is 20,000 voxels. The reader limits inputs to 64 MiB and two million expanded cells.
+In character **Materials**, Shift + left click selects a shared material. Ctrl + left click isolates a voxel using a palette entry. In the equipment editor, use the piece palette. Material controls include color, roughness, metallic, emission, translucency and jitter. Lighting presets affect the preview only.
 
-**Save project** writes a self-contained 0.5.0 JSON document. M1 stores the material table and sockets inline. Each layer carries its own bricks with cells in `[local_index, material, jitter, bone, flags]` order. Local indices use `x + 8*y + 64*z`. The original VOX file is optional after saving. External layer blobs and runtime packages are outside M1.
+## Build on Windows
 
-For a renderer-free build, configure CMake with `-DSTUDIO_STANDALONE=OFF` and build the `StudioCore` target. The standalone executable also accepts a file path and `--capture path.png` for a single hidden-window capture. In capture mode a VOX file uses original scale.
+The first build needs internet access, Visual Studio with Desktop development with C++, CMake 3.24 or newer and Python 3 for GLAD. The build can use Visual Studio's CMake and Blender's Python. The app uses Windows fonts and OpenGL 4.6 Core. Keep the ui and shaders folders beside the executable.
+
+With Studio closed, [build.cmd](../build.cmd) builds Release and runs the core checks. For a renderer-free build, configure CMake with `-DSTUDIO_STANDALONE=OFF` and build StudioCore. The executable accepts a file path and `--capture path.png` for a hidden-window capture. Capture mode imports VOX at original scale.
