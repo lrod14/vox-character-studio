@@ -243,7 +243,7 @@
         <div class="rule"/>
         <div class="row adjust"><span>Clearance</span><div class="spring"/><button data-event-click="action('gapdown')"><span>-</span></button><b>{{gap}}</b><button data-event-click="action('gapup')"><span>+</span></button></div>
         <div class="row adjust"><span>Width</span><div class="spring"/><button data-event-click="action('widthdown')"><span>-</span></button><b>{{fitwidth}}</b><button data-event-click="action('widthup')"><span>+</span></button></div>
-        <div class="pair row"><b>Socket</b><span data-if="slot == 3 || slot == 4">L / R</span><button class="stacklink" data-event-click="action('nudgereset')"><span>Reset</span></button></div>
+        <div class="pair row"><b>Socket</b><span data-if="slot == 3 || slot == 4"><span data-class-chosen="editside == 1">L</span> / <span data-class-chosen="editside == -1">R</span></span><button class="stacklink" data-event-click="action('nudgereset')"><span>Reset</span></button></div>
         <div class="row adjust"><span>X</span><div class="spring"/><button data-event-click="action('nudgeXdown')"><span>-</span></button><b>{{movex}}</b><button data-event-click="action('nudgeXup')"><span>+</span></button></div>
         <div class="row adjust"><span>Y</span><div class="spring"/><button data-event-click="action('nudgeYdown')"><span>-</span></button><b>{{movey}}</b><button data-event-click="action('nudgeYup')"><span>+</span></button></div>
         <div class="row adjust"><span>Z</span><div class="spring"/><button data-event-click="action('depthdown')"><span>-</span></button><b>{{movez}}</b><button data-event-click="action('depthup')"><span>+</span></button></div>

@@ -560,7 +560,8 @@ class Workstation {
                                     action.starts_with("depth") ? d : 0};
                         if (!core.MovePiece(next,delta,controls.equipmentSide,action=="nudgereset"))
                             return ui.Status(core.LastError());
-                        if (next.offsets==project.offsets) return ui.Status("Already at the socket origin");
+                        if (next.offsets==project.offsets) return ui.Status(controls.equipmentSide>0 ? "Left already reset" :
+                            controls.equipmentSide<0 ? "Right already reset" : "Already at the socket origin");
                     } else {
                         int gap=project.clearance+(action.starts_with("gap") ? d : 0);
                         int width=project.widthAdjustment+(action.starts_with("width") ? d : 0);

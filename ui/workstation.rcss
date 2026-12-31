@@ -169,6 +169,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .forge { padding-top: 14dp; }
 .forge .pair { height: 24dp; }
 .forge .pair b.sharedcells, .forge .fitnote { color: #ff95d8; }
+.forge span.chosen { color: #75d9ff; }
 .forge .adjust { height: 31dp; }
 .forge .adjust b { width: 72dp; text-align: center; }
 .forge .adjust button { width: 28dp; padding: 0; height: 28dp; background-color: #203852; }

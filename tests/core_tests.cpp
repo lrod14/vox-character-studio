@@ -89,13 +89,24 @@ void bodyFitTests(StudioCore& core) {
         for (int k:{1,5}) { put(i,j,k); put(i,k,j); put(k,i,j); }
     check(probe("Sealed torso")==1,"Interior must block");
     check(!arch,"An arch is exterior air");
+    put(3,3,7);
+    check(probe("Lower sealed pocket")==1 && core.MoveChest(piece,3) &&
+          probe("Upper exterior gap")==0 && core.MoveChest(piece,-3),"Separate air runs in one column");
     put(3,3,3);
     check(probe("Solid")==1,"Body surface must block");
     hero.layers.push_back({"Carve",VoxelLayerKind::CustomSculpt});
     hero.layers.back().cuts={{3,227,3},{1,227,3}};
     check(!probe("Masked opening"),"Carved tunnel must pass");
+    hero.layers.back().cuts={{3,227,3},{1,225,1}};
+    check(probe("Diagonal gap")==1,"Diagonal contact cannot vent a sealed shell");
     hero.layers.back().visible=false;
     check(probe("Hidden cut")==1,"Hidden cut cannot open a tunnel");
+    hero=core.CreateHeroProject();
+    piece=core.CreatePiece(hero,Slot::Legs,2,0,true);
+    piece.layers.front().bricks={SparseBrick8x8x8{{0,5,0}}};
+    piece.layers.front().bricks.front().voxels[0]={1,128,16};
+    piece.layers.front().bricks.front().occupied_count=piece.integrity.total_shell_voxels=1;
+    check(!probe("Hero shin gap"),"Free space between the mannequin legs");
 }
 
 void placementTests(StudioCore& core,const fs::path& temp) {
@@ -137,9 +148,24 @@ void placementTests(StudioCore& core,const fs::path& temp) {
         check(core.SaveProjectJson(piece,file) && core.LoadProjectJson(file,saved) &&
               saved.offsets==piece.offsets && cells(saved)==moved,"Reopen asymmetric draft");
         auto json=nlohmann::json::parse(std::ifstream(file));
-        json["socket_offsets"][1][0]=21;
-        std::ofstream(file)<<json;
-        check(!core.LoadProjectJson(file,saved) && cells(saved)==moved,"Reject corrupt placement atomically");
+        check(json["schema_version"]=="0.8.9","Gate XYZ placement from older editors");
+        auto reject=[&](auto change) {
+            auto bad=json;
+            change(bad);
+            std::ofstream(file)<<bad;
+            check(!core.LoadProjectJson(file,saved) && cells(saved)==moved,"Reject corrupt placement atomically");
+        };
+        reject([](auto& j){j["socket_offsets"][1][0]=21;});
+        reject([](auto& j){j["socket_offsets"][1][0]=UINT64_MAX;});
+        reject([](auto& j){j["socket_offsets"][0][2]=4;});
+        reject([](auto& j){j.erase("piece_fit");});
+        reject([](auto& j){j["chest_fit"]=j["piece_fit"];});
+        reject([](auto& j){j["schema_version"]="0.8.7";});
+        reject([](auto& j){
+            j["sockets"]=nlohmann::json::array({j["sockets"].at(0)});
+            j["sockets"][0]["id"]="socket_chest";
+            j["sockets"][0]["bone"]=4;
+        });
         CommandHistory wear;
         check(wear.WearChest(core,hero,saved) && wear.Undo(hero) && wear.Redo(hero) &&
               core.SaveProjectJson(hero,file) && core.LoadProjectJson(file,saved),"Equip and reopen placement");
@@ -162,6 +188,17 @@ void placementTests(StudioCore& core,const fs::path& temp) {
         check(!core.MovePiece(edited,{-1,0,0},1),"Reject crossing center");
         edited.selection={{-200,120,0}};
         check(!core.MovePiece(edited,{-1,0,0},-1),"Reject outside volume");
+        auto other=core.CreateHeroProject();
+        auto mount=slot==Slot::Arms ? "socket_shoulder_r" : "socket_legs";
+        std::ranges::find(other.sockets,mount,&NamedSocket::socket_id)->local_voxel_offset.x-=1;
+        StudioProject preview;
+        int clips=0;
+        check(!core.FitChest(other,edited,preview,false,clips) && !core.AttachChest(other,edited) &&
+              !other.equipmentCells(),"Rebased selection exceeds slot");
+        edited.layers.front().cuts=edited.selection;
+        edited.selection.clear();
+        check(!core.FitChest(other,edited,preview,false,clips) && !core.AttachChest(other,edited),
+              "Rebased cut exceeds slot");
         check(core.MoveChest(before,2) && core.SaveProjectJson(before,file) &&
               !nlohmann::json::parse(std::ifstream(file)).contains("socket_offsets") &&
               core.LoadProjectJson(file,saved) && saved.offsets[1].z==2 &&

@@ -12,7 +12,9 @@
 - **Unverified** — Native refit dialog interaction. Prior hidden capture simulated No.
 - **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
 - **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
-- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in v0.8.7. This run measured 82/114 ms during regression checks.
-- **Freeze** — Gemini Helium reviewed e738ae5. Fixed legacy hair mounts, custom outfit connectivity, preview routing, focus and redundant Locate uploads.
+- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in v0.8.7. v0.8.8 measured 82/114 ms. Row 8 measured 65/124 ms on Hero/chest.
+- **Freeze** — Gemini Helium reviewed ef013cc. Gated XYZ and asymmetric offsets on 0.8.9, tightened schema and mask checks, expanded gap and corrupt-save regressions.
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
-- **Hidden OpenGL captures** — [Draft](docs/inspect.png), [worn](docs/inspect-worn.png) and [LOD 2](docs/inspect-view.png). Both rig checks located 98 elbow bridge cells and one loose tip.
+- **Fit** — Preview and equip require face-connected exterior air. A face-sized opening vents a hollow shell. Neighbor overlap is advisory. Shared-depth saves keep their old layout.
+- **Hidden OpenGL captures** — [Asymmetric draft](docs/fit-xyz.png) and [equipped](docs/fit-xyz-worn.png). Hidden equip used a marked-saved draft. Native prompts remain unverified.
+- **Handoff** — PM queues row 9 library and reuse on #20. Keep socket offsets baked into geometry. Confirm import orientation, native scale and socket before acceptance.

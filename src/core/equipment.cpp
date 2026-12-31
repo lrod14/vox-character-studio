@@ -54,6 +54,8 @@ public:
         auto surface=BuildLodPreview(bodyOnly(hero),LodTier::Lod0_2_5cm);
         // Grid is sorted by X, Y, Z. Keep the last run open as cells arrive.
         for (auto& [c,v]:surface.cells) {
+            require(c.x>INT_MIN && c.x<INT_MAX && c.y>INT_MIN && c.y<INT_MAX &&
+                    c.z>INT_MIN && c.z<INT_MAX,"Body coordinates exceed fit bounds.");
             auto& runs=air[{c.x,c.y}];
             if (runs.empty()) runs.push_back({INT_MIN,INT_MAX});
             if (runs.back().low==c.z) runs.back().low=c.z+1;
@@ -273,14 +275,23 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
     for (int id=1;id<=4;++id)
         require(std::ranges::find(piece.material_lut,id,&VoxelMaterialDef::id)!=piece.material_lut.end(),
                 "Missing piece palette entry.");
+    // Reopening a layered source rebases even its hidden cuts and selection.
+    // Validate them here too, before preview or equip accepts the placement.
+    auto maskPosition=[&](Vec3i c) {
+        auto bone=binding(slot,c);
+        auto dst=translate(c,bone,slot,piece,hero);
+        require(StudioCore::PieceCell(slot,dst,bone),"Mask crosses the center or slot boundary.");
+        return dst;
+    };
+    for (auto c:piece.selection) maskPosition(c);
     Grid result;
     size_t stored=0;
     for (auto& layer:piece.layers) {
         bool sculpt=layer.kind==VoxelLayerKind::CustomSculpt;
         require(sculpt || &layer==&piece.layers.back(),"Expected sculpt layers followed by paint.");
-        if (layer.visible) for (auto c:layer.cuts) {
-            auto bone=binding(slot,c);
-            result.erase(translate(c,uint8_t(bone),slot,piece,hero));
+        for (auto c:layer.cuts) {
+            auto pos=maskPosition(c);
+            if (layer.visible) result.erase(pos);
         }
         for (auto& b:layer.bricks) for (int i=0;i<512;++i) {
             auto v=b.voxels[i];

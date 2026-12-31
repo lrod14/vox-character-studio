@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
+#include <climits>
 #include <fstream>
 #include <string_view>
 #include <set>
@@ -27,7 +28,7 @@ int indexOf(const auto& names, const Json& key) {
 }
 
 bool equipmentVersion(const StudioProject& p) {
-    return p.schema_version=="0.8.0" || p.schema_version=="0.8.3" || p.schema_version=="0.8.7";
+    return p.schema_version=="0.8.0" || p.schema_version=="0.8.3" || p.schema_version=="0.8.7" || p.schema_version=="0.8.9";
 }
 
 void validateMetadata(const StudioProject& p) {
@@ -90,8 +91,12 @@ void detail::validateMaterial(const VoxelMaterialDef& m) {
 namespace {
 using detail::validateMaterial;
 // Older files bake the same depth into both halves and have no XY metadata.
+bool needsOffsets(const SocketOffsets& offsets) {
+    return offsets[0]!=offsets[1] || offsets[0].x || offsets[0].y;
+}
+
 void writeOffsets(Json& data,const SocketOffsets& offsets) {
-    if (offsets[0]==offsets[1] && !offsets[0].x && !offsets[0].y) return;
+    if (!needsOffsets(offsets)) return;
     for (auto c:offsets) data["socket_offsets"].push_back({c.x,c.y,c.z});
 }
 
@@ -123,10 +128,12 @@ Json encode(const StudioProject& p) {
         result["schema_version"]=p.isPiece() ? "0.8.0" : "0.8.3";
         result["equipment_budget_max"]=kEquipmentBudget;
     }
-    if (p.grid==GridProfile::Hero && (p.schema_version=="0.8.7" || !p.selection.empty() ||
+    bool placed=(p.isPiece() && needsOffsets(p.offsets)) ||
+        std::ranges::any_of(p.layers,[](auto& l){return needsOffsets(l.offsets);});
+    if (p.grid==GridProfile::Hero && (placed || p.schema_version=="0.8.7" || !p.selection.empty() ||
         std::ranges::count(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind)>1 ||
         std::ranges::any_of(p.layers,[](auto& l){return bool(l.source);}))) {
-        result["schema_version"]="0.8.7";
+        result["schema_version"]=placed ? "0.8.9" : "0.8.7";
         result["equipment_budget_max"]=kEquipmentBudget;
         result["active_sculpt"]=p.activeSculpt;
         result["selection"]=Json::array();
@@ -268,11 +275,11 @@ StudioProject decode(const Json& data,bool nested=false) {
             {offset(t.at(0)),offset(t.at(1)),offset(t.at(2))},rotation});
     }
     if (data.contains("socket_offsets")) {
-        require(p.isPiece() && (data.contains("piece_fit") != data.contains("chest_fit")),"Missing or ambiguous socket fit.");
+        require(p.schema_version=="0.8.9" && p.isPiece() && (data.contains("piece_fit") != data.contains("chest_fit")),"Missing or ambiguous socket fit.");
         auto slot=StudioCore::PieceSlot(p);
         p.offsets=readOffsets(data,p.offsets[0].z,slot==Slot::Arms || slot==Slot::Legs);
     }
-    bool layered=p.schema_version=="0.8.7";
+    bool layered=p.schema_version=="0.8.7" || p.schema_version=="0.8.9";
     if (layered) {
         p.activeSculpt=number(data.at("active_sculpt"),0,63);
         auto& selection=data.at("selection");
@@ -290,7 +297,7 @@ StudioProject decode(const Json& data,bool nested=false) {
         require(!l.contains("delta_blob_path") || l.at("delta_blob_path").is_null(),
                 "External layer blobs are not supported in this build.");
         require(l.contains("piece_palette")==l.contains("piece_fit"),"Equipment needs both palette and fit metadata.");
-        require(!l.contains("socket_offsets") || l.contains("piece_fit"),"Missing worn socket fit.");
+        require(!l.contains("socket_offsets") || (p.schema_version=="0.8.9" && !p.isPiece() && l.contains("piece_fit")),"Missing worn socket fit.");
         if (l.contains("piece_palette")) {
             auto& palette=l.at("piece_palette");
             auto& fit=l.at("piece_fit");
