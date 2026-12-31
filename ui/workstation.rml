@@ -32,7 +32,7 @@
             <button data-class-chosen="panel == 1" data-event-click="action('details')"><span>Info</span></button>
         </div>
         <div class="muted" data-if="craft">EQUIPMENT / {{anchor}}</div>
-        <div data-if="panel == 3">
+        <div class="brushes" data-if="panel == 3">
             <div class="row segments">
                 <button data-class-chosen="tool == 0" data-event-click="action('tool0')"><span>Add</span></button>
                 <button data-class-chosen="tool == 1" data-event-click="action('tool1')"><span>Subtract</span></button>
@@ -54,16 +54,25 @@
                 <button data-event-click="action('next')"><span>&#x203A;</span></button>
             </div>
             </div>
+            <div class="row segments" data-if="tool != 5">
+                <button data-class-chosen="strokemode == 0" data-event-click="action('stroke0')"><span>Freehand</span></button>
+                <button data-class-chosen="strokemode == 1" data-event-click="action('stroke1')"><span>Line</span></button>
+                <button data-if="tool == 2 || tool == 6" data-class-chosen="strokemode == 2" data-event-click="action('stroke2')"><span>Fill</span></button>
+            </div>
+            <div data-if="strokemode != 2">
             <div class="pair row"><span>Brush width</span><b>{{brushwidth}}</b></div>
             <div class="row segments">
                 <button data-class-chosen="brushsize == 1" data-event-click="action('size1')"><span>1</span></button>
                 <button data-class-chosen="brushsize == 2" data-event-click="action('size2')"><span>2</span></button>
                 <button data-class-chosen="brushsize == 3" data-event-click="action('size3')"><span>3</span></button>
+                <button data-class-chosen="brushsize == 5" data-event-click="action('size5')"><span>5</span></button>
+                <button data-class-chosen="brushsize == 7" data-event-click="action('size7')"><span>7</span></button>
             </div>
             <div class="row segments">
                 <button data-class-chosen="shape == 0" data-event-click="action('shape0')"><span>Cube</span></button>
                 <button data-class-chosen="shape == 1" data-event-click="action('shape1')"><span>Sphere</span></button>
                 <button data-class-chosen="shape == 2" data-event-click="action('shape2')"><span>Cylinder</span></button>
+            </div>
             </div>
             <div class="row segments" data-if="craft &amp;&amp; (slot == 3 || slot == 4)">
                 <button data-class-chosen="editside == 1" data-event-click="action('leftpiece')"><span>Left</span></button>

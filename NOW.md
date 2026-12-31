@@ -1,4 +1,4 @@
-﻿# NOW · v0.8.4 Continuous strokes
+# NOW · v0.8.4 Continuous strokes
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
 - **Base** — feat/v0.8.3-preserve-equipment-edits at 7fec04d, PR #13.
 - **Goal** — Indexed picking and continuous sculpt and paint with wider brushes, line and bounded fill.

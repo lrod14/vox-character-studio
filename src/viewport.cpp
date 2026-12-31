@@ -9,6 +9,7 @@
 #include <bitset>
 #include <fstream>
 #include <map>
+#include <numeric>
 #include <stdexcept>
 
 namespace wol::studio {
@@ -67,6 +68,38 @@ class Viewport final : public WorkstationViewport {
     GLuint emission{}, bloom{}, glowFbo{}, glow{}, glowDepth{};
     std::bitset<256> emitters, visibleMaterials;
     std::vector<Vec3i> visibleCells;
+    // Keep original ordinals for equal-distance face and edge hits.
+    struct Node {
+        glm::vec3 low,high;
+        size_t begin,end,left{},right{};
+    };
+    std::vector<Node> nodes;
+    std::vector<size_t> order;
+    size_t partitionCells(size_t first,size_t last) {
+        size_t id=nodes.size();
+        auto point=[&](size_t i) {
+            auto p=visibleCells[i];
+            return glm::vec3(p.x,p.y,p.z);
+        };
+        auto low=point(order[first]),high=low;
+        for (size_t i=first+1;i<last;++i) {
+            auto p=point(order[i]);
+            low=glm::min(low,p);
+            high=glm::max(high,p);
+        }
+        nodes.push_back({low,high+1.f,first,last});
+        if (last-first>16) {
+            auto extent=high-low;
+            int axis=extent.x>extent.y ? 0 : 1;
+            if (extent.z>extent[axis]) axis=2;
+            auto middle=(first+last)/2;
+            std::nth_element(order.begin()+first,order.begin()+middle,order.begin()+last,
+                [&](size_t a,size_t b){return point(a)[axis]<point(b)[axis];});
+            nodes[id].left=partitionCells(first,middle);
+            nodes[id].right=partitionCells(middle,last);
+        }
+        return id;
+    }
     std::vector<Vec3i> targets;
     bool subtract{};
     int width = 1, height = 1;
@@ -196,7 +229,7 @@ public:
         glNamedBufferSubData(buffers[3],m.id*sizeof(entry),sizeof(entry),&entry);
     }
 
-    std::optional<CellHit> PickCell(float u,float v) const override {
+    std::optional<CellHit> PickCell(float u,float v,bool reference=false) const override {
         auto ray = glm::inverse(projection*view)*glm::vec4(2*u-1,1-2*v,0,1);
         auto direction = glm::normalize(glm::vec3(ray)/ray.w-eye);
         for (int axis=0;axis<3;++axis)
@@ -205,22 +238,47 @@ public:
         auto origin = eye/cellSize;
         float best = 1e10f;
         std::optional<CellHit> hit;
-        for (auto pos:visibleCells) {
+        size_t winner=visibleCells.size();
+        auto test=[&](size_t index) {
+            auto pos=visibleCells[index];
             auto a=(glm::vec3(pos.x,pos.y,pos.z)-origin)*inv;
             auto lo=glm::min(a,a+inv), hi=glm::max(a,a+inv);
             float t=std::max({lo.x,lo.y,lo.z});
-            if (t<0 || t>=best || t>std::min({hi.x,hi.y,hi.z})) continue;
+            if (t<0 || t>best || (t==best && index>=winner) || t>std::min({hi.x,hi.y,hi.z})) return;
+            winner=index;
             best=t;
             auto adjacent=pos;
             if (t==lo.x) adjacent.x+=direction.x<0 ? 1 : -1;
             else if (t==lo.y) adjacent.y+=direction.y<0 ? 1 : -1;
             else adjacent.z+=direction.z<0 ? 1 : -1;
             hit=CellHit{pos,adjacent};
-        }
+        };
+        auto visit=[&](auto&& self,size_t id)->void {
+            const auto& node=nodes[id];
+            // Conservative padding includes grazing hits despite slab rounding.
+            auto a=(node.low-.01f-origin)*inv,b=(node.high+.01f-origin)*inv;
+            auto lo=glm::min(a,b),hi=glm::max(a,b);
+            if (std::max({0.f,lo.x,lo.y,lo.z})>std::min({best,hi.x,hi.y,hi.z})) return;
+            if (node.left) {
+                self(self,node.left);
+                self(self,node.right);
+            } else for (size_t i=node.begin;i<node.end;++i) test(order[i]);
+        };
+        if (reference) {
+            for (size_t i=0;i<visibleCells.size();++i) test(i);
+        } else if (!nodes.empty()) visit(visit,0);
         return hit;
     }
+    bool Visible(Vec3i cell) const override {
+        auto clip=projection*view*glm::vec4((glm::vec3(cell.x,cell.y,cell.z)+.5f)*cellSize,1);
+        if (clip.w<=0) return false;
+        auto hit=PickCell(.5f+.5f*clip.x/clip.w,.5f-.5f*clip.y/clip.w);
+        return hit && hit->position==cell;
+    }
+    float SampleStep() const override {
+        return std::clamp(.2f*height*projection[1][1]*cellSize/orbit.distance_m,.125f,1.f);
+    }
     void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells) override {
-        if (cells.size()>54) throw std::runtime_error("Brush exceeds preview capacity.");
         targets=cells;
         subtract=brush.active_tool==SculptTool::SubtractChisel || brush.active_tool==SculptTool::Erase ||
                  brush.active_tool==SculptTool::SmoothErode;
@@ -270,6 +328,10 @@ public:
                 visibleCells.push_back(pos);
             write(pos.x,pos.y,pos.z,std::bit_cast<uint32_t>(value)&0x7fffffffu);
         }
+        nodes.clear();
+        order.resize(visibleCells.size());
+        std::iota(order.begin(),order.end(),size_t{});
+        if (!order.empty()) partitionCells(0,order.size());
         // Stepped, three-course turntable. Its display scale follows framing.
         for (int y=-3; y<0; ++y)
             for (int x=-27; x<27; ++x)
@@ -348,18 +410,22 @@ public:
             glUseProgram(wire);
             matrix(wire,"viewProj",projection*view);
             glUniform1f(glGetUniformLocation(wire,"characterSize"),cellSize);
-            glUniform1i(glGetUniformLocation(wire,"cellCount"),int(targets.size()));
-            std::array<GLfloat,54*3> coords{};
-            size_t i=0;
-            for (auto c:targets) {
-                coords[i++]=float(c.x);
-                coords[i++]=float(c.y);
-                coords[i++]=float(c.z);
-            }
-            glUniform3fv(glGetUniformLocation(wire,"cells[0]"),GLsizei(targets.size()),coords.data());
             glUniform2f(glGetUniformLocation(wire,"screen"),float(width),float(height));
             glUniform1i(glGetUniformLocation(wire,"subtracting"),subtract);
-            glDrawArraysInstanced(GL_TRIANGLES,0,72,GLsizei(2*targets.size()));
+            constexpr size_t batch=54;
+            for (size_t start=0;start<targets.size();start+=batch) {
+                int count=int(std::min(batch,targets.size()-start));
+                std::array<GLfloat,batch*3> coords;
+                for (int i=0;i<count;++i) {
+                    auto c=targets[start+i];
+                    coords[3*i]=float(c.x);
+                    coords[3*i+1]=float(c.y);
+                    coords[3*i+2]=float(c.z);
+                }
+                glUniform1i(glGetUniformLocation(wire,"cellCount"),count);
+                glUniform3fv(glGetUniformLocation(wire,"cells[0]"),count,coords.data());
+                glDrawArraysInstanced(GL_TRIANGLES,0,72,2*count);
+            }
         }
         glBindTextureUnit(0,0);
         glBindVertexArray(0);

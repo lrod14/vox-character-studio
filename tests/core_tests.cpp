@@ -1,4 +1,5 @@
 #include "voxel_character_studio.hpp"
+#include "../src/stroke_path.hpp"
 #include <algorithm>
 #include <nlohmann/json.hpp>
 #include <chrono>
@@ -669,6 +670,80 @@ int main() try {
         std::ofstream(json)<<doc;
         check(core.LoadProjectJson(json,loaded) && core.ValidateRig(loaded).valid_joints==24,"advisory rig summary");
         std::cout<<"Interrupted saves and inline validation passed.\n";
+    }
+    {
+        // Two rigid front segments meet at x=0. A parallel back sheet must stay clean.
+        auto model=p;
+        auto& base=model.layers.front().bricks;
+        base.clear();
+        model.integrity.total_shell_voxels=0;
+        auto tile=[&](int x,int y) {
+            auto& b=base.emplace_back();
+            b.brick_coord={x,y,0};
+            for (int i=0;i<64;++i) for (int z:{0,2}) {
+                b.voxels[i+64*z]={1,128,uint8_t(x<0 ? 15 : 16)};
+                ++b.occupied_count;
+                ++model.integrity.total_shell_voxels;
+            }
+        };
+        tile(-1,1);
+        tile(0,1);
+        auto ray=[](double x,double)->std::optional<CellHit>{
+            int i=int(std::floor(x));
+            return CellHit{{i,11,2},{i,11,3}};
+        };
+        auto seed=*ray(-7.5,0);
+        BrushPath path(-7.5,0,seed);
+        path.extend(7.5,0,.4,false,ray);
+        path.extend(-7.5,0,.4,false,ray);
+        check(!path.stopped && path.hits.size()==16,"fast seam drag and retrace");
+        BrushPath line(-7.5,0,seed);
+        line.extend(7.5,0,.4,true,ray);
+        line.extend(-3.5,0,.4,true,ray);
+        check(line.hits.size()==5,"line replaces previous endpoint");
+        for (bool gap:{true,false}) {
+            BrushPath broken(-7.5,0,seed);
+            broken.extend(7.5,0,.4,false,[&](double x,double y){
+                auto h=ray(x,y);
+                if (x>=0) {
+                    if (gap) h.reset();
+                    else h->position.z=0;
+                }
+                return h;
+            });
+            check(broken.stopped && broken.hits.size()==8,"stop at gap or far surface");
+        }
+        CommandHistory history;
+        SculptBrushState brush{SculptTool::PaintColor,5,BrushShape::Cube,false};
+        brush.active_material_id=2;
+        check(history.ApplyStroke(model,path.hits,brush) && history.UndoCount()==1,"one drag command");
+        auto grid=BuildLodPreview(model,LodTier::Lod0_2_5cm).cells;
+        for (int x=-8;x<8;++x) for (int y=9;y<=13;++y)
+            check(grid.at({x,y,2}).material_id==2 && grid.at({x,y,0}).material_id==1 &&
+                  grid.at({x,y,2}).bone_id==(x<0 ? 15 : 16),"wide paint preserves back and binding");
+        check(history.Undo(model) && model.layers.back().bricks.empty() && history.Redo(model) &&
+              core.SaveProjectJson(model,json) && core.LoadProjectJson(json,loaded) &&
+              BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==grid,"gesture undo redo reload");
+        check(history.Undo(model) && history.Fill(model,seed,brush,[](Vec3i c){return c.x!=-1;}),
+              "bounded visible fill");
+        grid=BuildLodPreview(model,LodTier::Lod0_2_5cm).cells;
+        check(grid.at({-2,15,2}).material_id==2 && grid.at({0,11,2}).material_id==1 &&
+              grid.at({-2,15,0}).material_id==1 && history.Undo(model),"fill stops at occlusion");
+        brush={SculptTool::AddBrush,1,BrushShape::Cube,false};
+        model.integrity.total_shell_voxels=kMaxCharacterShellVoxels-15;
+        check(!history.ApplyStroke(model,path.hits,brush) && model.layers[4].bricks.empty() &&
+              history.RedoCount()==1,"aggregate overflow preserves redo");
+        model.integrity.total_shell_voxels=256;
+        check(history.ApplyStroke(model,path.hits,brush) && model.bodyCells()==272 && history.Undo(model),
+              "one add per center");
+        brush.active_tool=SculptTool::SubtractChisel;
+        check(history.ApplyStroke(model,path.hits,brush) && model.layers[4].cuts.size()==16 &&
+              history.Undo(model) && model.layers[4].cuts.empty(),"one mask gesture");
+        brush={SculptTool::PaintColor,7,BrushShape::Cube,false};
+        brush.active_material_id=2;
+        for (int x=-1;x<8;++x) for (int y=1;y<=8;++y) if (x>0 || y>1) tile(x,y);
+        check(!history.Fill(model,seed,brush) && model.layers.back().bricks.empty(),"oversize fill is atomic");
+        std::cout<<"Seam gestures, bounded fill, budget and reload passed.\n";
     }
     {
         auto shared=p;

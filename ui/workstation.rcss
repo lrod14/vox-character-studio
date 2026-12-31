@@ -174,3 +174,6 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .forge .set { margin-top: 7dp; }
 
 .meridian .set.primary { color: #071a30; }
+
+.brushes .segments { margin: 5dp 0; }
+.brushes .segments button { padding: 0 7dp; height: 27dp; }
