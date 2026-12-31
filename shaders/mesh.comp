@@ -9,6 +9,7 @@ layout(std430,binding=0) readonly buffer Volume { Brick bricks[]; };
 layout(std430,binding=1) writeonly buffer Mesh { Face faces[]; };
 layout(std430,binding=2) buffer Draw { uint count, instances, first, baseInstance; };
 
+uniform bool posed;
 uint cellAt(ivec3 p) {
     ivec3 b = (p >> 3) + 1;
     int next = bricks[gl_WorkGroupID.x].adjacent[b.x + 3*b.y + 9*b.z];
@@ -36,7 +37,7 @@ void main() {
         // Keep boundaries between materials for live translucency edits.
         // The pedestal has a separate display scale and must retain its top.
         uint neighbor=cellAt(q);
-        if (neighbor!=0u && ((material^neighbor)&0x800000ffu)==0u) continue;
+        if (neighbor!=0u && ((material^neighbor)&(posed ? 0x80ff00ffu : 0x800000ffu))==0u) continue;
         ivec3 u = axes[(axis+1)%3], v = axes[(axis+2)%3];
         vec4 ao;
         for (int k=0; k<4; ++k) {

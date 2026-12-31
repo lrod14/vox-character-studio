@@ -28,13 +28,16 @@ void reduce(detail::Grid& cells,int shift,const std::array<int,256>& priority,bo
 }
 } // namespace
 
-LodPreview detail::buildLod(const StudioProject& p, LodTier tier,bool legacyDirect) {
+LodPreview detail::buildLod(const StudioProject& p, LodTier tier,bool legacyDirect,std::set<Vec3i>* equipment) {
     detail::require(tier<LodTier::Count,"Invalid preview LOD.");
     const int shift=int(tier);
     LodPreview result{p.voxelMeters()*(1<<shift),p.height_voxels*p.voxelMeters(),{}};
     auto& cells=result.cells;
     for (const auto& layer:p.layers) if (layer.visible) {
-        for (auto pos:layer.cuts) cells.erase(pos);
+        for (auto pos:layer.cuts) {
+            cells.erase(pos);
+            if (equipment) equipment->erase(pos);
+        }
         for (const auto& brick:layer.bricks) {
             auto c=brick.brick_coord;
             for (int i=0;i<512;++i) {
@@ -44,7 +47,13 @@ LodPreview detail::buildLod(const StudioProject& p, LodTier tier,bool legacyDire
                 if (layer.kind==VoxelLayerKind::VoxelPaint) {
                     auto it=cells.find(pos);
                     if (it!=cells.end()) it->second.material_id=v.material_id;
-                } else cells[pos]=v;
+                } else {
+                    cells[pos]=v;
+                    if (equipment) {
+                        if (layer.kind==VoxelLayerKind::ModularOutfit) equipment->insert(pos);
+                        else equipment->erase(pos);
+                    }
+                }
             }
         }
     }

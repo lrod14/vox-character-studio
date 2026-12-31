@@ -83,7 +83,7 @@ class Workstation {
                 }
             viewport->UploadProjectVoxels(preview,LodTier(controls.lod));
             ui.Controls(controls);
-        } else viewport->UploadProjectVoxels(project,LodTier(controls.lod));
+        } else viewport->UploadProjectVoxels(project,LodTier(controls.lod),ViewportPose(controls.pose));
         if (!validate) return;
         rigDirty=true;
         report.reset();
@@ -134,7 +134,7 @@ class Workstation {
     VoxelMaterialDef original;
     std::optional<VoxelMaterialDef> previewMaterial;
 
-    bool inspecting() const { return controls.lod || controls.rigOpen || controls.previewOpen; }
+    bool inspecting() const { return project.runtimePreview || controls.lod || controls.rigOpen || controls.previewOpen; }
 
     void updateSliders(bool finish) {
         if (inspecting()) {
@@ -281,6 +281,7 @@ class Workstation {
             return;
         }
         if (next.isPiece()) {
+            if (project.runtimePreview) return ui.Status("Open editable Hero JSON before loading a piece");
             if (project.grid!=GridProfile::Hero) return ui.Status("Switch to Hero before opening an equipment piece");
             return beginCraft(std::move(next));
         }
@@ -628,9 +629,22 @@ class Workstation {
                 "findbridge","findorphan","focuscell","projection","volume","framevolume","axis4","axis5",
                 "axis6","axis7","front","side","rear","reset","body","torso","face","ruler",
                 "spin","edges","bloom","guide","conflicts","cancelpiece"};
-            if (!allowed.contains(action)) return ui.Status(author ?
+            bool leaveRuntime=project.runtimePreview && (action=="open" || action=="new" || action=="grid" || action=="newclassic");
+            if (project.runtimePreview && !leaveRuntime && !allowed.contains(action) && !action.starts_with("pose"))
+                return ui.Status("Runtime preview / Open the paired JSON to edit");
+            if (!leaveRuntime && !allowed.contains(action) && !action.starts_with("pose")) return ui.Status(author ?
                 "Read only / choose Fit and LOD 0 to edit" : "Read only / choose Viewport and LOD 0 to edit");
         }
+        if (action.starts_with("pose")) {
+            if (!controls.rigOpen || author || project.grid!=GridProfile::Hero) return;
+            controls.pose=action.at(4)-'0';
+            marker.reset();
+            upload(false);
+            ui.Controls(controls);
+            return ui.Status("Read only / Rest-pose checks only");
+        }
+        if (controls.pose && (action=="focuscell" || action=="bounds" || action.starts_with("find")))
+            return ui.Status("Choose Neutral for rest bounds and cell locations");
         if (action.starts_with("stack")) {
             using enum StackAction;
             auto op=action=="stacknew" ? Create : action=="stackcopy" ? Duplicate :
@@ -785,8 +799,8 @@ class Workstation {
             ui.Controls(controls);
             return;
         }
-        if (project.grid==GridProfile::Hero && (action=="pair" || action=="exportpart")) {
-            ui.Status("Runtime and part export require Classic. Save Hero as JSON.");
+        if ((author && action=="pair") || (project.grid==GridProfile::Hero && action=="exportpart")) {
+            ui.Status("Export pairs from the character. Use Save piece for equipment.");
             return;
         }
         if (action.starts_with("lod")) {
@@ -839,6 +853,10 @@ class Workstation {
             if (author && (action=="viewport" || action=="layers") && controls.lod) dispatch("lod0");
             marker.reset();
             controls.rigOpen=action=="rig";
+            if (!controls.rigOpen && controls.pose) {
+                controls.pose=0;
+                upload(false);
+            }
             controls.layersOpen=action=="layers";
             ui.Status(inspecting() ? (author ? "Read only / Fit returns to editing" : "Read only / Viewport and F1 to edit") :
                       "LOD 0 / editing enabled");
@@ -1628,7 +1646,48 @@ public:
         else {
             replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
             auto option=input.wstring();
-            if (captureMode && option.starts_with(L"--base-")) checkBody(option);
+            if (captureMode && option.starts_with(L"--pose-")) {
+                auto body=core.CreateHeroProject(option.ends_with(L"broad") ?
+                    HeroBase{"Broad",110,120,115} : HeroBase{"Slender",85,75,85});
+                auto arms=core.CreatePiece(body,Slot::Arms);
+                if (!core.MovePiece(arms,{1,0,3},1) || !core.MovePiece(arms,{-2,1,4},-1) ||
+                    !core.AttachChest(body,core.CreateChest(body,2,0))) throw std::runtime_error(core.LastError());
+                replace(std::move(body),"Pose inspection");
+                if (!history.WearChest(core,project,arms)) throw std::runtime_error(core.LastError());
+                refreshSculpt("Asymmetric guards");
+                auto rest=BuildLodPreview(project,LodTier{}).cells;
+                dispatch("rig");
+                dispatch("pose2");
+                dispatch("undo");
+                dispatch("pose4");
+                dispatch("viewport");
+                if (controls.pose || history.UndoCount()!=1 || !history.Dirty() ||
+                    rest!=BuildLodPreview(project,LodTier{}).cells) throw std::runtime_error("Pose changed project");
+                if (option.find(L"runtime")!=std::wstring::npos) {
+                    auto file=capture;
+                    file+=".wolchar";
+                    if (!core.ExportPair(project,desktop::utf8(file))) throw std::runtime_error(core.LastError());
+                    history.MarkSaved();
+                    load(file,false,false);
+                    fs::remove(file);
+                    fs::remove(file.replace_extension(".json"));
+                    if (!project.runtimePreview || rest!=BuildLodPreview(project,LodTier{}).cells)
+                        throw std::runtime_error("Runtime preview mismatch");
+                    for (auto level:{"lod1","lod2","lod3","lod0"}) dispatch(level);
+                    if (option.find(L"coarse")!=std::wstring::npos) dispatch("lod3");
+                }
+                dispatch("rig");
+                dispatch("bones");
+                dispatch("mounts");
+                dispatch("pivots");
+                dispatch(option.starts_with(L"--pose-walk") ? "pose2" :
+                         option.starts_with(L"--pose-combat") ? "pose4" : "pose0");
+                camera.yaw_deg=-45;
+                if (option.find(L"markers")!=std::wstring::npos) {
+                    dispatch("pivots"); dispatch("mounts"); dispatch("bones");
+                }
+            }
+            else if (captureMode && option.starts_with(L"--base-")) checkBody(option);
             else if (captureMode && option.starts_with(L"--library")) checkLibrary(option==L"--library-weapon");
             else if (captureMode && option.starts_with(L"--inspect")) checkInspection(option);
             else if (captureMode && option.starts_with(L"--layers")) {
@@ -1873,7 +1932,8 @@ public:
             state.show_rig_joints=controls.rigOpen && controls.pivots;
             state.show_sockets=controls.rigOpen && controls.mounts;
             state.show_bones=controls.rigOpen && controls.bones;
-            state.show_bounds=controls.rigOpen && controls.bounds;
+            state.pose=ViewportPose(controls.pose);
+            state.show_bounds=controls.rigOpen && !controls.pose && controls.bounds;
             state.volume.reset();
             if (author && showVolume) state.volume=core.PieceVolume(Slot(controls.slot),controls.equipmentSide);
             if (candidate) {

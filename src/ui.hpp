@@ -19,7 +19,7 @@ struct ViewControls {
     bool ruler = true, edges = false, spin = false, bloom = true;
     int brushSize = 1, shape = 0;
     bool mirror = false;
-    int lod = 0;
+    int lod = 0, pose=0;
     int focus = 0;
     int slot = 0, selection = 1;
     int panel = 0, environment = 0;
@@ -66,7 +66,7 @@ private:
     std::string layerStat, socketName;
     int page{}, pages{};
     ViewControls controls;
-    bool hero=false,craft=false;
+    bool hero=false,craft=false,runtime=false;
     int gearCount=0,clearance=0,fitWidth=0;
     std::string moveX,moveY,moveZ;
     std::string spacing, brushWidth, baseSpacing, budget;

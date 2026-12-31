@@ -149,6 +149,74 @@ Vec3i RigPivot(uint8_t bone,int height) {
     return {scale(x),scale(y),scale(z)};
 }
 
+// Fill flexion gaps inside the preview only. Existing shell, paint and gear
+// win every overlap. Use the nearest real child cell for the cap finish.
+void AddInspectionCaps(LodPreview& preview) {
+    struct Cap { uint8_t child; int radius; };
+    constexpr Cap caps[]={{8,13},{9,10},{12,13},{13,10},{15,14},{16,12},{17,9},{19,14},{20,12},{21,9}};
+    int step=int(std::round(preview.meters_per_voxel/kHeroVoxelMeters));
+    if (step<1 || step>8) return;
+    for (auto [child,radius]:caps) {
+        auto pivot=RigPivot(child,kHeroHeight);
+        auto distance=[&](Vec3i p) {
+            float x=(p.x+.5f)*step-pivot.x,y=(p.y+.5f)*step-pivot.y,z=(p.z+.5f)*step-pivot.z;
+            return x*x+y*y+z*z;
+        };
+        PackedVoxel sample{};
+        float nearest=float(4*radius*radius);
+        for (auto& [p,v]:preview.cells) if (v.bone_id==child && distance(p)<nearest) {
+            nearest=distance(p);
+            sample=v;
+        }
+        if (!sample.material_id) continue;
+        int r=radius/step+1;
+        for (int x=-r;x<=r;++x) for (int y=-r;y<=r;++y) for (int z=-r;z<=r;++z) {
+            Vec3i p{pivot.x/step+x,pivot.y/step+y,pivot.z/step+z};
+            if (distance(p)<=radius*radius) preview.cells.try_emplace(p,sample);
+        }
+    }
+}
+
+HeroPose InspectHeroPose(const LodPreview& preview,ViewportPose stance) {
+    HeroPose pose{};
+    if (stance!=ViewportPose::Walk && stance!=ViewportPose::Combat) return pose;
+    // Local flexion, in degrees. Feet counter-rotate for flat support.
+    std::array<int,kStandardRigJointCount> angle{};
+    if (stance==ViewportPose::Walk) {
+        angle[8]=22; angle[9]=-12;
+        angle[12]=-24; angle[13]=-18;
+        angle[15]=-22; angle[16]=10; angle[17]=12;
+        angle[19]=18; angle[20]=24; angle[21]=-42;
+    } else {
+        angle[3]=9; angle[5]=-9;
+        angle[8]=-39; angle[9]=-73;
+        angle[12]=-24; angle[13]=-95;
+        angle[15]=-32; angle[16]=40; angle[17]=-8;
+        angle[19]=-8; angle[20]=40; angle[21]=-32;
+    }
+    for (int i=1;i<int(pose.size());++i) {
+        int parent=parents[i];
+        angle[i]+=angle[parent];
+        float radians=angle[i]*.01745329252f;
+        auto& t=pose[i];
+        t.cosine=std::cos(radians);
+        t.sine=std::sin(radians);
+        auto [x,y,z]=RigPivot(uint8_t(i),kHeroHeight);
+        Vec3f pivot{float(x),float(y),float(z)};
+        auto target=pose[parent].Apply(pivot), rotated=t.Apply(pivot);
+        t.translation={0,target.y-rotated.y,target.z-rotated.z};
+    }
+    float step=preview.meters_per_voxel/kHeroVoxelMeters;
+    float floor=INFINITY;
+    for (auto& [p,v]:preview.cells) {
+        if (v.bone_id!=17 && v.bone_id!=18 && v.bone_id!=21 && v.bone_id!=22) continue;
+        auto& t=pose[v.bone_id];
+        floor=std::min(floor,t.Apply({0,step*(p.y+(t.cosine<0)),step*(p.z+(t.sine>0))}).y);
+    }
+    if (std::isfinite(floor)) for (auto& t:pose) t.translation.y-=floor;
+    return pose;
+}
+
 RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
     RigIntegrityReport report;
     report.grid=p.grid;
@@ -227,7 +295,9 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
         warnBridge(report,pos,name);
     }
     report.has_joint_bridge_warning=report.joint_bridge_count!=0;
-    if (grid.empty()) return report;
+    // Composed packages have no source panels. Socket gaps are legal and
+    // connectivity is checked on the editable layers before compilation.
+    if (p.runtimePreview || grid.empty()) return report;
 
     // Pick a real torso shell cell nearest the lower spine, not the hollow center.
     // Isolated parts without torso bones fall back to the nearest occupied cell.

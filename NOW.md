@@ -1,9 +1,9 @@
-﻿# NOW · v0.8.12 Hero delivery and motion
+# NOW · v0.8.12 Hero delivery and motion
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
 - **Base** — feat/v0.8.11-hero-proportions at fae3420 (#22).
 - **Goal** — Export editable Hero JSON and WOLC, reload four native levels and inspect rigid poses.
 - **Done when** — Both builds round-trip, pose inspection leaves edits untouched and Classic fixtures pass.
-- **Branch** — feat/v0.8.12-hero-delivery-motion · draft
+- **Branch** — feat/v0.8.12-hero-delivery-motion · [#23](https://github.com/lrod14/vox-character-studio/pull/23)
 - **Skip** — Engine loading and posed collision validation. Rest-pose fit cannot predict posed clipping.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
@@ -16,3 +16,4 @@
 - **Freeze** — Gemini Helium reviewed 8cccd57. Fixed preview error visibility, overlay isolation and redundant recipe generation. Preserve 0.8.9 XYZ and asymmetric placement gates.
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
 - **Fit** — Preview and equip require face-connected exterior air. A face-sized opening vents a hollow shell. Neighbor overlap is advisory. Shared-depth saves keep their old layout.
+- **Library** — Synchronous folder reads, four thumbnails per page. Native pickers including base save/load and pair export remain unverified.

@@ -85,10 +85,26 @@ With **Paint** or **Erase paint**, select **Fill** and click a face. Fill follow
 | --- | --- | --- |
 | Standard mannequin | 317 cells at 5.678 mm, about 1.80 m | 70 cells at 25 mm, 1.75 m |
 | Editable work | Hero project or equipment JSON | Classic project JSON |
-| Runtime | Preview four LODs in Studio | **Export pair** writes JSON and WOLC v1 to a fresh file stem |
+| Runtime | **Export pair** writes JSON and read-only WOLC v2 | **Export pair** writes JSON and WOLC v1 to a fresh file stem |
 | MagicaVoxel import | Switch to Classic first | Keep original voxels or normalize to 70 |
 
-Switch grids with **Classic** or **Hero Grid**. Save each project before closing Studio. Switching grids does not convert a project. Reopening a Classic runtime package gives a composed base. Open its JSON for editable layers. See [WOLC v1](WOLC.md).
+Switch grids with **Classic** or **Hero Grid**. Save each project before closing Studio. Switching grids does not convert a project. Reopening a Classic runtime package gives a composed base. Open its JSON for editable layers. See [WOLC formats](WOLC.md).
+
+### Deliver and inspect a Hero
+
+Leave Craft, choose **Viewport** and press **F1**. Resolve rig warnings,
+then use **Export pair** (Ctrl+E). Choose a new name on a local drive with
+hard links. Both filenames must be unused. Open the .wolchar and use **F1–F4**
+to inspect each level. Use **Open** on the matching .json to resume editing
+layers, worn pieces and paint.
+
+On an assembled Hero, choose **Rig → Neutral**, **Walk** or **Combat**.
+Toggle **Bones**, **Gold joints** and **Cyan sockets** and orbit with Alt+drag
+to inspect elbow and knee seams and gear placement. These static stances
+ground the supporting foot. Each cell follows one bone. Stepped caps fill
+joint interiors for display. Bounds and cell locations use Neutral. Returning
+to Viewport restores the authored rest pose. Rig warnings describe the original
+LOD 0 layers. Inspect posed clipping visually. Studio does not test collisions.
 
 Classic VOX import uses the first pose, converts Z-up to Y-up, centers the footprint and grounds the model. Classic saves require a height of 32–96 voxels and at most 20,000 shell cells. For an imported model outside the height range, reimport with normalization before saving.
 
@@ -106,7 +122,7 @@ Classic VOX import uses the first pose, converts Z-up to Y-up, centers the footp
 | Undo, redo | Ctrl+Z, Ctrl+Y |
 | Preview character LOD 0–3 | F1–F4. Return to F1 to edit |
 | New Hero, open, save | Ctrl+N, Ctrl+O, Ctrl+S |
-| Import VOX, export pair in Classic | Ctrl+I, Ctrl+E |
+| Import Classic VOX, export character pair | Ctrl+I, Ctrl+E |
 | Capture viewport and panels | F12 writes a PNG under output |
 
 To work on a weapon tip, hover the tip and press **F**. Use **4** for a straight front view, then right-drag in either direction and scroll to zoom. **O** preserves the framing at the focus plane. **R** resets perspective. Ghost guides never receive focus.

@@ -43,7 +43,8 @@ In v0.8.10, name and browse reusable equipment, compare geometry thumbnails and 
 
 In v0.8.11, [preview and reuse neutral Hero bases](docs/QUICKSTART.md#create-a-reusable-hero-base) with adjustable torso and hip profiles. Keep native height, rigid joints and equipment geometry fixed. Check saved armor on each body before equipping.
 
+In v0.8.12, [export a Hero pair and inspect rigid poses](docs/QUICKSTART.md#deliver-and-inspect-a-hero). Reopen WOLC v2 at four levels, retain Classic v1 and use the paired JSON for editing. Neutral, Walk and Combat support visual checks.
+
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
-2. Reach four-LOD and export parity with an explicit scale-aware runtime format.
-3. Inspect poses and joint caps on assembled Heroes. World of Legend remains separate.
+2. Keep World of Legend integration and posed collision validation separate.

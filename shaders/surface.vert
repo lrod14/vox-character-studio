@@ -2,6 +2,9 @@
 struct Face { ivec4 origin; uint material; uint occlusion; };
 layout(std430,binding=1) readonly buffer Mesh { Face faces[]; };
 uniform mat4 viewProj;
+// cosine, sine and YZ translation in metres
+uniform vec4 rigid[24];
+uniform bool posed;
 uniform float voxelSize;
 uniform float characterSize;
 out vec3 world;
@@ -24,5 +27,11 @@ void main() {
     occlusion = unpackUnorm4x8(f.occlusion);
     vec3 p = vec3(f.origin.xyz)+0.5 + 0.5*normal + (uv.x-.5)*u + (uv.y-.5)*v;
     world = p * ((packedCell & 0x80000000u) != 0u ? voxelSize : characterSize);
+    if (posed && (packedCell & 0x80000000u)==0u) {
+        vec4 t=rigid[(packedCell>>16)&255u];
+        mat2 rotation=mat2(t.x,t.y,-t.y,t.x);
+        world.yz=rotation*world.yz+t.zw;
+        normal.yz=rotation*normal.yz;
+    }
     gl_Position = viewProj * vec4(world,1);
 }

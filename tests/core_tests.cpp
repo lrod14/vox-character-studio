@@ -59,6 +59,31 @@ std::string fixture(int root=0,int rotation=4) {
     return "VOX " + word(150) + "MAIN" + word(0) + word(int(chunks.size())) + chunks;
 }
 
+void poseTests(const LodPreview& preview) {
+    for (auto stance:{ViewportPose::TPose,ViewportPose::Walk,ViewportPose::Combat}) {
+        auto pose=InspectHeroPose(preview,stance);
+        float step=preview.meters_per_voxel/kHeroVoxelMeters;
+        float bottom=1e6f;
+        for (auto& [p,v]:preview.cells) {
+            if (v.bone_id!=17 && v.bone_id!=18 && v.bone_id!=21 && v.bone_id!=22) continue;
+            auto t=pose[v.bone_id];
+            check(std::abs(t.sine)<1e-6f,"Flat foot support");
+            bottom=std::min(bottom,t.Apply({0,p.y*step,p.z*step}).y);
+        }
+        check(std::abs(bottom)<.001f,"Grounded support");
+        for (int child:{8,9,10,12,13,14,16,17,20,21}) {
+            auto [x,y,z]=RigPivot(uint8_t(child),317);
+            Vec3f pivot{float(x),float(y),float(z)};
+            auto a=pose[child].Apply(pivot),b=pose[child-1].Apply(pivot);
+            check(std::abs(a.y-b.y)+std::abs(a.z-b.z)<.001f,"Shared pivot");
+            auto gear=pose[child].Apply({pivot.x,pivot.y+3,pivot.z+4});
+            check(std::abs(std::hypot(gear.y-a.y,gear.z-a.z)-5)<.001f,"Rigid offset");
+            if (stance==ViewportPose::TPose) check(a.y==pivot.y && a.z==pivot.z,"Identity rest");
+        }
+        if (stance!=ViewportPose::TPose) check(std::abs(pose[14].sine)>.3f,"Hand socket follows arm");
+    }
+}
+
 void heroBaseTests(StudioCore& core,const fs::path& temp) {
     auto original=core.CreateHeroProject();
     auto chest=core.CreateChest(original,2,0);
@@ -107,6 +132,54 @@ void heroBaseTests(StudioCore& core,const fs::path& temp) {
         CommandHistory history;
         check(history.WearChest(core,body,arms) && history.Undo(body) && history.Redo(body) &&
               core.SaveProjectJson(body,file) && core.LoadProjectJson(file,reopened),"Outfit history and JSON");
+        auto package=temp/(base.name+".wolchar");
+        auto editable=temp/(base.name+".json");
+        StudioProject runtime;
+        check(core.ExportPair(body,package.string()) && core.LoadRuntime(package.string(),runtime) &&
+              core.LoadProjectJson(editable.string(),reopened),core.LastError());
+        check(runtime.runtimePreview && runtime.grid==GridProfile::Hero && runtime.voxelMeters()==.005678f &&
+              runtime.material_lut==body.material_lut && runtime.sockets.size()==body.sockets.size() &&
+              runtime.equipmentCells()>0 && runtime.integrity.IsValidForExport(),"Hero WOLC metadata");
+        for (size_t i=0;i<body.sockets.size();++i) {
+            auto& a=body.sockets[i]; auto& b=runtime.sockets[i];
+            check(a.socket_id==b.socket_id && a.parent_bone_id==b.parent_bone_id &&
+                  a.local_voxel_offset==b.local_voxel_offset,"WOLC socket");
+        }
+        for (int i=0;i<4;++i) {
+            auto stored=BuildLodPreview(runtime,LodTier(i));
+            poseTests(stored);
+            if (!i) {
+                auto capped=stored;
+                AddInspectionCaps(capped);
+                check(capped.cells.size()>stored.cells.size(),"Stepped preview caps");
+                for (auto& [p,v]:stored.cells) check(capped.cells.at(p)==v,"Caps preserve authored cells");
+                for (uint8_t child:{9,13,16,20}) {
+                    auto pivot=RigPivot(child,317);
+                    check(capped.cells.contains(pivot),"Closed flexion center");
+                }
+            }
+            check(stored.meters_per_voxel==.005678f*(1<<i) &&
+                  stored.cells==BuildLodPreview(body,LodTier(i)).cells,"Hero runtime level");
+        }
+        check(!core.ExportPair(body,package.string()) && !core.SaveProjectJson(runtime,file),"Protect existing pair");
+        std::ifstream input(package,std::ios::binary);
+        std::string bytes((std::istreambuf_iterator<char>(input)),{});
+        input.close();
+        check(bytes[4]==2,"Hero version");
+        auto corrupt=[&](std::string data) {
+            std::ofstream(package,std::ios::binary).write(data.data(),data.size());
+            check(!core.LoadRuntime(package.string(),runtime) && runtime.asset_name==base.name,"Reject bad Hero atomically");
+        };
+        for (size_t pos:{size_t(4),size_t(8),size_t(16),size_t(20),size_t(24),size_t(48),bytes.size()-1}) {
+            auto changed=bytes;
+            changed[pos]^=64;
+            corrupt(changed);
+        }
+        corrupt(bytes+"x");
+        corrupt(bytes.substr(0,bytes.size()/2));
+        fs::remove(package);
+        check(!core.ExportPair(body,package.string()) && !fs::exists(package),"Protect Hero JSON");
+        fs::remove(editable);
         auto edited=core.EditEquipped(reopened,Slot::Arms);
         check(edited.offsets==arms.offsets && unpack(edited)==savedArms,"Rigid asymmetric armor preserved");
     }
@@ -591,7 +664,7 @@ int main() try {
         auto shell=unpack(hero);
         check(hero.height_voxels==317 && hero.voxelMeters()==.005678f &&
               hero.shellBudget()==125000 && hero.sockets.size()==p.sockets.size(),"Hero grid");
-        check(report.IsRigValid() && !report.IsValidForExport() &&
+        check(report.IsRigValid() && report.IsValidForExport() &&
               report.visible_voxels==shell.size() && shell.size()<=125000,"Hero shell and rig");
         for (size_t i=0;i<p.sockets.size();++i)
             check(hero.sockets[i].socket_id==p.sockets[i].socket_id &&
@@ -751,8 +824,8 @@ int main() try {
                   changes.Undo(kit) && changes.Redo(kit),"Trim leaves sampled paint alone");
         }
         check(!core.ExportLayerJson(hero,0,0,target) &&
-              !core.ExportPair(hero,(temp/"hero.wolchar").string()) &&
-              !fs::exists(target) && !fs::exists(temp/"hero.wolchar"),"Hero cannot write Classic files");
+              !core.ExportPair(hero,(temp/"missing"/"hero.wolchar").string()) &&
+              !fs::exists(target) && !fs::exists(temp/"hero.wolchar"),"Hero rejects Classic parts and missing directories");
         CommandHistory edits;
         check(edits.AddHeroSample(hero) && edits.Dirty(),"Hero sample");
         auto edited=BuildLodPreview(hero,LodTier::Lod0_2_5cm).cells;
@@ -1082,6 +1155,12 @@ int main() try {
                       painted.layers.back().bricks.size()==bricks.size(),"Maximum painted outfit editable");
                 auto fullReport=core.ValidateRig(restored);
                 check(fullReport.equipment_voxels==300000 && fullReport.IsRigValid(),"Combined equipment rig");
+                auto fullPair=temp/"maximum.wolchar";
+                StudioProject maximum;
+                check(core.ExportPair(restored,fullPair.string()) && core.LoadRuntime(fullPair.string(),maximum) &&
+                      maximum.equipmentCells()==300000 && maximum.bodyCells()==fresh.bodyCells(),"Maximum painted Hero pair");
+                fs::remove(fullPair);
+                fs::remove(temp/"maximum.json");
                 auto snapshot=nlohmann::json::parse(std::ifstream(target));
                 snapshot["rig_integrity"]={{"total_shell_voxels",fullReport.total_shell_voxels}};
                 std::ofstream(target)<<snapshot;
