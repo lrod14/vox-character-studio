@@ -169,9 +169,10 @@ void AddInspectionCaps(LodPreview& preview) {
             sample=v;
         }
         if (!sample.material_id) continue;
+        auto cell=[step](int n){ return int(std::floor(float(n)/step)); };
         int r=radius/step+1;
         for (int x=-r;x<=r;++x) for (int y=-r;y<=r;++y) for (int z=-r;z<=r;++z) {
-            Vec3i p{pivot.x/step+x,pivot.y/step+y,pivot.z/step+z};
+            Vec3i p{cell(pivot.x)+x,cell(pivot.y)+y,cell(pivot.z)+z};
             if (distance(p)<=radius*radius) preview.cells.try_emplace(p,sample);
         }
     }

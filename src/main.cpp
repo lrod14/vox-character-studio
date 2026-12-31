@@ -252,7 +252,7 @@ class Workstation {
         controls.slot = 0;
         selectLayer(int(project.sculptIndex()));
         controls.socket=0;
-        controls.panel = project.grid==GridProfile::Hero ? 3 : core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
+        controls.panel = project.runtimePreview ? 1 : project.grid==GridProfile::Hero ? 3 : core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
         selectMaterial(0);
         controls.selection = core.GetHeadItem(project)==HeadItem::Circlet ? 2 : 1;
         upload();
@@ -622,6 +622,7 @@ class Workstation {
         if (ui.library.open) return libraryAction(action);
         hover.reset();
         if (action=="preview" && !author) return;
+        bool poseAction=action=="pose0" || action=="pose2" || action=="pose4";
         if (inspecting()) {
             static const std::set<std::string> allowed{
                 "lod0","lod1","lod2","lod3","light0","light1","light2","light3","light4",
@@ -630,12 +631,12 @@ class Workstation {
                 "axis6","axis7","front","side","rear","reset","body","torso","face","ruler",
                 "spin","edges","bloom","guide","conflicts","cancelpiece"};
             bool leaveRuntime=project.runtimePreview && (action=="open" || action=="new" || action=="grid" || action=="newclassic");
-            if (project.runtimePreview && !leaveRuntime && !allowed.contains(action) && !action.starts_with("pose"))
+            if (project.runtimePreview && (action=="layers" || (!leaveRuntime && !allowed.contains(action) && !poseAction)))
                 return ui.Status("Runtime preview / Open the paired JSON to edit");
-            if (!leaveRuntime && !allowed.contains(action) && !action.starts_with("pose")) return ui.Status(author ?
+            if (!leaveRuntime && !allowed.contains(action) && !poseAction) return ui.Status(author ?
                 "Read only / choose Fit and LOD 0 to edit" : "Read only / choose Viewport and LOD 0 to edit");
         }
-        if (action.starts_with("pose")) {
+        if (poseAction) {
             if (!controls.rigOpen || author || project.grid!=GridProfile::Hero) return;
             controls.pose=action.at(4)-'0';
             marker.reset();
@@ -807,7 +808,7 @@ class Workstation {
             controls.lod=action.at(3)-'0';
             marker.reset();
             upload(false);
-            ui.Status(controls.lod ? "Read only / F1 for LOD 0" : "Authored detail");
+            ui.Status(project.runtimePreview ? "Runtime preview / Open JSON to edit" : controls.lod ? "Read only / F1 for LOD 0" : "Authored detail");
         } else if (action=="new") return bodyAction(action);
         else if (action=="newclassic") {
             if (prepareReplacement(GridProfile::Classic))
@@ -858,7 +859,7 @@ class Workstation {
                 upload(false);
             }
             controls.layersOpen=action=="layers";
-            ui.Status(inspecting() ? (author ? "Read only / Fit returns to editing" : "Read only / Viewport and F1 to edit") :
+            ui.Status(project.runtimePreview ? "Runtime preview / Open JSON to edit" : inspecting() ? (author ? "Read only / Fit returns to editing" : "Read only / Viewport and F1 to edit") :
                       "LOD 0 / editing enabled");
             if (controls.layersOpen) selectLayer(controls.layer);
         } else if (action=="older" || action=="newer") {
@@ -1901,7 +1902,7 @@ public:
                 glfwSetWindowShouldClose(window,GLFW_FALSE);
             }
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
-            if (inspecting() || ui.creating || ui.library.open) dropped.clear();
+            if ((inspecting() && !project.runtimePreview) || ui.creating || ui.library.open) dropped.clear();
             if (!dropped.empty()) {
                 try { openPath(std::exchange(dropped,{})); }
                 catch (const std::exception& e) { desktop::error(window,e.what()); }

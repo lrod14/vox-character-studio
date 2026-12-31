@@ -17,3 +17,4 @@
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
 - **Fit** — Preview and equip require face-connected exterior air. A face-sized opening vents a hollow shell. Neighbor overlap is advisory. Shared-depth saves keep their old layout.
 - **Library** — Synchronous folder reads, four thumbnails per page. Native pickers including base save/load and pair export remain unverified.
+- **Row 11** — Gemini Helium reviewed cc984ba. Hardened package limits, malformed records and pose guards. Clean Release, post-review CTest and hidden OpenGL captures passed. Hero WOLC v2 is read-only.

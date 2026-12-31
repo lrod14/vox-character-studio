@@ -14,6 +14,7 @@ namespace {
 namespace fs = std::filesystem;
 using detail::require;
 using detail::Grid;
+constexpr uint32_t heroBrickLimit=60000, packageLimit=32*1024*1024;
 constexpr uint32_t floatingFlag=1, cascadeFlag=2;
 static_assert(std::endian::native==std::endian::little && sizeof(float)==4);
 
@@ -51,7 +52,8 @@ struct Reader {
     std::string text() {
         auto value=bytes(scalar<uint16_t>());
         if (strictText) {
-            require(value.find('\0')==std::string::npos,"Embedded null in runtime text.");
+            require(std::ranges::none_of(value,[](unsigned char c){ return c<32 || c==127; }),
+                    "Control character in runtime text.");
             (void)nlohmann::json(value).dump(); // strict UTF-8
         }
         return value;
@@ -100,11 +102,12 @@ std::string restPose(uint16_t height,bool hero) {
     return stream.str();
 }
 
-std::string pack(const Grid& cells,const std::set<Vec3i>& equipment={}) {
+std::string pack(const Grid& cells,const std::set<Vec3i>& equipment,bool heroBase) {
     using Key=std::pair<uint8_t,Vec3i>;
     std::map<Key,std::vector<std::pair<uint16_t,PackedVoxel>>> bricks;
     for (auto [p,v]:cells) {
         auto& brick=bricks[{v.bone_id,{p.x>>3,p.y>>3,p.z>>3}}];
+        if (heroBase) require(bricks.size()<=heroBrickLimit,"Too many sparse Hero bricks.");
         brick.emplace_back((p.x&7)+8*(p.y&7)+64*(p.z&7)+(equipment.contains(p) ? 512 : 0),v);
     }
     std::ostringstream stream;
@@ -133,8 +136,9 @@ void unpackBase(StudioProject& p,const std::string& raw,uint32_t count) {
     for (auto& m:p.material_lut) materials[m.id]=true;
     auto n=r.scalar<uint32_t>();
     require(n<=count,"Too many runtime bricks.");
+    uint32_t bodyCount=0,gearCount=0;
     auto& bricks=p.layers.front().bricks;
-    require(!p.runtimePreview || n<=60000,"Too many sparse Hero bricks.");
+    require(!p.runtimePreview || n<=heroBrickLimit,"Too many sparse Hero bricks.");
     for (uint32_t i=0;i<n;++i) {
         auto bone=r.scalar<uint8_t>();
         auto c=r.point();
@@ -147,7 +151,10 @@ void unpackBase(StudioProject& p,const std::string& raw,uint32_t count) {
         for (int j=0;j<occupied;++j) {
             auto k=r.scalar<uint16_t>();
             bool worn=p.runtimePreview && (k&512);
-            if (worn) k-=512;
+            if (worn) {
+                require(++gearCount<=kEquipmentBudget,"Runtime equipment exceeds 300,000 cells.");
+                k-=512;
+            } else if (p.runtimePreview) require(++bodyCount<=kHeroBudget,"Runtime body exceeds 125,000 cells.");
             auto& b=worn ? gear : body;
             ++b.occupied_count;
             auto id=r.scalar<uint8_t>();
@@ -202,7 +209,7 @@ void compile(const StudioProject& p,const fs::path& path) {
     for (int i=0;i<int(LodTier::Count);++i) {
         auto lod=i ? BuildLodPreview(p,LodTier(i)) : std::move(base);
         if (i) equipment.clear();
-        auto raw=pack(lod.cells,equipment);
+        auto raw=pack(lod.cells,equipment,hero && !i);
         std::string block(LZ4_compressBound(int(raw.size())),'\0');
         int size=LZ4_compress_default(raw.data(),block.data(),int(raw.size()),int(block.size()));
         require(size>0,"Could not compress runtime bricks.");
@@ -210,13 +217,14 @@ void compile(const StudioProject& p,const fs::path& path) {
         w.scalar(uint32_t(lod.cells.size()));
         w.scalar(uint32_t(raw.size()));
         w.scalar(uint32_t(size));
+        require(std::streamoff(file.tellp())+size<=packageLimit,"Runtime package exceeds 32 MiB.");
         file.write(block.data(),size);
     }
     file.close();
 }
 
 StudioProject readPackage(const fs::path& path) {
-    require(fs::file_size(path)<=32*1024*1024,"Runtime package exceeds 32 MiB.");
+    require(fs::file_size(path)<=packageLimit,"Runtime package exceeds 32 MiB.");
     std::ifstream file(path,std::ios::binary);
     Reader r(file);
     require(r.bytes(4)=="WOLC","Invalid runtime signature.");
@@ -286,7 +294,7 @@ StudioProject readPackage(const fs::path& path) {
         if (!i) unpackBase(p,raw,count);
         std::set<Vec3i> equipment;
         auto lod=detail::buildLod(p,LodTier(i),(flags&cascadeFlag)==0,hero && !i ? &equipment : nullptr);
-        require(lod.meters_per_voxel==scale && lod.cells.size()==count && pack(lod.cells,equipment)==raw,
+        require(lod.meters_per_voxel==scale && lod.cells.size()==count && pack(lod.cells,equipment,hero && !i)==raw,
                 "Stored LOD does not match the visible character.");
         if (!i) require(bounds(lod.cells)==std::pair{lo,hi},"Invalid runtime bounds.");
     }

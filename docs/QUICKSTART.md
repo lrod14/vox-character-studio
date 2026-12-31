@@ -106,6 +106,11 @@ joint interiors for display. Bounds and cell locations use Neutral. Returning
 to Viewport restores the authored rest pose. Rig warnings describe the original
 LOD 0 layers. Inspect posed clipping visually. Studio does not test collisions.
 
+Hidden running OpenGL captures show Slender in [Neutral](pose-neutral-slender.png)
+and [Walk](pose-walk-slender.png), then [Walk after WOLC reload at LOD 3](pose-walk-runtime-coarse-slender.png).
+Compare Broad in Combat with [rig markers](pose-combat-markers-broad.png)
+and [the reloaded shell](pose-combat-runtime-broad.png).
+
 Classic VOX import uses the first pose, converts Z-up to Y-up, centers the footprint and grounds the model. Classic saves require a height of 32–96 voxels and at most 20,000 shell cells. For an imported model outside the height range, reimport with normalization before saving.
 
 ## Controls

@@ -2,6 +2,8 @@
 #include "../src/capture_weapon.hpp"
 #include "../src/stroke_path.hpp"
 #include <algorithm>
+#include <lz4.h>
+#include <cstring>
 #include <nlohmann/json.hpp>
 #include <chrono>
 #include <filesystem>
@@ -57,6 +59,40 @@ std::string fixture(int root=0,int rotation=4) {
                   chunk("RGBA",colors) + nodes +
                   chunk("MATL",word(2)+word(1)+str("_rough")+str("0.2"));
     return "VOX " + word(150) + "MAIN" + word(0) + word(int(chunks.size())) + chunks;
+}
+
+// Recompress a deliberately malformed level so rejection reaches the
+// brick parser or canonical LOD check, independent of LZ4 damage.
+template<class Mutate>
+std::string changeLevel(std::string bytes,const StudioProject& p,int level,Mutate mutate) {
+    auto u32=[&](size_t offset) {
+        uint32_t n;
+        std::memcpy(&n,bytes.data()+offset,4);
+        return n;
+    };
+    size_t pos=53+p.asset_name.size()+4+24*28+1;
+    for (auto& m:p.material_lut) pos+=39+m.key.size()+m.display_name.size()+m.category.size();
+    for (auto& s:p.sockets) pos+=27+s.socket_id.size();
+    for (int i=0;i<level;++i) pos+=16+u32(pos+12);
+    int length=int(u32(pos+8)),size=int(u32(pos+12));
+    std::string raw(length,'\0');
+    check(LZ4_decompress_safe(bytes.data()+pos+16,raw.data(),size,length)==length,"Read test block");
+    mutate(raw);
+    std::string block(LZ4_compressBound(length),'\0');
+    int compressed=LZ4_compress_default(raw.data(),block.data(),length,int(block.size()));
+    check(compressed>0,"Recompress test block");
+    std::memcpy(bytes.data()+pos+12,&compressed,4);
+    bytes.replace(pos+16,size,block.data(),compressed);
+    return bytes;
+}
+
+void markOwnership(std::string& raw,bool equipment) {
+    for (size_t pos=4;pos<raw.size();) {
+        uint16_t count;
+        std::memcpy(&count,raw.data()+pos+13,2);
+        pos+=15;
+        for (int i=0;i<count;++i,pos+=5) raw[pos+1]=(raw[pos+1]&1)|(equipment ? 2 : 0);
+    }
 }
 
 void poseTests(const LodPreview& preview) {
@@ -132,6 +168,7 @@ void heroBaseTests(StudioCore& core,const fs::path& temp) {
         CommandHistory history;
         check(history.WearChest(core,body,arms) && history.Undo(body) && history.Redo(body) &&
               core.SaveProjectJson(body,file) && core.LoadProjectJson(file,reopened),"Outfit history and JSON");
+        body.sockets.push_back({"socket_test",14,{2,-1,3},{0,15,0}});
         auto package=temp/(base.name+".wolchar");
         auto editable=temp/(base.name+".json");
         StudioProject runtime;
@@ -143,14 +180,14 @@ void heroBaseTests(StudioCore& core,const fs::path& temp) {
         for (size_t i=0;i<body.sockets.size();++i) {
             auto& a=body.sockets[i]; auto& b=runtime.sockets[i];
             check(a.socket_id==b.socket_id && a.parent_bone_id==b.parent_bone_id &&
-                  a.local_voxel_offset==b.local_voxel_offset,"WOLC socket");
+                  a.local_voxel_offset==b.local_voxel_offset && a.local_euler_deg.y==b.local_euler_deg.y,"WOLC socket");
         }
         for (int i=0;i<4;++i) {
             auto stored=BuildLodPreview(runtime,LodTier(i));
-            poseTests(stored);
+            auto capped=stored;
+            AddInspectionCaps(capped);
+            poseTests(capped);
             if (!i) {
-                auto capped=stored;
-                AddInspectionCaps(capped);
                 check(capped.cells.size()>stored.cells.size(),"Stepped preview caps");
                 for (auto& [p,v]:stored.cells) check(capped.cells.at(p)==v,"Caps preserve authored cells");
                 for (uint8_t child:{9,13,16,20}) {
@@ -175,11 +212,46 @@ void heroBaseTests(StudioCore& core,const fs::path& temp) {
             changed[pos]^=64;
             corrupt(changed);
         }
+        auto head=bytes.find("socket_head");
+        check(head!=std::string::npos && head>32,"Stored head mount");
+        auto bad=bytes;
+        bad[head+11]=4;
+        corrupt(bad); // valid bone, wrong standard parent
+        bad=bytes;
+        bad[head-3-24]=1; // last joint pivot
+        corrupt(bad);
+        bad=bytes;
+        bad[52]=char(0xff);
+        corrupt(bad);
+        bad=bytes;
+        bad[8]&=~2;
+        corrupt(bad);
+        bad=bytes;
+        bad[52]=0;
+        corrupt(bad);
+        corrupt(changeLevel(bytes,body,0,[](auto& raw){ raw[20]|=4; }));
+        corrupt(changeLevel(bytes,body,1,[](auto& raw){ raw[20]|=2; }));
+        corrupt(changeLevel(bytes,body,0,[](auto& raw){ uint32_t n=60001; std::memcpy(raw.data(),&n,4); }));
+        corrupt(changeLevel(bytes,body,0,[](auto& raw){ markOwnership(raw,false); }));
+        check(core.LastError().find("125,000")!=std::string::npos,"Explicit body budget rejection");
+        corrupt(changeLevel(bytes,body,0,[](auto& raw){
+            size_t end=19+5*(uint8_t(raw[17])+256*uint8_t(raw[18]));
+            std::rotate(raw.begin()+4,raw.begin()+end,raw.end());
+        }));
         corrupt(bytes+"x");
         corrupt(bytes.substr(0,bytes.size()/2));
         fs::remove(package);
         check(!core.ExportPair(body,package.string()) && !fs::exists(package),"Protect Hero JSON");
         fs::remove(editable);
+        auto stage=package.string()+".staging";
+        fs::create_directory(stage);
+        check(!core.ExportPair(body,package.string()) && fs::is_directory(stage) &&
+              !fs::exists(editable) && !fs::exists(package),"Respect existing staging directory");
+        fs::remove(stage);
+        auto invalid=body;
+        invalid.sockets.front().parent_bone_id=4;
+        check(!core.ExportPair(invalid,package.string()) && !fs::exists(stage) &&
+              !fs::exists(editable) && !fs::exists(package),"Roll back failed Hero verification");
         auto edited=core.EditEquipped(reopened,Slot::Arms);
         check(edited.offsets==arms.offsets && unpack(edited)==savedArms,"Rigid asymmetric armor preserved");
     }
@@ -1159,6 +1231,16 @@ int main() try {
                 StudioProject maximum;
                 check(core.ExportPair(restored,fullPair.string()) && core.LoadRuntime(fullPair.string(),maximum) &&
                       maximum.equipmentCells()==300000 && maximum.bodyCells()==fresh.bodyCells(),"Maximum painted Hero pair");
+                for (int i=0;i<4;++i)
+                    check(maximum.runtimePreview && BuildLodPreview(maximum,LodTier(i)).cells==
+                          BuildLodPreview(restored,LodTier(i)).cells,"Maximum painted LOD");
+                std::ifstream stream(fullPair,std::ios::binary);
+                std::string allGear((std::istreambuf_iterator<char>(stream)),{});
+                stream.close();
+                allGear=changeLevel(std::move(allGear),maximum,0,[](auto& raw){ markOwnership(raw,true); });
+                std::ofstream(fullPair,std::ios::binary).write(allGear.data(),allGear.size());
+                check(!core.LoadRuntime(fullPair.string(),maximum) &&
+                      core.LastError().find("300,000")!=std::string::npos,"Explicit equipment budget rejection");
                 fs::remove(fullPair);
                 fs::remove(temp/"maximum.json");
                 auto snapshot=nlohmann::json::parse(std::ifstream(target));

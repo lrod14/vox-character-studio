@@ -20,6 +20,7 @@ follow the v1 layout below. Joint order and parents stay fixed. Absolute
 pivots use integer Hero RigPivot coordinates stored as floats. Rest rotations
 are zero. The ten standard sockets must retain their parent joints. Extra
 mounts such as socket_hair are allowed. Offsets and local rotations survive.
+Hero text must be valid UTF-8 without ASCII control characters.
 
 Only in the v2 LOD 0 record, bit 9 of the u16 index marks visible equipment.
 Bits 0 through 8 address the brick. Bits 10 through 15 are zero. Cuts remove
