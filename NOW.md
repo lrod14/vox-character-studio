@@ -1,10 +1,10 @@
-# NOW · v0.8.9 Fit refinement
+﻿# NOW · v0.8.10 Equipment library
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
-- **Base** — feat/v0.8.8-rig-inspection at ebcad24, PR #19.
-- **Goal** — Check rest-pose fit through gaps and move paired armor independently.
-- **Done when** — Sealed interiors block, arches pass, XYZ edits survive undo and both JSON paths.
-- **Branch** — feat/v0.8.9-fit-refinement · [#20](https://github.com/lrod14/vox-character-studio/pull/20)
-- **Skip** — PM queues row 9 library and reuse. No posed collision or runtime changes.
+- **Base** — feat/v0.8.9-fit-refinement at 961a003, PR #20.
+- **Goal** — Search and preview named equipment and confirm native VOX placement before Craft.
+- **Done when** — Distinguish two helmets, preview a weapon and round-trip its rigid draft.
+- **Branch** — feat/v0.8.10-equipment-library · draft
+- **Skip** — PM queues row 10 character creation. No posed collision or runtime changes.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
@@ -16,5 +16,3 @@
 - **Freeze** — Gemini Helium reviewed ef013cc. Gated XYZ and asymmetric offsets on 0.8.9, tightened schema and mask checks, expanded gap and corrupt-save regressions.
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
 - **Fit** — Preview and equip require face-connected exterior air. A face-sized opening vents a hollow shell. Neighbor overlap is advisory. Shared-depth saves keep their old layout.
-- **Hidden OpenGL captures** — [Asymmetric draft](docs/fit-xyz.png) and [equipped](docs/fit-xyz-worn.png). Hidden equip used a marked-saved draft. Native prompts remain unverified.
-- **Handoff** — PM queues row 9 library and reuse on #20. Keep socket offsets baked into geometry. Confirm import orientation, native scale and socket before acceptance.
