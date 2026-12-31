@@ -98,10 +98,12 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .measurement b { font-size: 18dp; }
 .measurement div { color: #b4c9e2; font-size: 13dp; margin-top: 3dp; }
 .dock {
-    bottom: 38dp; width: 398dp; height: 48dp; left: 50%; margin-left: -199dp;
+    bottom: 38dp; width: 536dp; height: 48dp; left: 50%; margin-left: -268dp;
     justify-content: center; font-size: 13dp; color: #c2cee0; border-radius: 24dp;
 }
-.dock .row { margin: 0 10dp; }
+.hint { position: absolute; left: 50%; margin-left: -252dp; width: 504dp; text-align: center;
+    bottom: 96dp; padding: 7dp 0; border-radius: 8dp; background-color: #200f1df5; color: #ff91a3; font-size: 14dp; }
+.dock .row { margin: 0 6dp; }
 .dock i { color: #9fb6d2; margin-right: 7dp; }
 .dock .vr { height: 18dp; margin: 0 9dp; }
 .dock button { padding: 0 8dp; border-radius: 16dp; height: 32dp; }

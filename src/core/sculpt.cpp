@@ -110,7 +110,19 @@ bool canErode(const StudioProject& p, Vec3i cell, Vec3i normal, uint8_t bone) {
 }
 
 Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptBrushState& brush,
-            const VisibilityTest& visible) {
+            const VisibilityTest& visible,StrokeFeedback* feedback=nullptr) {
+    auto reject=[&](Vec3i pos,const char* reason) {
+        if (!feedback) return;
+        feedback->rejected.insert(pos);
+        if (feedback->reason.empty()) feedback->reason=reason;
+    };
+    auto abortStroke=[&](const char* reason) {
+        if (feedback) {
+            feedback->reason=reason;
+            for (auto h:hits) feedback->rejected.insert(h.position);
+        }
+        return Stroke{};
+    };
     bool extrude=brush.active_tool==SculptTool::Extrude;
     bool smooth=brush.active_tool==SculptTool::SmoothErode;
     bool add=brush.active_tool==SculptTool::AddBrush || extrude;
@@ -119,11 +131,13 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
     bool erase=brush.active_tool==SculptTool::Erase;
     if ((!add && !smooth && !paint && !erase && brush.active_tool!=SculptTool::SubtractChisel) || n<1 || n>7) return {};
     auto overlay=std::ranges::find(p.layers,VoxelLayerKind::VoxelPaint,&VoxelLayer::kind);
-    if ((paint || erase) && (overlay==p.layers.end() || !overlay->visible || overlay->locked)) return {};
+    if ((paint || erase) && (overlay==p.layers.end() || !overlay->visible || overlay->locked))
+        return abortStroke("Show and unlock the paint layer");
     if (paint && std::ranges::find(p.material_lut,brush.active_material_id,&VoxelMaterialDef::id)==p.material_lut.end())
         return {};
     auto l=std::ranges::find(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind);
-    if (l==p.layers.end() || ((!paint && !erase) && (!l->visible || l->locked))) return {};
+    if (l==p.layers.end() || ((!paint && !erase) && (!l->visible || l->locked)))
+        return abortStroke("Show and unlock the sculpt layer");
     auto editable=[&](Surface s) {
         return s.layer && s.layer<=&*l && !s.layer->locked && !(s.voxel.flags&2);
     };
@@ -137,6 +151,7 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
     Stroke stroke;
     std::set<Vec3i> seen;
     size_t cuts=l->cuts.size(), count=p.bodyCells();
+    const auto slot=p.isPiece() ? StudioCore::PieceSlot(p) : Slot::Count;
     // All stamps see the same pre-gesture geometry. Count each target once.
     std::map<std::pair<Vec3i,Vec3i>,bool> visibility;
     int slices=(extrude || smooth || paint || erase) ? 1 : n;
@@ -144,11 +159,13 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
         auto a=hit.position, b=hit.adjacent;
         Vec3i normal{b.x-a.x,b.y-a.y,b.z-a.z};
         if (std::abs(normal.x)+std::abs(normal.y)+std::abs(normal.z)!=1) continue;
-        if (p.isPiece() && brush.equipmentSide && (a.x<0 ? -1 : 1)!=brush.equipmentSide) continue;
+        if (p.isPiece() && brush.equipmentSide && (a.x<0 ? -1 : 1)!=brush.equipmentSide) {
+            reject(a,"Switch sides or select Both"); continue;
+        }
         auto source=surface(p,a);
-        if (!editable(source)) continue;
+        if (!editable(source)) { reject(a,"Unlock this surface or edit the equipped piece"); continue; }
         auto opposite=brush.symmetry_x ? surface(p,mirror(a)) : Surface{};
-        if (brush.symmetry_x && !editable(opposite)) continue;
+        if (brush.symmetry_x && !editable(opposite)) { reject(a,"No editable opposite cell - turn off mirror"); continue; }
         // A large stamp cannot skip an empty or occluded column to reach
         // a disconnected coplanar surface beyond it.
         auto connected=[&](Vec3i pos) {
@@ -174,14 +191,19 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
             Vec3i pos{a.x+(normal.x ? d*normal.x : i),
                       a.y+(normal.y ? d*normal.y : normal.x ? i : j),
                       a.z+(normal.z ? d*normal.z : j)};
-            if (pos.y<0) continue;
             if ((paint || erase) && !seen.contains(pos) && !connected(pos)) continue;
             for (int side=0;side<=(brush.symmetry_x ? 1 : 0);++side) {
                 Vec3i cell=side ? mirror(pos) : pos;
-                if (p.isPiece() && brush.equipmentSide && (cell.x<0 ? -1 : 1)!=brush.equipmentSide) continue;
                 if (seen.contains(cell)) continue;
+                if (cell.y<0) { reject(cell,"Below ground - move up"); continue; }
+                if (slot!=Slot::Count && !StudioCore::PieceVolume(slot,brush.equipmentSide).contains(cell)) {
+                    reject(cell,StudioCore::PieceVolume(slot).contains(cell) ? "Switch sides or select Both" :
+                           "Outside slot - move inward or reduce brush size");
+                    continue;
+                }
                 auto current=surface(p,cell);
-                if (add ? current.layer!=nullptr : !editable(current)) continue;
+                if (add && current.layer) { reject(cell,"Occupied - choose an open face"); continue; }
+                if (!add && !editable(current)) continue;
                 Vec3i outward{side ? -normal.x : normal.x,normal.y,normal.z};
                 if ((paint || erase) && cell!=(side ? mirror(a) : a)) {
                     Vec3i front{cell.x+outward.x,cell.y+outward.y,cell.z+outward.z};
@@ -193,14 +215,17 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
                     // Each destination needs its own backing face. Never span gaps.
                     Vec3i base{cell.x-outward.x,cell.y-outward.y,cell.z-outward.z};
                     auto support=surface(p,base);
-                    if (!editable(support)) continue;
+                    if (!editable(support)) { reject(cell,"Extrude needs a backing face - use Add"); continue; }
                     voxel=visibleVoxel(support,base);
                 } else if (add) {
                     voxel=side ? visibleVoxel(opposite,mirror(a)) : visibleVoxel(source,a);
                 }
-                if (p.isPiece() && !StudioCore::PieceCell(StudioCore::PieceSlot(p),cell,voxel.bone_id)) continue;
+                if (slot!=Slot::Count && !StudioCore::PieceCell(slot,cell,voxel.bone_id)) {
+                    reject(cell,"Wrong rigid bone - stay on the same limb"); continue;
+                }
                 auto previous=overlay!=p.layers.end() ? cellAt(*overlay,cell) : PackedVoxel{};
-                if (previous.material_id && (!overlay->visible || overlay->locked || (previous.flags&2))) return {};
+                if (previous.material_id && (!overlay->visible || overlay->locked || (previous.flags&2)))
+                    return abortStroke("Show and unlock existing paint");
                 if (paint && (previous.material_id ? previous : current.voxel).material_id==brush.active_material_id)
                     continue;
                 seen.insert(cell);
@@ -218,7 +243,8 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
                 }
                 bool mask=!add && current.layer!=&*l;
                 if ((mask && ++cuts>p.shellBudget()) ||
-                    (add && ++count>p.shellBudget())) return {};
+                    (add && ++count>p.shellBudget()))
+                    return abortStroke("Cell limit - undo edits or reduce the stroke");
                 if (add) voxel.color_jitter=detail::jitterAt(cell);
                 stroke.edits.emplace_back(l-p.layers.begin(),cell,voxel,add,mask);
             }
@@ -233,12 +259,21 @@ std::vector<Vec3i> CommandHistory::Preview(const StudioProject& p, CellHit hit, 
 }
 
 std::vector<Vec3i> CommandHistory::PreviewStroke(const StudioProject& p,std::span<const CellHit> hits,
-                                                  const SculptBrushState& brush,const VisibilityTest& visible) {
+                                                  const SculptBrushState& brush,const VisibilityTest& visible,
+                                                  StrokeFeedback* feedback) {
+    if (feedback) *feedback={};
     std::vector<Vec3i> cells;
     if (brush.active_tool==SculptTool::Eyedropper && !hits.empty()) return {hits.front().position};
-    const auto stroke=plan(p,hits,brush,visible);
+    const auto stroke=plan(p,hits,brush,visible,feedback);
     for (const auto& edit:stroke.edits)
         if (cells.empty() || cells.back()!=edit.Position()) cells.push_back(edit.Position());
+    if (feedback) {
+        for (auto c:cells) feedback->rejected.erase(c);
+        if (cells.empty() && feedback->rejected.empty() && !hits.empty()) {
+            feedback->rejected.insert(hits.front().position);
+            feedback->reason="No change - check material, paint or exposed faces";
+        }
+    }
     return cells;
 }
 

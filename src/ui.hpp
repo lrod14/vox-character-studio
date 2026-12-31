@@ -30,6 +30,7 @@ public:
     void Project(const StudioProject& project, std::string status);
     void SelectMaterial(const StudioProject&, int index);
     bool ApplySliders(VoxelMaterialDef&);
+    void Workspace(bool ortho,bool volume,const std::string& hint);
     void Status(std::string message);
     void Controls(const ViewControls& controls);
     void PositionRuler(Ruler r, float dp, int height);
@@ -59,7 +60,8 @@ private:
     std::string bridgeZone, rigStatus="Checking rig";
     int undoCount{}, redoCount{};
     int sockets{}, materials{}, equipped{};
-    std::string frameStats;
+    bool ortho=false,volume=false;
+    std::string hint,frameStats;
     std::vector<std::string> swatches, worn;
     std::array<int,kSlots.size()> variants{};
     std::array<int,8> sliders{}, previous{};

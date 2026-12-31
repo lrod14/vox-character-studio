@@ -3,7 +3,7 @@
 - **Base** — feat/v0.8.4-continuous-strokes at 1cbf87c, PR #14.
 - **Goal** — Pan in the view plane, focus a cell, use orthographic views and see slot limits before editing.
 - **Done when** — Frame a weapon tip, verify edge picks with guides on and off in both projections, explain rejected cells before drawing.
-- **Branch / PR** — feat/v0.8.5-workspace-controls · draft
+- **Branch / PR** — feat/v0.8.5-workspace-controls · [#16](https://github.com/lrod14/vox-character-studio/pull/16)
 - **Skip for now** — PM queues row 5 materials. Runtime and engine integration remain separate.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.

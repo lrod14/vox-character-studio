@@ -331,9 +331,12 @@
         <div class="mark" style="top:90%"/><div class="mark last"/>
         <div class="measurement"><b>{{meters}}</b><div>{{units}} at LOD 0</div></div>
     </div>
+    <div class="hint" data-if="hint != ''">{{hint}}</div>
     <div class="dock row">
         <div class="row"><i>&#xE7AD;</i><span data-if="panel != 3">Drag to orbit</span><span data-if="panel == 3">Alt + drag</span></div>
-        <div class="row"><i>&#xE8A3;</i><span>Scroll to zoom</span></div>
+        <div class="row"><span>RMB pan &#183; F focus</span></div>
+        <button data-class-chosen="ortho" data-event-click="action('projection')"><span data-if="ortho">Ortho &#183; O</span><span data-if="!ortho">Perspective &#183; O</span></button>
+        <button data-if="craft" data-class-chosen="volume" data-event-click="action('volume')"><span>Bounds &#183; V</span></button>
         <div class="vr"/>
         <button data-event-click="action('reset')"><i>&#xE72C;</i><span>Reset view</span></button>
     </div>

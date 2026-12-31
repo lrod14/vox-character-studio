@@ -254,6 +254,17 @@ public:
     virtual void Undo(StudioProject& project) = 0;
 };
 
+struct CellVolume {
+    Vec3i low, high; // Half-open cell coordinates
+    bool contains(Vec3i p) const {
+        return p.x>=low.x && p.x<high.x && p.y>=low.y && p.y<high.y && p.z>=low.z && p.z<high.z;
+    }
+};
+struct StrokeFeedback {
+    std::set<Vec3i> rejected;
+    std::string reason;
+};
+
 struct CellHit {
     Vec3i position, adjacent;
     bool operator==(const CellHit&) const = default;
@@ -277,7 +288,8 @@ public:
     void MarkSaved() { dirty=false; }
     static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
     static std::vector<Vec3i> PreviewStroke(const StudioProject&,std::span<const CellHit>,
-                                            const SculptBrushState&,const VisibilityTest& visible={});
+                                            const SculptBrushState&,const VisibilityTest& visible={},
+                                            StrokeFeedback* feedback=nullptr);
     bool ApplyStroke(StudioProject&,std::span<const CellHit>,const SculptBrushState&,
                      const VisibilityTest& visible={});
     bool Fill(StudioProject&,CellHit,const SculptBrushState&,const VisibilityTest& visible={});
@@ -339,6 +351,7 @@ class StudioCore {
 public:
     // 0 is empty, 1 and 2 select the catalog variants, 3 indicates unavailable.
     static Slot PieceSlot(const StudioProject&);
+    static CellVolume PieceVolume(Slot,int side=0);
     static bool PieceCell(Slot,Vec3i,uint8_t bone);
     StudioProject CreatePiece(const StudioProject&,Slot,int clearance=2,int width=0,bool blank=false);
     StudioProject EditEquipped(const StudioProject&,Slot);

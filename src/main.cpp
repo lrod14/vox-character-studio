@@ -134,7 +134,38 @@ class Workstation {
     double lastX{}, lastY{};
     std::optional<BrushPath> path;
     VisibilityTest visible=[this](CellHit face){return viewport->Visible(face);};
-    bool previewDirty=false;
+    bool previewDirty=false, showVolume=true;
+    std::string brushHint;
+
+    void previewStroke(std::span<const CellHit> hits) {
+        StrokeFeedback feedback;
+        auto stamp=brush;
+        if (controls.strokeMode==2) stamp.brush_size_voxels=1;
+        auto cells=history.PreviewStroke(project,hits,stamp,visible,&feedback);
+        viewport->SetBrushPreview(brush,cells,feedback.rejected);
+        brushHint=feedback.rejected.empty() ? "" :
+            std::to_string(feedback.rejected.size())+" rejected / "+feedback.reason;
+    }
+    void frameCell(Vec3i c) {
+        auto s=project.voxelMeters();
+        camera.target_m={(c.x+.5f)*s,(c.y+.5f)*s,(c.z+.5f)*s};
+        camera.distance_m=std::min(camera.distance_m,64*s);
+        controls.focus=-1;
+        controls.spin=false;
+        ui.Controls(controls);
+    }
+    void frameVolume() {
+        auto [a,b]=core.PieceVolume(Slot(controls.slot),controls.equipmentSide);
+        float s=project.voxelMeters();
+        camera.target_m={(a.x+b.x)*s/2,(a.y+b.y)*s/2,(a.z+b.z)*s/2};
+        camera.distance_m=3.3f*s*std::max({b.x-a.x,b.y-a.y,b.z-a.z});
+        camera.orthographic=true;
+        camera.yaw_deg=-24;
+        camera.pitch_deg=14;
+        showVolume=true;
+        controls.spin=false;
+        ui.Controls(controls);
+    }
 
     void extendStroke(double x,double y) {
         int w,h;
@@ -287,7 +318,7 @@ class Workstation {
     void pieceView(float angle) {
         if (!author) { focus(0); camera.yaw_deg=angle; return; }
         Vec3i lo{400,400,400},hi{-400,-400,-400};
-        for (auto& [p,v]:BuildLodPreview(project,LodTier::Lod0_2_5cm).cells) {
+        for (auto p:viewport->PickableCells()) {
             if (controls.equipmentSide && controls.equipmentSide!=(p.x<0 ? -1 : 1)) continue;
             lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
             hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
@@ -296,7 +327,7 @@ class Workstation {
         float scale=kHeroVoxelMeters;
         camera.target_m={(lo.x+hi.x+1)*scale/2,(lo.y+hi.y+1)*scale/2,(lo.z+hi.z+1)*scale/2};
         camera.distance_m=std::max(.55f,scale*std::max({hi.x-lo.x,hi.y-lo.y,hi.z-lo.z})*3.7f);
-        camera.pitch_deg=4;
+        camera.pitch_deg=camera.orthographic ? 0.f : 4.f;
         camera.yaw_deg=angle;
         controls.spin=false;
         controls.focus=-1;
@@ -349,6 +380,29 @@ class Workstation {
     }
 
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
+        if (action=="projection") {
+            camera.orthographic=!camera.orthographic;
+            return ui.Status("4 Front / 5 Side / 6 Top / 7 Back / O Toggle projection");
+        }
+        if (action=="volume" && author) {
+            showVolume=!showVolume;
+            return ui.Status(showVolume ? "Blue box / B frames the slot" : "Bounds hidden / B frames the slot");
+        }
+        if (action=="framevolume" && author) return frameVolume();
+        if (action=="focuscell") {
+            if (!controls.lod && !context->IsMouseInteracting() && glfwGetWindowAttrib(window,GLFW_HOVERED))
+                if (auto h=pick()) return frameCell(h->position);
+            return ui.Status("Hover a visible LOD 0 cell and press F");
+        }
+        if (action.starts_with("axis")) {
+            camera.orthographic=true;
+            camera.yaw_deg=action=="axis5" ? 90.f : action=="axis7" ? 180.f : 0.f;
+            camera.pitch_deg=action=="axis6" ? 90.f : 0.f;
+            controls.spin=false;
+            ui.Controls(controls);
+            return ui.Status("Orthographic / O returns to perspective");
+        }
+        if (action=="reset") camera.orthographic=false;
         if (action=="library") {
             auto path=desktop::chooseFile(window,false,false,false,true);
             if (path.empty()) return;
@@ -593,6 +647,55 @@ class Workstation {
         camera.yaw_deg=-12;
     }
 
+    void checkWorkspace() {
+        auto grid=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+        Vec3i tip=grid.begin()->first;
+        for (auto [p,v]:grid)
+            if (p.y<tip.y || (p.y==tip.y && p.z>tip.z)) tip=p;
+        dispatch("axis4");
+        frameCell(tip);
+        auto focused=camera;
+        int w,h;
+        glfwGetWindowSize(window,&w,&h);
+        CellHit front{tip,{tip.x,tip.y,tip.z+1}};
+        for (int guides=0;guides<2;++guides) {
+            for (bool ortho:{false,true}) for (float zoom:{1.f,.55f}) {
+                camera=focused;
+                camera.orthographic=ortho;
+                camera.distance_m*=zoom;
+                viewport->SetCamera(camera);
+                if (!viewport->Visible(front)) throw std::runtime_error("Hidden weapon tip.");
+                // Probe just inside and outside the bottom silhouette at the front plane.
+                float distance=camera.distance_m/project.voxelMeters()-(ortho ? 0.f : .5f);
+                float pixel=h/(2*std::tan(14.f*3.14159265f/180)*distance);
+                for (float edge:{.48f,.52f}) {
+                    float v=.5f+edge*pixel/h;
+                    auto hit=viewport->PickCell(.5f,v);
+                    if (hit!=viewport->PickCell(.5f,v,true) || (edge<.5f ? hit!=front : bool(hit)))
+                        throw std::runtime_error("Weapon edge pick mismatch.");
+                }
+                viewport->Pan(camera,83,-57,h);
+                viewport->SetCamera(camera);
+                if (viewport->PickCell(.5f+83.f/w,.5f-57.f/h)!=front)
+                    throw std::runtime_error("Pan lost the weapon tip.");
+            }
+            for (auto action:{"axis5","axis6","axis7"}) {
+                camera=focused;
+                dispatch(action);
+                viewport->Pan(camera,-67,39,h);
+                viewport->SetCamera(camera);
+                auto face=viewport->PickCell(.5f-67.f/w,.5f+39.f/h);
+                if (!face || face!=viewport->PickCell(.5f-67.f/w,.5f+39.f/h,true) || !viewport->Visible(*face))
+                    throw std::runtime_error("Axis view pan or face visibility mismatch.");
+            }
+            dispatch("guide");
+        }
+        camera=focused;
+        viewport->SetCamera(camera);
+        logFile<<"Weapon tip "<<tip.x<<","<<tip.y<<","<<tip.z
+               <<" / both projections, two zooms, guides on/off, inside/outside and pan passed.\n";
+    }
+
     void checkStrokes() {
         using Clock=std::chrono::steady_clock;
         auto elapsed=[](auto start){return std::chrono::duration<double,std::micro>(Clock::now()-start).count();};
@@ -709,12 +812,12 @@ class Workstation {
             if (a.path) a.extendStroke(x,y);
             if (a.dragging) {
                 a.camera.yaw_deg -= float(x-a.lastX)*.35f;
-                a.camera.pitch_deg = std::clamp(a.camera.pitch_deg+float(y-a.lastY)*.3f,-55.f,82.f);
+                a.camera.pitch_deg = std::clamp(a.camera.pitch_deg+float(y-a.lastY)*.3f,-89.f,90.f);
             }
             if (a.panning) {
                 int width,height;
                 glfwGetWindowSize(w,&width,&height);
-                a.camera.target_m.y += float(y-a.lastY)*a.camera.distance_m*.5f / std::max(1,height);
+                a.viewport->Pan(a.camera,float(x-a.lastX),float(y-a.lastY),height);
             }
             a.lastX = x; a.lastY = y;
         });
@@ -768,13 +871,13 @@ class Workstation {
             }
             a.dragging = button == GLFW_MOUSE_BUTTON_LEFT;
             a.panning = button == GLFW_MOUSE_BUTTON_RIGHT;
-            if (a.dragging && a.controls.spin) a.dispatch("spin");
+            if ((a.dragging || a.panning) && a.controls.spin) a.dispatch("spin");
         });
         glfwSetScrollCallback(window, [](GLFWwindow* w, double, double y) {
             auto& a = app(w);
             if (a.path || a.context->IsMouseInteracting()) return;
             float size = a.viewport->FramingHeight();
-            a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),.22f*size,7.f*size);
+            a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),12.f*a.project.voxelMeters(),7.f*size);
         });
         glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
             if (action != GLFW_PRESS) return;
@@ -790,6 +893,11 @@ class Workstation {
                 if (key == GLFW_KEY_S) a.pending = "save";
             } else {
                 if (key>=GLFW_KEY_F1 && key<=GLFW_KEY_F4) a.pending="lod"+std::to_string(key-GLFW_KEY_F1);
+                if (key == GLFW_KEY_F) a.pending="focuscell";
+                if (key == GLFW_KEY_O) a.pending="projection";
+                if (key == GLFW_KEY_V && a.author) a.pending="volume";
+                if (key == GLFW_KEY_B && a.author) a.pending="framevolume";
+                if (key>=GLFW_KEY_4 && key<=GLFW_KEY_7) a.pending="axis"+std::to_string(key-GLFW_KEY_0);
                 if (key == GLFW_KEY_R) a.pending = "reset";
                 if (key == GLFW_KEY_1) a.pending = "body";
                 if (key == GLFW_KEY_2) a.pending = "torso";
@@ -895,6 +1003,26 @@ public:
                     }
                     camera.pitch_deg=camera.yaw_deg=0;
                 }
+                if (captureMode && option==L"--craft2-limits") {
+                    auto grid=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+                    auto tip=std::ranges::max_element(grid,{},[](auto& e){return e.first.z;})->first;
+                    while (tip.z<79) {
+                        auto next=tip;
+                        ++next.z;
+                        if (!history.Apply(project,{tip,next},SculptTool::AddBrush))
+                            throw std::runtime_error("Could not reach slot edge.");
+                        tip=next;
+                    }
+                    refreshSculpt("Chest / Add near front limit");
+                    if (controls.mirror) dispatch("mirror");
+                    dispatch("size3");
+                    frameCell(tip);
+                    camera.target_m.z+=.5f*project.voxelMeters();
+                    camera.yaw_deg=55;
+                    camera.pitch_deg=18;
+                    camera.orthographic=true;
+                }
+                if (captureMode && option==L"--craft7-volume") frameVolume();
                 if (option.ends_with(L"side")) pieceView(90);
                 if (option.ends_with(L"back")) pieceView(180);
                 if (option.ends_with(L"front")) pieceView(0);
@@ -958,8 +1086,11 @@ public:
             state.show_scale_ruler = controls.ruler;
             state.show_voxel_edges = controls.edges;
             state.bloom = controls.bloom;
+            state.volume.reset();
+            if (author && showVolume) state.volume=core.PieceVolume(Slot(controls.slot),controls.equipmentSide);
             viewport->SetCamera(camera);
             viewport->SetViewportState(state);
+            if (captureMode && !warmed && !frames && input==L"--craft7-workspace") checkWorkspace();
             if (captureMode && !warmed && !frames && (input==L"--craft-all-stroke" || input==L"--craft-all2-stroke-edit"))
                 checkStrokes();
             if (captureMode && !warmed && !frames && input==L"--craft-all2-pick-edit") {
@@ -979,16 +1110,22 @@ public:
             std::optional<CellHit> hit;
             if (!controls.lod && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
+            if (input==L"--craft2-limits" && !capture.empty()) {
+                hit=viewport->PickCell(.5f,.5f);
+                if (!hit || hit->adjacent.z!=80) throw std::runtime_error("Expected chest front face.");
+            }
             pollRig();
             if (path) {
-                if (previewDirty) viewport->SetBrushPreview(brush,history.PreviewStroke(project,path->hits,brush,visible));
+                if (previewDirty) previewStroke(path->hits);
                 previewDirty=false;
-            } else if (!controls.lod && marker && !hit) {
+            } else if (hit) previewStroke({&*hit,1});
+            else if (!controls.lod && marker) {
                 SculptBrushState warning;
                 warning.active_tool=SculptTool::SubtractChisel;
                 viewport->SetBrushPreview(warning,{*marker});
-            } else viewport->SetBrushPreview(brush,hit ? (controls.strokeMode==2 ? std::vector<Vec3i>{hit->position} :
-                history.PreviewStroke(project,{&*hit,1},brush,visible)) : std::vector<Vec3i>{});
+            } else viewport->SetBrushPreview(brush,{});
+            if (!path && !hit) brushHint.clear();
+            ui.Workspace(camera.orthographic,showVolume,brushHint);
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);
             ui.History(history);

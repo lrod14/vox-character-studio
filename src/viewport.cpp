@@ -100,7 +100,7 @@ class Viewport final : public WorkstationViewport {
         }
         return id;
     }
-    std::vector<Vec3i> targets;
+    std::vector<Vec3i> targets, rejected;
     bool subtract{};
     int width = 1, height = 1;
     float cellSize=kBaseVoxelSizeMeters;
@@ -110,13 +110,30 @@ class Viewport final : public WorkstationViewport {
     glm::vec3 eye{}, light = glm::normalize(glm::vec3(.65f,.92f,.80f));
     glm::mat4 view{}, projection{};
 
+    static constexpr float halfFov=glm::radians(14.f);
+    static glm::mat3 basis(const CameraOrbitState& c) {
+        float pitch=glm::radians(c.pitch_deg), yaw=glm::radians(c.yaw_deg);
+        auto snap=[](float x){return std::abs(x)<1e-6f ? 0.f : x;};
+        glm::vec3 right(snap(std::cos(yaw)),0,-snap(std::sin(yaw)));
+        glm::vec3 back(-right.z*snap(std::cos(pitch)),std::sin(pitch),right.x*snap(std::cos(pitch)));
+        return {right,glm::cross(back,right),back};
+    }
+    void Pan(CameraOrbitState& c,float dx,float dy,int windowHeight) const override {
+        auto delta=basis(c)*glm::vec3(-dx,dy,0)*(2*c.distance_m*std::tan(halfFov)/std::max(1,windowHeight));
+        c.target_m.x+=delta.x;
+        c.target_m.y+=delta.y;
+        c.target_m.z+=delta.z;
+    }
     void updateCamera() {
-        float pitch = glm::radians(orbit.pitch_deg), yaw = glm::radians(orbit.yaw_deg);
         auto t = orbit.target_m;
         glm::vec3 target{t.x,t.y,t.z};
-        eye = target + orbit.distance_m * glm::vec3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch));
-        view = glm::lookAt(eye,target,{0,1,0});
-        projection = glm::perspective(glm::radians(28.f),float(width)/height,.002f,frameHeight*20.f);
+        auto axes=basis(orbit);
+        // Orthographic zoom changes the window, never the near plane.
+        eye=target+axes[2]*(orbit.orthographic ? frameHeight*8 : orbit.distance_m);
+        view=glm::mat4(glm::transpose(axes))*glm::translate(glm::mat4(1.f),-eye);
+        float aspect=float(width)/height, h=orbit.distance_m*std::tan(halfFov);
+        projection=orbit.orthographic ? glm::ortho(-h*aspect,h*aspect,-h,h,.002f,frameHeight*20.f)
+                                      : glm::perspective(2*halfFov,aspect,.002f,frameHeight*20.f);
     }
 
     void draw(GLuint id, const glm::mat4& transform) {
@@ -230,12 +247,13 @@ public:
     }
 
     std::optional<CellHit> PickCell(float u,float v,bool reference=false) const override {
-        auto ray = glm::inverse(projection*view)*glm::vec4(2*u-1,1-2*v,0,1);
-        auto direction = glm::normalize(glm::vec3(ray)/ray.w-eye);
+        auto axes=glm::transpose(glm::mat3(view));
+        auto offset=axes*glm::vec3((2*u-1)/projection[0][0],(1-2*v)/projection[1][1],0);
+        auto direction=orbit.orthographic ? -axes[2] : glm::normalize(offset-axes[2]);
         for (int axis=0;axis<3;++axis)
             if (std::abs(direction[axis])<1e-8f) direction[axis]=1e-8f;
         auto inv = 1.f/direction;
-        auto origin = eye/cellSize;
+        auto origin = (orbit.orthographic ? eye+offset : eye)/cellSize;
         float best = 1e10f;
         std::optional<CellHit> hit;
         size_t winner=visibleCells.size();
@@ -244,7 +262,7 @@ public:
             auto a=(glm::vec3(pos.x,pos.y,pos.z)-origin)*inv;
             auto lo=glm::min(a,a+inv), hi=glm::max(a,a+inv);
             float t=std::max({lo.x,lo.y,lo.z});
-            if (t<0 || t>best || (t==best && index>=winner) || t>std::min({hi.x,hi.y,hi.z})) return;
+            if (t*cellSize*glm::dot(direction,-axes[2])<.002f || t>best || (t==best && index>=winner) || t>std::min({hi.x,hi.y,hi.z})) return;
             winner=index;
             best=t;
             auto adjacent=pos;
@@ -269,6 +287,7 @@ public:
         } else if (!nodes.empty()) visit(visit,0);
         return hit;
     }
+    std::span<const Vec3i> PickableCells() const override { return visibleCells; }
     bool Visible(CellHit face) const override {
         auto [cell,out]=face;
         glm::vec3 center=glm::vec3(cell.x,cell.y,cell.z)+.5f;
@@ -279,9 +298,11 @@ public:
         return hit && *hit==face;
     }
     float SampleStep() const override {
-        return std::clamp(.2f*height*projection[1][1]*cellSize/orbit.distance_m,.125f,1.f);
+        return std::clamp(.2f*height*projection[1][1]*cellSize/(orbit.orthographic ? 1.f : orbit.distance_m),.125f,1.f);
     }
-    void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells) override {
+    void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells,
+                         const std::set<Vec3i>& denied) override {
+        rejected.assign(denied.begin(),denied.end());
         targets=cells;
         subtract=brush.active_tool==SculptTool::SubtractChisel || brush.active_tool==SculptTool::Erase ||
                  brush.active_tool==SculptTool::SmoothErode;
@@ -407,28 +428,43 @@ public:
         draw(surface,projection*view);
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         if (state.bloom && (emitters & visibleMaterials).any()) drawBloom();
-        if (!targets.empty()) {
+        if (!targets.empty() || !rejected.empty() || state.volume) {
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_CULL_FACE);
             glUseProgram(wire);
             matrix(wire,"viewProj",projection*view);
             glUniform1f(glGetUniformLocation(wire,"characterSize"),cellSize);
             glUniform2f(glGetUniformLocation(wire,"screen"),float(width),float(height));
-            glUniform1i(glGetUniformLocation(wire,"subtracting"),subtract);
-            constexpr size_t batch=54;
-            for (size_t start=0;start<targets.size();start+=batch) {
-                int count=int(std::min(batch,targets.size()-start));
-                std::array<GLfloat,batch*3> coords;
-                for (int i=0;i<count;++i) {
-                    auto c=targets[start+i];
-                    coords[3*i]=float(c.x);
-                    coords[3*i+1]=float(c.y);
-                    coords[3*i+2]=float(c.z);
-                }
-                glUniform1i(glGetUniformLocation(wire,"cellCount"),count);
-                glUniform3fv(glGetUniformLocation(wire,"cells[0]"),count,coords.data());
-                glDrawArraysInstanced(GL_TRIANGLES,0,72,2*count);
+            auto style=[&](glm::vec3 tint,glm::vec3 extent) {
+                glUniform3fv(glGetUniformLocation(wire,"ink"),1,glm::value_ptr(tint));
+                glUniform3fv(glGetUniformLocation(wire,"extent"),1,glm::value_ptr(extent));
+            };
+            if (state.volume) {
+                auto [a,b]=*state.volume;
+                style({.36f,.69f,1.f},{float(b.x-a.x),float(b.y-a.y),float(b.z-a.z)});
+                glUniform1i(glGetUniformLocation(wire,"cellCount"),1);
+                glUniform3f(glGetUniformLocation(wire,"cells[0]"),float(a.x),float(a.y),float(a.z));
+                glDrawArraysInstanced(GL_TRIANGLES,0,72,2);
             }
+            auto boxes=[&](const std::vector<Vec3i>& targets,glm::vec3 tint) {
+                style(tint,glm::vec3(1));
+                constexpr size_t batch=54;
+                for (size_t start=0;start<targets.size();start+=batch) {
+                    int count=int(std::min(batch,targets.size()-start));
+                    std::array<GLfloat,batch*3> coords;
+                    for (int i=0;i<count;++i) {
+                        auto c=targets[start+i];
+                        coords[3*i]=float(c.x);
+                        coords[3*i+1]=float(c.y);
+                        coords[3*i+2]=float(c.z);
+                    }
+                    glUniform1i(glGetUniformLocation(wire,"cellCount"),count);
+                    glUniform3fv(glGetUniformLocation(wire,"cells[0]"),count,coords.data());
+                    glDrawArraysInstanced(GL_TRIANGLES,0,72,2*count);
+                }
+            };
+            boxes(targets,subtract ? glm::vec3(1,.55,.21) : glm::vec3(.16,1,.87));
+            boxes(rejected,{1,.12f,.34f});
         }
         glBindTextureUnit(0,0);
         glBindVertexArray(0);
