@@ -25,6 +25,7 @@ b, .brand, .heading, .name { font-weight: bold; }
 .logo .left { background-color: #45c8fa; top: 14dp; left: 1dp; transform: skewY(30deg); }
 .logo .right { background-color: #3385ed; top: 14dp; left: 17dp; transform: skewY(-30deg); }
 .brand { font-size: 19dp; }
+.grid { margin-left: 12dp; color: #91daff; background-color: #193550; }
 .version { font-size: 12dp; color: #9bb0cf; margin: 4dp 0 0 10dp; }
 .vr { width: 1dp; height: 22dp; background-color: #394559; margin: 0 20dp; }
 button {
@@ -63,6 +64,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
     font-size: 17dp;
 }
 .heading i { color: #75d9ff; font-size: 18dp; }
+.name.preview { margin-top: 16dp; }
 .name { font-size: 18dp; margin-bottom: 5dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .muted { color: #9cadc6; font-size: 13dp; }
 .dim { color: #92a3bc; margin-left: 4dp; font-size: 13dp; }

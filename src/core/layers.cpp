@@ -120,6 +120,7 @@ bool StudioCore::ExportLayerJson(const StudioProject& p,size_t index,size_t sock
     // patch and subtraction masks remain in the source project.
     auto& layer=p.layers[index];
     auto part=detail::baseProject(p.height_voxels);
+    part.grid=p.grid;
     part.asset_category="modular_part";
     part.asset_name=layer.name;
     part.base_source=BaseAssetSource::LoadedProject;

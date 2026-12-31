@@ -62,6 +62,9 @@ class Workstation {
     CommandHistory history;
     SculptBrushState brush{SculptTool::AddBrush,1,BrushShape::Cube,false};
     StudioProject project;
+    std::optional<StudioProject> classic;
+    ViewControls classicControls;
+    CameraOrbitState classicCamera;
     StudioUI ui;
     std::unique_ptr<WorkstationViewport> viewport;
     StudioViewportState state;
@@ -76,6 +79,7 @@ class Workstation {
     std::optional<VoxelMaterialDef> previewMaterial;
 
     void updateSliders(bool finish) {
+        if (classic) return;
         auto value=previewMaterial ? *previewMaterial : project.material_lut.at(materialIndex);
         if (ui.ApplySliders(value)) {
             previewMaterial=value;
@@ -106,7 +110,7 @@ class Workstation {
         controls.focus = index;
         marker.reset();
         camera.target_m.x=camera.target_m.z=0;
-        auto height = project.height_voxels*kBaseVoxelSizeMeters;
+        auto height = project.height_voxels*project.voxelMeters();
         // Leave room for swapping headwear without moving the camera on equip.
         bool headwear = core.GetHeadItem(project) != HeadItem::Unsupported;
         camera.target_m.y = height * (index == 0 ? .452f : index == 1 ? .665f : headwear ? .94f : .92f);
@@ -183,7 +187,41 @@ class Workstation {
         ui.Project(project,message);
     }
 
+    void toggleGrid() {
+        // Only exchange the displayed model. History, brush and material
+        // selection remain bound to the parked Classic project.
+        if (!classic) {
+            auto hero=core.CreateHeroPreview();
+            glfwSetWindowTitle(window,"Voxel Character Studio - Hero Grid Preview");
+            classic.emplace(std::move(project));
+            classicControls=controls;
+            classicCamera=camera;
+            project=std::move(hero);
+            controls={};
+            controls.panel=1;
+            upload();
+            ui.Project(project,"Hero Grid preview");
+            reset();
+        } else {
+            glfwSetWindowTitle(window,"Voxel Character Studio - Classic v0.5");
+            project=std::move(*classic);
+            classic.reset();
+            controls=classicControls;
+            camera=classicCamera;
+            upload();
+            ui.Project(project,"Classic project restored");
+            ui.Controls(controls);
+        }
+    }
+
     void dispatch(std::string action) {
+        if (action=="grid") return toggleGrid();
+        if (classic && !action.starts_with("lod") && !action.starts_with("light") &&
+            action!="viewport" && action!="rig" && action!="reset" && action!="body" &&
+            action!="torso" && action!="face" && action!="ruler" && action!="edges" && action!="spin") {
+            ui.Status("Preview only - return to Classic to edit, open or save");
+            return;
+        }
         if (action.starts_with("lod")) {
             controls.lod=action.at(3)-'0';
             marker.reset();
@@ -210,8 +248,8 @@ class Workstation {
             if (!marker) return;
             controls.spin=false;
             controls.focus=-1;
-            camera.target_m={(marker->x+.5f)*kBaseVoxelSizeMeters,(marker->y+.5f)*kBaseVoxelSizeMeters,
-                             (marker->z+.5f)*kBaseVoxelSizeMeters};
+            camera.target_m={(marker->x+.5f)*project.voxelMeters(),(marker->y+.5f)*project.voxelMeters(),
+                             (marker->z+.5f)*project.voxelMeters()};
             camera.distance_m=.95f;
         } else if (action=="layers" || action=="viewport" || action=="rig") {
             marker.reset();
@@ -439,7 +477,8 @@ public:
     void run(RenderInterface_GL3& renderer, const fs::path& capture, const fs::path& input) {
         captureMode = !capture.empty();
         replace(core.CreateDefaultPlaceholderProject(),"Ready");
-        if (!input.empty()) openPath(input);
+        if (input==L"--hero") toggleGrid();
+        else if (!input.empty()) openPath(input);
         int width = 0, height = 0, frames = 0;
         float dp = 1;
         double previous = glfwGetTime(), start = previous;
@@ -451,7 +490,10 @@ public:
                           glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS);
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
             if (!dropped.empty()) {
-                try { openPath(std::exchange(dropped,{})); }
+                if (classic) {
+                    dropped.clear();
+                    ui.Status("Return to Classic before opening a file");
+                } else try { openPath(std::exchange(dropped,{})); }
                 catch (const std::exception& e) { desktop::error(window,e.what()); }
             }
             int w,h;
@@ -544,7 +586,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
-    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - M4 Runtime",nullptr,nullptr);
+    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - Classic v0.5",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);

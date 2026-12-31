@@ -31,7 +31,7 @@ void reduce(detail::Grid& cells,int shift,const std::array<int,256>& priority,bo
 LodPreview detail::buildLod(const StudioProject& p, LodTier tier,bool legacyDirect) {
     detail::require(tier<LodTier::Count,"Invalid preview LOD.");
     const int shift=int(tier);
-    LodPreview result{kBaseVoxelSizeMeters*(1<<shift),p.height_voxels*kBaseVoxelSizeMeters,{}};
+    LodPreview result{p.voxelMeters()*(1<<shift),p.height_voxels*p.voxelMeters(),{}};
     auto& cells=result.cells;
     for (const auto& layer:p.layers) if (layer.visible) {
         for (auto pos:layer.cuts) cells.erase(pos);
@@ -51,7 +51,7 @@ LodPreview detail::buildLod(const StudioProject& p, LodTier tier,bool legacyDire
     // Keep the turntable and camera tied to the authored bounds at every tier.
     for (const auto& [pos,v]:cells)
         result.framing_height_m=std::max(result.framing_height_m,
-            3*kBaseVoxelSizeMeters*std::max(std::abs(pos.x+.5f),std::abs(pos.z+.5f)));
+            3*p.voxelMeters()*std::max(std::abs(pos.x+.5f),std::abs(pos.z+.5f)));
     if (!shift) return result;
 
     std::array<int,256> priority{};

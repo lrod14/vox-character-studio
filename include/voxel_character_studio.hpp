@@ -18,6 +18,10 @@ constexpr float kBaseVoxelSizeCm = 2.5f;
 constexpr float kBaseVoxelSizeMeters = 0.025f;
 constexpr uint16_t kDefaultHumanHeightVoxels = 70; // 70 * 2.5 cm = 1.75 m
 constexpr uint32_t kMaxCharacterShellVoxels = 20000;
+constexpr uint16_t kHeroHeight = 317;
+constexpr float kHeroVoxelMeters = .005678f;
+constexpr uint32_t kHeroBudget = 125000;
+enum class GridProfile { Classic, Hero };
 constexpr uint32_t kStandardRigJointCount = 24;
 constexpr uint8_t kBrickDimension = 8; // 8x8x8 sparse brickmap
 
@@ -167,9 +171,12 @@ struct RigIntegrityReport {
     std::string bridge_zone;
     uint32_t visible_voxels = 0;
 
-    bool IsValidForExport() const {
+    GridProfile grid = GridProfile::Classic;
+
+    bool IsValidForExport() const { return grid==GridProfile::Classic && IsRigValid(); }
+    bool IsRigValid() const {
         return total_shell_voxels > 0 &&
-               total_shell_voxels <= kMaxCharacterShellVoxels &&
+               total_shell_voxels <= (grid==GridProfile::Hero ? kHeroBudget : kMaxCharacterShellVoxels) &&
                valid_joints == kStandardRigJointCount &&
                joint_bridge_count == 0 &&
                (allow_floating_voxels || orphan_voxel_count == 0);
@@ -197,6 +204,9 @@ struct StudioProject {
     std::unordered_map<std::string, std::string> attached_modular_parts; // socket_id -> part_id
     std::vector<VoxelLayer> layers;
     RigIntegrityReport integrity;
+    GridProfile grid = GridProfile::Classic;
+    float voxelMeters() const { return grid==GridProfile::Hero ? kHeroVoxelMeters : kBaseVoxelSizeMeters; }
+    uint32_t shellBudget() const { return grid==GridProfile::Hero ? kHeroBudget : kMaxCharacterShellVoxels; }
 };
 
 struct LodPreview {
@@ -276,6 +286,7 @@ public:
     int MaterialAt(StudioProject&, Vec3i position, bool unique);
     static HeadItem GetHeadItem(const StudioProject& project);
     bool SetHeadItem(StudioProject& project, HeadItem item);
+    StudioProject CreateHeroPreview();
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
     bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);
     bool ExportLayerJson(const StudioProject&, size_t index, size_t socket, const std::string& path) const;

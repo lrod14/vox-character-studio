@@ -302,14 +302,93 @@ bool StudioCore::SetHeadItem(StudioProject& project, HeadItem item) {
     }
 }
 
-StudioProject StudioCore::CreateDefaultPlaceholderProject(uint16_t height) {
-    detail::require(height >= 32 && height <= 96, "Height must be between 32 and 96 voxels.");
+static StudioProject mannequinBase(uint16_t height) {
     auto project = detail::baseProject(height);
     project.asset_name = "Studio Mannequin";
     project.material_lut = {
         {1, "clay", "Porcelain", "clay", {.83f,.85f,.87f}},
         {2, "joint", "Slate", "clay", {.47f,.53f,.60f}},
         {3, "inset", "Graphite", "clay", {.21f,.28f,.35f}}};
+    return project;
+}
+
+StudioProject StudioCore::CreateHeroPreview() {
+    auto project=mannequinBase(kHeroHeight);
+    project.grid=GridProfile::Hero;
+    project.asset_name="Hero Mannequin";
+    project.integrity.grid=project.grid;
+    // Sample the analytic profiles at native resolution with a blank border.
+    constexpr float step=70.f/kHeroHeight;
+    constexpr int width=2*(int(19/step)+2), depth=2*(int(8/step)+2);
+    constexpr int plane=width*depth;
+    std::vector<Surface> volume(plane*(kHeroHeight+2),Surface{0,0});
+    for (int y=0;y<kHeroHeight;++y)
+        for (int z=1;z<depth-1;++z)
+            for (int x=1;x<width-1;++x)
+                volume[(y+1)*plane+z*width+x]=mannequin(
+                    (x-width/2+.5f)*step,(y+.5f)*step,(z-depth/2+.5f)*step);
+
+    // Keep the six exposed faces of each rigid segment, including both
+    // sides of joint caps. Diagonal steps need occasional interior backing.
+    constexpr int neighbors[]={1,-1,width,-width,plane,-plane};
+    std::vector<int> parent(volume.size());
+    auto root=[&](int i) {
+        while (parent[i]!=i) {
+            parent[i]=parent[parent[i]];
+            i=parent[i];
+        }
+        return i;
+    };
+    auto retain=[&](int i) {
+        if (parent[i]) return;
+        parent[i]=i;
+        for (int d:neighbors)
+            if (parent[i+d] && volume[i+d].bone==volume[i].bone)
+                parent[root(i+d)]=root(i);
+    };
+    for (int i=plane;i<plane*(kHeroHeight+1);++i) {
+        auto s=volume[i];
+        if (!s.material) continue;
+        for (int d:neighbors) if (volume[i+d].bone!=s.bone) {
+            retain(i);
+            break;
+        }
+    }
+    // Back only stairs that join separate face-connected patches. Work
+    // in mirrored pairs so the choice of backing cells stays symmetric.
+    for (int i=plane;i<plane*(kHeroHeight+1);++i) {
+        if (!volume[i].material || parent[i] || i%width>=width/2) continue;
+        int first=0;
+        for (int d:neighbors) {
+            if (!parent[i+d] || volume[i+d].bone!=volume[i].bone) continue;
+            int component=root(i+d);
+            if (first && first!=component) {
+                retain(i);
+                retain(i+width-1-2*(i%width));
+                break;
+            }
+            first=component;
+        }
+    }
+    std::map<std::pair<uint8_t,Vec3i>,SparseBrick8x8x8> bricks;
+    for (int i=plane;i<plane*(kHeroHeight+1);++i) {
+        if (!parent[i]) continue;
+        auto s=volume[i];
+        Vec3i p{i%width-width/2,i/plane-1,i%plane/width-depth/2};
+        Vec3i c{p.x>>3,p.y>>3,p.z>>3};
+        auto& b=bricks[{s.bone,c}];
+        b.brick_coord=c;
+        b.voxels[(p.x&7)+8*(p.y&7)+64*(p.z&7)]={s.material,detail::jitterAt(p),s.bone};
+        ++b.occupied_count;
+        detail::require(++project.integrity.total_shell_voxels<=kHeroBudget,"Hero shell exceeds 125,000 voxels.");
+    }
+    for (auto& [key,b]:bricks) project.layers.front().bricks.push_back(std::move(b));
+    return project;
+}
+
+StudioProject StudioCore::CreateDefaultPlaceholderProject(uint16_t height) {
+    detail::require(height >= 32 && height <= 96, "Height must be between 32 and 96 voxels.");
+    auto project=mannequinBase(height);
     detail::Grid solid;
     float step = 70.f / height;
     for (int y = 0; y < height; ++y)

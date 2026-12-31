@@ -146,7 +146,7 @@ public:
         for (int axis=0;axis<3;++axis)
             if (std::abs(direction[axis])<1e-8f) direction[axis]=1e-8f;
         auto inv = 1.f/direction;
-        auto origin = eye/kBaseVoxelSizeMeters;
+        auto origin = eye/cellSize;
         float best = 1e10f;
         std::optional<CellHit> hit;
         for (auto pos:visibleCells) {
@@ -188,7 +188,7 @@ public:
         }
         auto preview=BuildLodPreview(p,tier);
         cellSize=preview.meters_per_voxel;
-        bodyHeight=p.height_voxels*kBaseVoxelSizeMeters;
+        bodyHeight=p.height_voxels*p.voxelMeters();
         frameHeight=preview.framing_height_m;
         std::map<Vec3i, int> index;
         std::vector<Brick> bricks;
