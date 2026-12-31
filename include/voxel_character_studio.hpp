@@ -306,6 +306,16 @@ inline std::string CraftedId(Slot slot) {
 
 enum class HeadItem { None, Crown, Circlet, Unsupported };
 
+struct EquipmentFit {
+    // Reserved only in a transient piece preview. Piece palettes end at 32.
+    static constexpr uint8_t bodyGuide=33, penetration=34, gearGuide=35, overlap=36;
+    int shared{};
+    std::array<int,kSlots.size()> bySlot{};
+    static bool pickable(const StudioProject& project,uint8_t material) {
+        return !project.isPiece() || (material!=bodyGuide && material!=gearGuide);
+    }
+};
+
 // Pure C++20 Core API (zero OpenGL / GLFW / RmlUi headers)
 class StudioCore {
 public:
@@ -316,7 +326,8 @@ public:
     StudioProject EditEquipped(const StudioProject&,Slot);
     StudioProject CreateChest(const StudioProject&,int clearance,int width,bool blank=false);
     bool MoveChest(StudioProject&,int delta,const StudioProject* alignTo=nullptr);
-    bool FitChest(const StudioProject& hero,const StudioProject& piece,StudioProject& result,bool ghost,int& clips);
+    bool FitChest(const StudioProject& hero,const StudioProject& piece,StudioProject& result,bool ghost,int& clips,
+                  EquipmentFit* report=nullptr,bool conflictsOnly=false);
     bool AttachChest(StudioProject&,const StudioProject&);
     static RigIntegrityReport ValidateRig(const StudioProject&);
     static int Equipped(const StudioProject&, Slot);

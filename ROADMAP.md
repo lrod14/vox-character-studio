@@ -23,6 +23,8 @@ Hero becomes the default for new projects. Sculpt and paint at native scale, und
 
 Craft reusable pieces independently from the Hero. Start with chest fitting, sculpting, painting, independent saves and optional equip. In v0.8.1 extend to multi-slot crafting, assembly, a library and per-piece materials. The 125,000-cell limit covers the body. All equipped pieces share a separate 300,000-cell allowance.
 
+In v0.8.2, inspect a Hero draft against visible worn gear. Shared cells are advisory. Body clipping still blocks equip. See the [feature review and implementation plan](docs/FEATURE-REVIEW.md).
+
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
 2. Reach four-LOD and export parity with an explicit scale-aware runtime format.

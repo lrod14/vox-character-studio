@@ -56,6 +56,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("editside",&controls.equipmentSide);
     data.Bind("craft",&craft);
     data.Bind("ghost",&controls.ghost);
+    data.Bind("conflicts",&controls.conflicts);
+    data.Bind("shared",&controls.shared);
+    data.Bind("fitslots",&controls.fitSlots);
     data.Bind("clips",&controls.clips);
     data.Bind("bodycount",&controls.bodyCount);
     data.Bind("gearcount",&gearCount);

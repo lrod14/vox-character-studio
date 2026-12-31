@@ -8,4 +8,5 @@
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
 - **Prior QA** — Rig accounting, JSON limits, overlap order and draft switching fixed. Unused palette entries still count toward 255 shared material IDs.
 - **Skip for now** — Auto-trimming, destructive refit, format changes, Hero runtime export, poses, engine integration, freeze and merge.
-- **Branch / PR** — feat/v0.8.2-equipment-fit · draft
+- **Branch / PR** — feat/v0.8.2-equipment-fit · [PR #12](https://github.com/lrod14/vox-character-studio/pull/12)
+- **Inspect** — Studio-Fit.cmd opens the Chest draft over eight fitted slots. Toggle Ghost Hero + gear or inspect conflicts only. Pink is advisory. Red blocks equip.
