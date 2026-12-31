@@ -233,8 +233,8 @@
         </div>
     </div>
 
-    <div class="panel view forge" data-if="craft &amp;&amp; !layersopen">
-        <div class="pair row"><b>Piece fitting</b><button class="stacklink" data-event-click="action('layers')"><span>Layers</span></button></div>
+    <div class="panel view forge" data-if="craft &amp;&amp; !layersopen &amp;&amp; !rigopen &amp;&amp; !previewopen">
+        <div class="pair row"><b>Fit</b><button class="stacklink" data-event-click="action('preview')"><span>View</span></button><button class="stacklink" data-event-click="action('rig')"><span>Rig</span></button><button class="stacklink" data-event-click="action('layers')"><span>Layers</span></button></div>
         <div class="segments row">
             <button data-event-click="action('blank')"><span>Blank seed</span></button>
             <button data-event-click="action('refit')"><span>Fitted shell</span></button>
@@ -264,11 +264,12 @@
         <div class="muted" data-if="clips > 0">Resolve red overlaps to equip.</div>
         <button class="set" data-event-click="action('cancelpiece')"><span>Return without equipping</span></button>
     </div>
-    <div class="panel view" data-if="!craft || layersopen">
+    <div class="panel view" data-if="!craft || layersopen || rigopen || previewopen">
         <div class="row segments tabs">
-            <button data-class-chosen="!layersopen &amp;&amp; !rigopen" data-event-click="action('viewport')"><span data-if="!craft">Viewport</span><span data-if="craft">Piece fitting</span></button>
+            <button data-class-chosen="!layersopen &amp;&amp; !rigopen &amp;&amp; !previewopen" data-event-click="action('viewport')"><span data-if="!craft">Viewport</span><span data-if="craft">Fit</span></button>
+            <button data-if="craft" data-class-chosen="previewopen" data-event-click="action('preview')"><span>View</span></button>
             <button data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
-            <button data-if="!craft" data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
+            <button data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
         </div>
         <div class="stacktools" data-if="layersopen">
             <div class="pair row"><b>Layer stack</b><div class="spring"/>
@@ -320,22 +321,30 @@
         </div>
         <div data-if="rigopen">
             <div class="pair row"><b>Rig integrity</b><span class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</span></div>
+            <div class="row segments">
+                <button data-class-chosen="bones" data-event-click="action('bones')"><span>Bones</span></button>
+                <button data-class-chosen="bounds" data-event-click="action('bounds')"><span>Bounds</span></button>
+            </div>
+            <div class="row segments">
+                <button data-class-chosen="pivots" data-event-click="action('pivots')"><span>Gold joints</span></button>
+                <button data-class-chosen="mounts" data-event-click="action('mounts')"><span>Cyan sockets</span></button>
+            </div>
             <div data-if="!rigbusy">
                 <div class="rule"/>
-                <div class="pair row"><span>Joint coverage</span><b>{{joints}} / 24</b></div>
+                <div class="pair row"><span>Rigid joints</span><b>{{joints}}<span data-if="!craft"> / 24</span></b></div>
                 <div class="pair row"><span>Visible cells</span><b>{{visiblecells}}</b></div>
-                <div class="pair row" data-if="hero"><span>Equipment</span><b>{{gearcount}} / 300,000</b></div>
-                <div class="pair row"><span>Body cells</span><b>{{count}} / {{budget}}</b></div>
+                <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{gearcount}} / 300,000</b></div>
+                <div class="pair row"><span>{{craft ? 'Piece' : 'Body'}} cells</span><b>{{count}} / {{budget}}</b></div>
                 <div class="rule"/>
                 <div class="pair row"><span>Bridge cells</span><b data-class-alert="bridges > 0">{{bridges}}</b></div>
-                <div class="muted" data-if="bridges == 0">No sculpt bridges detected</div>
+                <div class="muted" data-if="bridges == 0">No rigid bridges detected</div>
                 <button class="slot" data-if="bridges > 0" data-event-click="action('findbridge')"><span>{{bridgezone}}</span><div class="spring"/><b>Locate</b></button>
                 <div class="rule"/>
                 <div class="pair row"><span>Detached cells</span><b data-class-alert="orphans > 0 &amp;&amp; !floating">{{orphans}}</b></div>
                 <div class="muted" data-if="floating">Floating voxels allowed</div>
                 <button class="slot" data-if="orphans > 0" data-event-click="action('findorphan')"><span>First detached cell</span><div class="spring"/><b>Locate</b></button>
                 <div class="rule"/>
-                <div class="muted">Checks visible geometry in the rest pose. Hidden layers still count toward storage.</div>
+                <div class="muted">Read-only rest pose / LOD 0 checks. Hidden layers count toward storage.</div>
                 <button class="set" data-event-click="action('reset')"><span>Reset view</span></button>
             </div>
         </div>

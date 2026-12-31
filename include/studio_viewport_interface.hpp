@@ -14,6 +14,7 @@ struct StudioViewportState {
     bool bloom = true;
     bool show_scale_ruler = true;
     bool show_rig_joints = false;
+    bool show_bones=false, show_bounds=false;
     bool show_sockets = false;
     std::optional<CellVolume> volume;
     std::string zoom_preset = "Full Body"; // Full Body, Face, Torso

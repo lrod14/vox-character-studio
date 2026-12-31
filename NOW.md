@@ -3,7 +3,7 @@
 - **Base** — feat/v0.8.7-layers-selection at bd1f0af, PR #18.
 - **Goal** — Inspect rigid bindings, bridges and loose cells before and after equip.
 - **Done when** — Locate elbow spans and loose cells, preview lighting and four LODs without editing.
-- **Branch** — feat/v0.8.8-rig-inspection
+- **Branch** — feat/v0.8.8-rig-inspection · [#19](https://github.com/lrod14/vox-character-studio/pull/19)
 - **Skip** — PM queues row 8 fit refinement. Runtime stays separate.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
@@ -12,6 +12,6 @@
 - **Unverified** — Native refit dialog interaction. Prior hidden capture simulated No.
 - **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
 - **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
-- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in this row.
-- **Freeze** - Gemini Helium reviewed 50df7c6. Follow-up tightened schema limits, visibility, storage counts and last-cell feedback. Hidden layer Enter/Escape and undo passed.
+- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in v0.8.7.
+- **Prior freeze** - Gemini Helium reviewed 50df7c6. Follow-up tightened schema limits, visibility, storage counts and last-cell feedback. Hidden layer Enter/Escape and undo passed.
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.

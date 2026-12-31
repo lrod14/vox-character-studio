@@ -175,6 +175,8 @@ struct SculptBrushState {
     std::string active_layer_name = "Custom Sculpt";
 };
 
+Vec3i RigPivot(uint8_t bone,int height);
+
 struct RigIntegrityReport {
     uint32_t total_shell_voxels = 0;
     uint32_t equipment_voxels = 0;

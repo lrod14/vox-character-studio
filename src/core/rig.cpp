@@ -33,7 +33,115 @@ const char* bridge(Vec3i pos,int bone,const detail::Grid& grid,int height) {
     }
     return nullptr;
 }
+void warnBridge(RigIntegrityReport& report,Vec3i pos,const char* zone) {
+    ++report.joint_bridge_count;
+    if (!report.first_bridge) {
+        report.first_bridge=pos;
+        report.bridge_zone=zone;
+    }
+}
+
+// A socket permits an air gap, but cannot join disconnected islands. There
+// is no saved mount cell. Use the largest face-connected panel per binding,
+// breaking ties by distance to the rest joint, independent of brick order.
+void inspectGear(detail::Grid& cells,RigIntegrityReport& report,const StudioProject& p,Slot slot) {
+    const int height=p.height_voxels;
+    std::bitset<kStandardRigJointCount> mounted;
+    auto socket=[&](const char* name,int bone) {
+        auto it=std::ranges::find(p.sockets,name,&NamedSocket::socket_id);
+        return it!=p.sockets.end() && it->parent_bone_id==bone &&
+               !it->local_euler_deg.x && !it->local_euler_deg.y && !it->local_euler_deg.z;
+    };
+    if (slot!=Slot::Count && (p.isPiece() || StudioCore::Equipped(p,slot)==1)) {
+        auto& def=kSlots[size_t(slot)];
+        if (socket(def.socket,def.bone)) {
+            if (slot==Slot::Legs) mounted.set(16).set(20);
+            else mounted.set(def.bone);
+        }
+        if (slot==Slot::Arms && socket("socket_shoulder_r",12)) mounted.set(12);
+    }
+    struct Panel {
+        size_t size{};
+        double distance=1e100;
+        uint32_t count{};
+        std::optional<Vec3i> first;
+    };
+    std::array<Panel,kStandardRigJointCount> main{};
+    std::vector<Vec3i> pending;
+    while (!cells.empty()) {
+        auto [start,value]=*cells.begin();
+        auto bone=value.bone_id;
+        auto pivot=RigPivot(bone,height);
+        Panel panel;
+        int low=start.y;
+        std::vector<std::pair<Vec3i,Vec3i>> ankleLip;
+        pending.push_back(start);
+        while (!pending.empty()) {
+            auto pos=pending.back();
+            pending.pop_back();
+            auto it=cells.find(pos);
+            if (it==cells.end() || it->second.bone_id!=bone) continue;
+            ++panel.size;
+            low=std::min(low,pos.y);
+            double x=pos.x+.5-pivot.x,y=pos.y+.5-pivot.y,z=pos.z+.5-pivot.z;
+            panel.distance=std::min(panel.distance,x*x+y*y+z*z);
+            if (!(it->second.flags&4)) {
+                ++panel.count;
+                if (!panel.first) panel.first=pos;
+            }
+            // Hand-held props can extend past the wrist without binding the arm.
+            // Only a continuous rigid guard across a flex plane is a span.
+            if (bone==8 || bone==12 || bone==16 || bone==20) {
+                for (auto joint:flex) {
+                    if (bone!=joint.child && bone!=parents[joint.child]) continue;
+                    int plane=RigPivot(joint.child,height).y;
+                    if (pos.y!=plane && pos.y!=plane-1) continue;
+                    auto other=cells.find({pos.x,pos.y==plane ? plane-1 : plane,pos.z});
+                    if (other!=cells.end() && other->second.bone_id==bone) {
+                        if (joint.child==17 || joint.child==21) {
+                            ankleLip.emplace_back(pos,other->first);
+                            continue;
+                        }
+                        warnBridge(report,pos,joint.name);
+                        warnBridge(report,other->first,joint.name);
+                    }
+                }
+            }
+            cells.erase(it);
+            for (auto d:sides) pending.push_back(adjacent(pos,d));
+        }
+        // A fitted greave ends on the stepped ankle cap. Only warn
+        // when the same panel continues below that one-cell lip.
+        if (!ankleLip.empty() && low<RigPivot(bone+1,height).y-1) {
+            for (auto [a,b]:ankleLip) {
+                const char* zone=bone==16 ? "Left ankle" : "Right ankle";
+                warnBridge(report,a,zone);
+                warnBridge(report,b,zone);
+            }
+        }
+        auto& anchor=main[bone];
+        if (mounted[bone] && (panel.size>anchor.size || (panel.size==anchor.size && panel.distance<anchor.distance)))
+            std::swap(panel,anchor);
+        report.orphan_voxel_count+=panel.count;
+        if (!report.first_orphan) report.first_orphan=panel.first;
+    }
+}
 } // namespace
+
+Vec3i RigPivot(uint8_t bone,int height) {
+    // Rest heights from sockets_and_rig.json, X/Z centerlines from mannequin().
+    constexpr Vec3f pivots[kStandardRigJointCount]={
+        {0,0,0},{0,34,0},{0,39,0},{0,46,0},{0,52,0},{0,57,0},{0,60,0},
+        {5,54,0},{9,53,0},{12.5f,43,-.4f},{15,34,1},
+        {-5,54,0},{-9,53,0},{-12.5f,43,-.4f},{-15,34,1},
+        {4,33,0},{5,18,0},{6,4,0},{6,1,3},
+        {-4,33,0},{-5,18,0},{-6,4,0},{-6,1,3},{0,51,0}
+    };
+    if (bone>=kStandardRigJointCount) return {};
+    auto [x,y,z]=pivots[bone];
+    auto scale=[height](float n){return int(std::round(n*height/70.));};
+    return {scale(x),scale(y),scale(z)};
+}
 
 RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
     RigIntegrityReport report;
@@ -41,12 +149,19 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
     report.allow_floating_voxels=p.allow_floating_voxels;
     detail::Grid grid;
     std::set<Vec3i> sculpt;
-    std::map<std::pair<size_t,uint8_t>,Vec3i> anchors;
+    struct Part { Slot slot; detail::Grid cells; };
+    std::vector<Part> gear;
     std::bitset<kStandardRigJointCount> joints;
     for (auto& layer:p.layers) {
         if (layer.kind==VoxelLayerKind::VoxelPaint) continue;
+        bool worn=!p.isPiece() && p.grid==GridProfile::Hero && layer.kind==VoxelLayerKind::ModularOutfit;
+        if (worn && layer.visible && !layer.bricks.empty()) {
+            auto def=std::ranges::find_if(kSlots,[&](const auto& s){return layer.name==std::string("Studio ")+s.label;});
+            gear.push_back({Slot(def-kSlots.begin())});
+        }
         if (layer.visible) for (auto pos:layer.cuts) {
             grid.erase(pos);
+            for (auto& part:gear) part.cells.erase(pos);
             sculpt.erase(pos);
         }
         for (auto& brick:layer.bricks) {
@@ -59,43 +174,49 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
                 auto v=brick.voxels[i];
                 if (!v.material_id || v.bone_id>=kStandardRigJointCount) continue;
                 Vec3i pos{8*c.x+i%8,8*c.y+i/8%8,8*c.z+i/64};
+                if (worn) {
+                    gear.back().cells[pos]=v;
+                    continue;
+                }
                 grid[pos]=v;
-                if (p.isPiece() || (p.grid==GridProfile::Hero && layer.kind==VoxelLayerKind::ModularOutfit &&
-                                    !layer.palette.empty()) || (layer.name=="Studio Chest" &&
-                                    p.attached_modular_parts.contains("socket_chest") &&
-                                    p.attached_modular_parts.at("socket_chest")=="crafted_chest"))
-                    anchors.try_emplace({size_t(&layer-p.layers.data()),v.bone_id},pos);
-                if (layer.kind==VoxelLayerKind::CustomSculpt) sculpt.insert(pos);
+                if (!p.isPiece() && layer.kind==VoxelLayerKind::CustomSculpt) sculpt.insert(pos);
                 else sculpt.erase(pos);
             }
         }
     }
-    // Count only the final cells, after masks and overlapping equipment.
-    for (auto& [pos,v]:grid) joints.set(v.bone_id);
-    report.visible_voxels=uint32_t(grid.size());
-    // Root and the optional back anchor do not require dedicated shell cells.
-    if (joints[1]) joints.set(0);
-    for (auto& s:p.sockets)
-        if (s.socket_id=="socket_back" && s.parent_bone_id==23 && joints[4]) joints.set(23);
+    // A neighboring plate must neither anchor a loose cell nor split a
+    // continuous panel at a shared coordinate. Coverage uses the final stack.
+    for (auto& part:gear) inspectGear(part.cells,report,p,part.slot);
+    if (gear.empty()) {
+        for (auto& [pos,v]:grid) joints.set(v.bone_id);
+        report.visible_voxels=uint32_t(grid.size());
+    } else {
+        auto visible=BuildLodPreview(p,LodTier::Lod0_2_5cm);
+        for (auto& [pos,v]:visible.cells) if (v.bone_id<joints.size()) joints.set(v.bone_id);
+        report.visible_voxels=uint32_t(visible.cells.size());
+    }
+    if (!p.isPiece()) {
+        // Root and the optional back anchor do not require dedicated shell cells.
+        if (joints[1]) joints.set(0);
+        for (auto& s:p.sockets)
+            if (s.socket_id=="socket_back" && s.parent_bone_id==23 && joints[4]) joints.set(23);
+    }
     report.valid_joints=uint32_t(joints.count());
     if (p.isPiece()) {
         report.required_joints=std::max(1u,report.valid_joints);
+        Slot slot=Slot::Count;
         try {
-            auto slot=PieceSlot(p);
+            slot=PieceSlot(p);
             for (auto& [pos,v]:grid) if (!PieceCell(slot,pos,v.bone_id)) {
                 report.valid_joints=0;
                 break;
             }
         } catch (const std::runtime_error&) { report.valid_joints=0; }
+        inspectGear(grid,report,p,slot);
     }
-
     // Authored step caps are intentional. Inspect only new rigid spans.
-    for (auto pos:sculpt) if (auto name=bridge(pos,grid.at(pos).bone_id,grid,p.height_voxels)) {
-        ++report.joint_bridge_count;
-        if (!report.first_bridge) {
-            report.first_bridge=pos;
-            report.bridge_zone=name;
-        }
+    if (!p.isPiece()) for (auto pos:sculpt) if (auto name=bridge(pos,grid.at(pos).bone_id,grid,p.height_voxels)) {
+        warnBridge(report,pos,name);
     }
     report.has_joint_bridge_warning=report.joint_bridge_count!=0;
     if (grid.empty()) return report;
@@ -114,8 +235,6 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
     }
     std::vector<Vec3i> pending{root->first};
     grid.erase(root);
-    // A fitted shell is joined to the rig by its socket across an air gap.
-    for (auto& [key,pos]:anchors) if (grid.erase(pos)) pending.push_back(pos);
     while (!pending.empty()) {
         auto pos=pending.back();
         pending.pop_back();
