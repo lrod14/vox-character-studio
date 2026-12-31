@@ -24,7 +24,7 @@
 
     <div class="panel asset">
         <div class="row segments tabs">
-            <button data-if="!hero" data-class-chosen="panel == 0" data-event-click="action('assembly')"><span>Assembly</span></button>
+            <button data-class-chosen="panel == 0" data-event-click="action('assembly')"><span>Assembly</span></button>
             <button data-class-chosen="panel == 3" data-event-click="action('sculpt')"><span>Sculpt</span></button>
             <button data-class-chosen="panel == 2" data-event-click="action('materials')"><span>Materials</span></button>
             <button data-class-chosen="panel == 1" data-event-click="action('details')"><span>Info</span></button>
@@ -114,9 +114,30 @@
             <div class="chip" data-for="swatch : swatches" data-style-background-color="swatch"><span/></div>
             <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
         </div>
-        <div class="muted tips" data-if="hero">Save Hero as JSON. Assembly, .vox import and WOLC v1 export use Classic.</div>
+        <div class="muted tips" data-if="hero">Save Hero as JSON. .vox import and WOLC v1 export use Classic.</div>
         </div>
-        <div data-if="panel == 0">
+        <div data-if="panel == 0 &amp;&amp; hero">
+            <b>Meridian armor</b>
+            <div class="muted tips">Native Hero kit / 5.678 mm</div>
+            <div class="rule"/>
+            <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Helmet</span><div class="spring"/><b>{{worn[0]}}</b></button>
+            <button class="slot" data-class-chosen="slot == 2" data-event-click="action('slot2')"><span>Breastplate</span><div class="spring"/><b>{{worn[2]}}</b></button>
+            <div class="rule"/>
+            <div class="row">
+                <span class="muted">{{anchor}}</span><div class="spring"/>
+                <button class="primary" data-if="equipped == 0" data-event-click="action('equip')"><span>Equip</span></button>
+                <button data-if="equipped == 1" data-event-click="action('remove')"><span>Remove</span></button>
+            </div>
+            <button class="set" data-event-click="action('set')"><span>Equip both</span></button>
+            <div class="rule"/>
+            <b>Shared trim</b>
+            <div class="row segments">
+                <button data-event-click="action('brass')"><span>Sun gold</span></button>
+                <button data-event-click="action('coral')"><span>Coral</span></button>
+            </div>
+            <div class="muted tips">Select a piece above to equip or remove it. Trim applies to both pieces.</div>
+        </div>
+        <div data-if="panel == 0 &amp;&amp; !hero">
         <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Headwear</span><div class="spring"/><b>{{worn[0]}}</b></button>
         <button class="slot" data-class-chosen="slot == 1" data-event-click="action('slot1')"><span>Hair</span><div class="spring"/><b>{{worn[1]}}</b></button>
         <button class="slot" data-class-chosen="slot == 2" data-event-click="action('slot2')"><span>Chest</span><div class="spring"/><b>{{worn[2]}}</b></button>

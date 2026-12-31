@@ -235,8 +235,8 @@ class Workstation {
             ui.Controls(controls);
             return;
         }
-        if (project.grid==GridProfile::Hero && (action=="pair" || action=="exportpart" || action=="assembly")) {
-            ui.Status("Assembly and export require Classic. Save Hero as JSON.");
+        if (project.grid==GridProfile::Hero && (action=="pair" || action=="exportpart")) {
+            ui.Status("Runtime and part export require Classic. Save Hero as JSON.");
             return;
         }
         if (action.starts_with("lod")) {
@@ -354,6 +354,12 @@ class Workstation {
             else viewport->UpdateMaterial(original);
             ui.Project(project,"Material reverted");
             ui.SelectMaterial(project,materialIndex);
+        } else if (action=="brass" || action=="coral") {
+            auto rgb=action=="brass" ? std::array{1.f,.63f,.2f} : std::array{1.f,.12f,.25f};
+            if (history.SetHeroTrim(project,rgb)) {
+                selectMaterial(materialIndex);
+                refreshSculpt("Meridian trim updated");
+            } else ui.Status("Trim unchanged. Check equipped pieces and available materials.");
         } else if (action.starts_with("slot")) {
             controls.slot = action.at(4)-'0';
             controls.selection = core.Equipped(project,Slot(controls.slot))==2 ? 2 : 1;
@@ -370,7 +376,9 @@ class Workstation {
             selectMaterial(0);
             upload();
             auto& def=kSlots.at(controls.slot);
-            ui.Project(project,set ? (variant==1 ? "Solar set equipped" : "Dusk set equipped") :
+            ui.Project(project,project.grid==GridProfile::Hero ?
+                       (variant==0 ? "Meridian piece removed" : "Meridian armor equipped") :
+                       set ? (variant==1 ? "Solar set equipped" : "Dusk set equipped") :
                        variant==0 ? std::string(def.label)+" removed" :
                        std::string(variant==1 ? def.first : def.second)+" equipped");
         } else if (action == "reset") reset();
@@ -519,7 +527,16 @@ public:
         if (input==L"--classic") replace(core.CreateDefaultPlaceholderProject(),"Classic ready");
         else {
             replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
-            if (input==L"--detail") showDetail();
+            if (input==L"--meridian" || input==L"--meridian-coral") {
+                dispatch("assembly");
+                dispatch("set");
+                if (input==L"--meridian-coral") dispatch("coral");
+                controls.focus=-1;
+                camera.target_m.y=257*kHeroVoxelMeters;
+                camera.distance_m=2.55f;
+                camera.yaw_deg=-16;
+                ui.Controls(controls);
+            } else if (input==L"--detail") showDetail();
             else if (!input.empty() && input!=L"--hero") openPath(input);
         }
         int width = 0, height = 0, frames = 0;

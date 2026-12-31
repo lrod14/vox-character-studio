@@ -107,13 +107,13 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     }
     std::reverse(layers.begin(),layers.end());
     pages=(int(layers.size())+5)/6;
-    Controls(controls);
     worn.clear();
     for (size_t i=0;i<kSlots.size();++i) {
         auto& def=kSlots[i];
         int v=variants[i]=StudioCore::Equipped(p,Slot(i));
-        worn.push_back(v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
+        worn.push_back(hero && v==1 ? "Equipped" : v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
     }
+    Controls(controls);
     source = hero ? "Hero Grid · Native authoring" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
              p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
     auto size = p.integrity.total_shell_voxels;

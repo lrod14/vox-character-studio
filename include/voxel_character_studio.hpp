@@ -245,6 +245,7 @@ public:
     static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, SculptTool);
+    bool SetHeroTrim(StudioProject&,std::array<float,3> rgb);
     bool AddHeroSample(StudioProject&);
     bool EditLayer(StudioProject&, size_t index, LayerAction);
     bool EditMaterial(StudioProject&,const VoxelMaterialDef&);

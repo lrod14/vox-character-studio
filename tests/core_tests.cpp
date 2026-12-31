@@ -175,6 +175,33 @@ int main() try {
         ++report.total_shell_voxels;
         check(!report.IsRigValid(),"Hero over budget");
         auto target=(temp/"hero.json").string();
+        {
+            auto kit=hero;
+            CommandHistory changes;
+            bool ok=changes.Equip(core,kit,Slot::Head,1,true);
+            auto rig=core.ValidateRig(kit);
+            std::cout<<"Meridian "<<rig.total_shell_voxels<<" cells, "<<rig.orphan_voxel_count<<" orphans "<<core.LastError()<<"\n";
+            check(ok && rig.IsRigValid() && rig.total_shell_voxels<=kHeroBudget,"Hero kit rig");
+            for (auto& l:kit.layers) if (l.kind==VoxelLayerKind::ModularOutfit)
+                for (auto& b:l.bricks) for (auto v:b.voxels)
+                    if (v.material_id) check(v.bone_id==(l.name=="Studio Headwear" ? 6 : 4),"Rigid kit");
+            auto nearLimit=hero;
+            nearLimit.integrity.total_shell_voxels+=kHeroBudget-rig.total_shell_voxels+1;
+            CommandHistory rejected;
+            check(!rejected.Equip(core,nearLimit,Slot::Head,1,true) && !rejected.UndoCount() &&
+                  nearLimit.layers.size()==hero.layers.size() && nearLimit.attached_modular_parts.empty() &&
+                  nearLimit.material_lut==hero.material_lut,"Reject over-budget set atomically");
+            auto trim=std::ranges::find(kit.material_lut,"meridian_trim",&VoxelMaterialDef::key);
+            check(trim!=kit.material_lut.end(),"Trim palette");
+            auto saved=*trim;
+            auto& paint=kit.layers.at(5);
+            paint.bricks.push_back(kit.layers.front().bricks.front());
+            for (auto& v:paint.bricks.back().voxels) if (v.material_id) v.material_id=saved.id;
+            auto before=paint.bricks;
+            check(changes.SetHeroTrim(kit,{1,.12f,.25f}) && kit.layers.at(5).bricks==before &&
+                  std::ranges::find(kit.material_lut,saved.id,&VoxelMaterialDef::id)->albedo_rgb==saved.albedo_rgb &&
+                  changes.Undo(kit) && changes.Redo(kit),"Trim leaves sampled paint alone");
+        }
         check(!core.ExportLayerJson(hero,0,0,target) &&
               !core.ExportPair(hero,(temp/"hero.wolchar").string()) &&
               !fs::exists(target) && !fs::exists(temp/"hero.wolchar"),"Hero cannot write Classic files");
@@ -193,6 +220,29 @@ int main() try {
               reopened.layers.at(4).bricks==hero.layers.at(4).bricks &&
               reopened.layers.at(5).bricks==hero.layers.at(5).bricks &&
               BuildLodPreview(reopened,LodTier::Lod0_2_5cm).cells==edited,"Hero JSON round trip");
+        {
+            auto kit=hero;
+            CommandHistory changes;
+            check(changes.Equip(core,kit,Slot::Chest,1) && core.ValidateRig(kit).IsRigValid() &&
+                  changes.Equip(core,kit,Slot::Head,1) && changes.SetHeroTrim(kit,{1,.12f,.25f}),
+                  "Equip over raised and painted crest");
+            StudioProject loaded;
+            check(core.SaveProjectJson(kit,target) && core.LoadProjectJson(target,loaded) &&
+                  loaded.material_lut==kit.material_lut && loaded.attached_modular_parts==kit.attached_modular_parts &&
+                  BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==BuildLodPreview(kit,LodTier::Lod0_2_5cm).cells,
+                  "Reopen trimmed armor");
+            CommandHistory remove;
+            for (auto slot:{Slot::Chest,Slot::Head}) {
+                auto other=slot==Slot::Chest ? Slot::Head : Slot::Chest;
+                check(remove.Equip(core,loaded,slot,0) && core.Equipped(loaded,other)==1 &&
+                      core.Equipped(loaded,slot)==0 && core.ValidateRig(loaded).IsRigValid() &&
+                      remove.Undo(loaded) && remove.Redo(loaded) && remove.Undo(loaded),"Independent removal");
+            }
+            check(remove.Equip(core,loaded,Slot::Head,0,true) &&
+                  BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==edited &&
+                  loaded.layers.at(4).bricks==hero.layers.at(4).bricks &&
+                  loaded.layers.at(5).bricks==hero.layers.at(5).bricks,"Reveal intact sculpt and paint");
+        }
         auto invalid=nlohmann::json::parse(std::ifstream(target));
         invalid["meters_per_voxel"]=.025;
         std::ofstream(target)<<invalid;

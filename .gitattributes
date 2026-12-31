@@ -10,3 +10,4 @@
 *.m4a filter=lfs diff=lfs merge=lfs -text
 docs/hero-grid.png filter=lfs diff=lfs merge=lfs -text
 docs/solar-bloom.png filter=lfs diff=lfs merge=lfs -text
+docs/meridian.png filter=lfs diff=lfs merge=lfs -text
