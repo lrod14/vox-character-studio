@@ -28,6 +28,9 @@ public:
     void Initialize(Rml::Context& context, const std::string& file,
                     std::function<void(std::string)> dispatch);
     void Project(const StudioProject& project, std::string status);
+    std::string renameText, presetName, presetColor="#000000";
+    bool manage=true;
+    void ShowPreset(const VoxelMaterialDef&);
     void SelectMaterial(const StudioProject&, int index);
     bool ApplySliders(VoxelMaterialDef&);
     void Workspace(bool ortho,bool volume,const std::string& hint);
@@ -65,7 +68,8 @@ private:
     std::vector<std::string> swatches, worn;
     std::array<int,kSlots.size()> variants{};
     std::array<int,8> sliders{}, previous{};
-    int materialIndex{};
+    int materialIndex{}, freeCount{}, pageStart{};
+    std::vector<std::string> paletteNames, paletteColors;
     std::string materialName, sample;
     std::string first, second, anchor;
 };

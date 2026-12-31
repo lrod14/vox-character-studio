@@ -58,6 +58,85 @@ std::string fixture(int root=0,int rotation=4) {
     return "VOX " + word(150) + "MAIN" + word(0) + word(int(chunks.size())) + chunks;
 }
 
+void materialTests(StudioCore& core,const fs::path& temp) {
+    auto presets=LoadMaterialPresets(STUDIO_PRESETS);
+    check(presets.size()==24 && presets.front().display_name=="Matte Skin" &&
+          presets.front().albedo_rgb[0]==224/255.f,"Read preset colors");
+    auto file=(temp/"materials.json").string();
+    auto data=nlohmann::json::parse(std::ifstream(STUDIO_PRESETS));
+    for (auto key:{"albedo","roughness","name","id"}) {
+        auto bad=data;
+        bad["materials"][1][key]=key==std::string("id") ? "matte_skin" : " ";
+        std::ofstream(file)<<bad;
+        bool rejected=false;
+        try { LoadMaterialPresets(file); } catch (const std::exception&) { rejected=true; }
+        check(rejected,"Malformed bundled preset");
+    }
+    auto hero=core.CreateHeroProject();
+    auto chest=core.CreatePiece(hero,Slot::Chest);
+    CommandHistory edits;
+    auto index=edits.AddMaterial(chest,presets.back());
+    auto accent=chest.material_lut.at(index);
+    accent.display_name="Special trim";
+    check(accent.id==5 && edits.EditMaterial(chest,accent),"Fifth named swatch");
+    auto duplicate=edits.AddMaterial(chest,accent);
+    check(chest.material_lut[duplicate].id==6 && chest.material_lut[duplicate].key!=accent.key,"Independent copy");
+    auto pos=unpack(chest).begin()->first;
+    SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,false};
+    paint.active_material_id=5;
+    check(edits.Apply(chest,{pos,{pos.x,pos.y,pos.z+1}},paint),"Paint accent");
+    chest.layers.back().visible=false;
+    check(edits.CleanMaterials(chest)==1 && chest.material_lut.back()==accent &&
+          edits.Undo(chest) && chest.material_lut.size()==6 && edits.Redo(chest),"Hidden paint protection and cleanup undo");
+    chest.layers.back().visible=true;
+    StudioProject loaded;
+    check(core.SaveProjectJson(chest,file) && core.LoadProjectJson(file,loaded) &&
+          loaded.material_lut==chest.material_lut,"Piece palette round trip");
+    auto invalid=chest;
+    invalid.material_lut.back().id=4;
+    check(!core.AttachChest(hero,invalid) && hero.material_lut.size()==3,"Reject duplicate IDs");
+    invalid.material_lut.back().id=33;
+    check(!core.SaveProjectJson(invalid,file) && core.LoadProjectJson(file,loaded) &&
+          loaded.material_lut==chest.material_lut,"Invalid piece preserves good save");
+
+    check(core.AttachChest(hero,core.CreatePiece(hero,Slot::Head)),"Neighbor slot");
+    auto initial=hero.material_lut;
+    auto head=core.EditEquipped(hero,Slot::Head);
+    for (int i=0;i<4;++i) {
+        check(core.AttachChest(hero,chest) && !edits.CleanMaterials(hero),"Worn palettes stay intact");
+        auto reopened=core.EditEquipped(hero,Slot::Chest);
+        reopened.material_lut.back().roughness=.12f;
+        check(core.AttachChest(hero,reopened) && hero.material_lut.size()==initial.size()+5 &&
+              core.EditEquipped(hero,Slot::Chest).material_lut.back().roughness==.12f,"Replace without leaking");
+        check(core.SaveProjectJson(hero,file) && core.LoadProjectJson(file,loaded) &&
+              loaded.material_lut==hero.material_lut,"Outfit material round trip");
+        check(core.Equip(hero,Slot::Chest,0) && hero.material_lut==initial &&
+              core.EditEquipped(hero,Slot::Head).material_lut==head.material_lut,"No collateral changes");
+    }
+    auto fill=[&](StudioProject& p) {
+        CommandHistory history;
+        while (AvailableMaterials(p)>0) history.AddMaterial(p,accent);
+        auto before=p.material_lut;
+        auto count=history.UndoCount();
+        bool rejected=false;
+        try { history.AddMaterial(p,accent); } catch (const std::exception&) { rejected=true; }
+        check(rejected && before==p.material_lut && history.UndoCount()==count,"Atomic palette overflow");
+    };
+    fill(chest);
+    check(chest.material_lut.size()==32 && core.AttachChest(hero,chest),"Full piece accepted");
+    fill(hero);
+    auto full=hero.material_lut;
+    check(full.size()==255 && core.AttachChest(hero,chest) && std::ranges::is_permutation(hero.material_lut,full),
+          "Replace at full capacity using released IDs");
+    full=hero.material_lut;
+    check(!core.AttachChest(hero,core.CreatePiece(hero,Slot::Arms)) && hero.material_lut==full &&
+          core.EditEquipped(hero,Slot::Chest).material_lut.size()==32,"Failed equip preserves full outfit");
+    auto classic=core.CreateDefaultPlaceholderProject();
+    CommandHistory classicHistory;
+    check(classic.material_lut.at(classicHistory.AddMaterial(classic,accent)).id==12 &&
+          classicHistory.CleanMaterials(classic)==1 && classic.material_lut.size()==3,"Classic reserved IDs");
+}
+
 int main() try {
     StudioCore core;
     auto p = core.CreateDefaultPlaceholderProject();
@@ -146,6 +225,7 @@ int main() try {
 
     auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(temp);
+    materialTests(core,temp);
     {
         auto hero=core.CreateHeroProject();
         auto report=core.ValidateRig(hero);

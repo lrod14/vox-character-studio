@@ -302,6 +302,9 @@ public:
     bool WearChest(StudioCore&,StudioProject&,const StudioProject&);
     bool AddHeroSample(StudioProject&);
     bool EditLayer(StudioProject&, size_t index, LayerAction);
+    // Add copies the finish and assigns a fresh local ID. Returns the selected index.
+    int AddMaterial(StudioProject&,VoxelMaterialDef);
+    size_t CleanMaterials(StudioProject&);
     bool EditMaterial(StudioProject&,const VoxelMaterialDef&);
     bool Equip(StudioCore&,StudioProject&,Slot,int variant,bool wholeSet=false);
     int MakeUnique(StudioCore&,StudioProject&,Vec3i);
@@ -314,6 +317,9 @@ public:
     bool Undo(StudioProject&);
     bool Redo(StudioProject&);
 };
+
+std::vector<VoxelMaterialDef> LoadMaterialPresets(const std::string& path);
+int AvailableMaterials(const StudioProject&);
 
 enum class Slot { Head, Hair, Chest, Arms, Legs, Back, Offhand, MainHand, Count };
 struct SlotDef {

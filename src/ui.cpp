@@ -82,6 +82,14 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("panel",&controls.panel);
     data.Bind("environment",&controls.environment);
     data.Bind("materialname",&materialName);
+    data.Bind("renameinput",&renameText);
+    data.Bind("presetname",&presetName);
+    data.Bind("presetcolor",&presetColor);
+    data.Bind("manage",&manage);
+    data.Bind("freecount",&freeCount);
+    data.Bind("pagestart",&pageStart);
+    data.Bind("palettenames",&paletteNames);
+    data.Bind("palettecolors",&paletteColors);
     data.Bind("matindex",&materialIndex);
     data.Bind("sample",&sample);
     for (int i=0;i<8;++i) data.Bind("channel"+std::to_string(i),&sliders[i]);
@@ -168,10 +176,25 @@ std::string swatch(const VoxelMaterialDef& m) {
 }
 }
 
+void StudioUI::ShowPreset(const VoxelMaterialDef& m) {
+    presetName=m.display_name;
+    presetColor=swatch(m);
+    model.DirtyVariable("presetname");
+    model.DirtyVariable("presetcolor");
+}
+
 void StudioUI::SelectMaterial(const StudioProject& p,int index) {
     materialIndex=index;
     auto& m=p.material_lut.at(index);
-    materialName=m.display_name;
+    materialName=renameText=m.display_name;
+    freeCount=AvailableMaterials(p);
+    pageStart=index/6*6;
+    paletteNames.clear();
+    paletteColors.clear();
+    for (int i=pageStart;i<std::min(pageStart+6,int(p.material_lut.size()));++i) {
+        paletteNames.push_back(p.material_lut[i].display_name);
+        paletteColors.push_back(swatch(p.material_lut[i]));
+    }
     sample=swatch(m);
     auto rgb=m.albedo_rgb;
     auto percent=[](float v){ return int(std::round(std::clamp(v,0.f,4.f)*100)); };
@@ -189,6 +212,7 @@ bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
         if (sliders[i]!=previous[i]) *channels[i]=sliders[i]*.01f;
     previous=sliders;
     sample=swatch(m);
+    paletteColors.at(materialIndex-pageStart)=sample;
     if (materialIndex<int(swatches.size())) swatches[materialIndex]=sample;
     model.DirtyAllVariables();
     return true;

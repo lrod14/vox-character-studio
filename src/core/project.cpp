@@ -29,6 +29,16 @@ StudioProject baseProject(uint16_t height) {
     return project;
 }
 
+std::array<bool,256> referencedMaterials(const StudioProject& p) {
+    std::array<bool,256> used{};
+    for (auto& layer:p.layers) {
+        for (auto id:layer.palette) used[id]=true;
+        for (auto& [pos,source]:layer.piecePaint) used[source.baseMaterial]=true;
+        for (auto& b:layer.bricks) for (auto v:b.voxels) used[v.material_id]=true;
+    }
+    return used;
+}
+
 void removePartLayer(StudioProject& p, std::vector<VoxelLayer>::iterator layer) {
     std::array<bool,256> orphan{};
     for (auto id:layer->palette) orphan[id]=true;
@@ -37,12 +47,9 @@ void removePartLayer(StudioProject& p, std::vector<VoxelLayer>::iterator layer) 
         for (auto v:b.voxels) orphan[v.material_id]=true;
     }
     p.layers.erase(layer);
-    for (auto& remaining:p.layers) {
-        for (auto id:remaining.palette) orphan[id]=false;
-        for (auto& b:remaining.bricks) for (auto v:b.voxels) orphan[v.material_id]=false;
-    }
+    auto used=referencedMaterials(p);
     std::erase_if(p.material_lut,[&](const auto& m) {
-        return orphan[m.id] && m.key=="voxel_"+std::to_string(m.id);
+        return orphan[m.id] && !used[m.id] && m.key=="voxel_"+std::to_string(m.id);
     });
 }
 

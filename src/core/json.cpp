@@ -43,6 +43,43 @@ void validateMetadata(const StudioProject& p) {
 
 } // namespace
 
+std::vector<VoxelMaterialDef> LoadMaterialPresets(const std::string& path) {
+    std::ifstream file(detail::path(path));
+    require(bool(file),"Bundled palette unavailable.");
+    auto data=Json::parse(file);
+    auto& entries=data.at("materials");
+    require(data.at("version")=="0.5.0" && entries.is_array() && !entries.empty() &&
+            entries.size()<=255,"Invalid palette format.");
+    std::vector<VoxelMaterialDef> result;
+    std::set<std::string> keys;
+    for (auto& entry:entries) {
+        auto hex=entry.at("albedo").get<std::string>();
+        require(hex.size()==7 && hex.front()=='#' &&
+                hex.find_first_not_of("0123456789abcdefABCDEF",1)==std::string::npos,"Invalid preset color.");
+        VoxelMaterialDef m{0,entry.at("id"),entry.at("name"),entry.at("category")};
+        require(!m.key.empty() && !m.category.empty() && keys.insert(m.key).second,"Invalid preset ID or category.");
+        for (int i=0;i<3;++i) m.albedo_rgb[i]=std::stoi(hex.substr(1+i*2,2),nullptr,16)/255.f;
+        auto channel=[&](const char* name) {
+            require(entry.at(name).is_number(),"Invalid preset property.");
+            return entry.at(name).get<float>();
+        };
+        m.roughness=channel("roughness");
+        m.metallic=channel("metallic");
+        m.emissive=channel("emissive");
+        m.translucency=channel("translucency");
+        detail::validateSwatchName(m);
+        detail::validateMaterial(m);
+        result.push_back(std::move(m));
+    }
+    return result;
+}
+
+void detail::validateSwatchName(const VoxelMaterialDef& m) {
+    require(m.display_name.size()<=128 && m.display_name.find_first_not_of(' ')!=std::string::npos &&
+            std::ranges::none_of(m.display_name,[](unsigned char c){ return c<32 || c==127; }),
+            "Enter a material name (up to 128 bytes).");
+}
+
 void detail::validateMaterial(const VoxelMaterialDef& m) {
     auto unit=[](float v){ return v>=0.f && v<=1.f; };
     require(std::ranges::all_of(m.albedo_rgb,unit) && unit(m.roughness) && unit(m.metallic) &&
@@ -171,7 +208,7 @@ StudioProject decode(const Json& data) {
     }
     std::set<int> ids;
     for (auto& m : data.at("materials")) {
-        int id = number(m.at("id"),1,255);
+        int id = number(m.at("id"),1,p.isPiece() ? 32 : 255);
         require(ids.insert(id).second, "Duplicate material.");
         require(m.at("albedo").is_array() && m.at("albedo").size()==3,"Invalid RGB triple.");
         p.material_lut.push_back({uint8_t(id), m.at("key"), m.at("name"), m.at("category"),
@@ -179,6 +216,8 @@ StudioProject decode(const Json& data) {
             m.at("emissive"), m.at("translucency"), m.at("color_jitter")});
         validateMaterial(p.material_lut.back());
     }
+    require(!ids.empty(),"Empty material table.");
+    if (p.isPiece()) for (int id=1;id<=4;++id) require(ids.contains(id),"Missing fit material.");
     std::set<std::string> socketIds;
     for (auto& s : data.at("sockets")) {
         auto& t = s.at("offset");
@@ -240,6 +279,8 @@ StudioProject decode(const Json& data) {
                 int i = number(entry.at(0),0,511);
                 int material = number(entry.at(1),1,255);
                 require(ids.contains(material), "Unknown voxel material.");
+                require(layer.palette.empty() || std::ranges::find(layer.palette,material)!=layer.palette.end(),
+                        "Voxel outside equipment palette.");
                 auto a = brick.brick_coord;
                 require(seen.insert({8*a.x+i%8,8*a.y+i/8%8,8*a.z+i/64}).second, "Duplicate voxel in layer.");
                 bool gear=equipmentVersion(p) && layer.kind==VoxelLayerKind::ModularOutfit;

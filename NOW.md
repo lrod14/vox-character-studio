@@ -1,14 +1,15 @@
-﻿# NOW · v0.8.6 Materials
+# NOW · v0.8.6 Materials
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
 - **Base** — feat/v0.8.5-workspace-controls at 4ed80ce, PR #16.
 - **Goal** — Named, reusable Hero and piece materials with safe cleanup and atomic limits.
 - **Done when** — Paint a fifth accent, round-trip and re-equip without leaks or collateral edits. Reject overflow at 32 per piece and 255 per project.
-- **Branch / PR** — feat/v0.8.6-materials · draft
+- **Branch / PR** — feat/v0.8.6-materials · [#17](https://github.com/lrod14/vox-character-studio/pull/17)
 - **Skip for now** — PM queues row 6 layers and selection. Runtime and engine integration remain separate.
-- **Skip for now** — PM queues row 5 materials. Runtime and engine integration remain separate.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
 - **Prior QA** — Rig accounting, JSON limits, overlap order and draft switching fixed. Unused palette entries still count toward 255 shared material IDs.
 - **Unverified** — Native refit dialog interaction. Prior hidden capture simulated No.
 - **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
+- **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
+- **Hidden OpenGL captures** — [Fitted accent](docs/materials-piece.png) and [equipped Hero](docs/materials-hero.png).

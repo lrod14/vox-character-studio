@@ -60,6 +60,14 @@ To work on a weapon tip, hover the tip and press **F**. Use **4** for a straight
 
 In Craft, **B** shows the blue box for the active slot or selected side. The box can extend off screen at close zoom. Toggle it independently of the ghost with **V**. Hover before drawing. Mint marks accepted additions and paint, orange marks removal, and red outlines flag rejected cells. The message above the controls suggests a correction. A stamp crossing a slot boundary applies only its valid cells. Exceeding the cell budget blocks the entire stroke. Fill previews the matching region. A red seed warns when the fill would exceed 4,096 cells.
 
+### Named materials
+
+Open **Materials → Swatches** on a Hero, Classic project or equipment draft. Click a color by name. The top arrows step through the palette, and **Previous 6** and **Next 6** move between pages. **New** creates a neutral finish. **Duplicate** copies the selected finish. Type a name and press Enter or click **Rename**. Under **Finish**, drag a slider and release to commit one undo step.
+
+To add a fifth accent, start a fitted chest, browse the lower preset arrows to **Floating Violet**, click **Import preset**, then rename it. In **Sculpt → Paint**, draw on the shell. Save the piece or equip it and save the Hero. Reopen with **Edit equipped** to change the local finish. Import copies one of 24 bundled finishes. Changes to a draft stay local until equip.
+
+A piece holds 32 materials. The project shares 255 IDs across the body and worn gear. Each equipped piece needs space for its entire palette, including unused colors. The free count excludes reserved IDs (four fit colors, three Hero base colors or eleven Classic slots). A failed equip leaves the current outfit intact. **Clean** removes unused custom swatches in the active palette. Hidden layers, sculpt beneath paint and worn palettes retain their colors. Clean a piece in its draft, then equip again to release unused project IDs. Ctrl+Z undoes cleanup.
+
 In character **Materials**, Shift + left click selects a shared material. Ctrl + left click isolates a voxel using a palette entry. In the equipment editor, use the piece palette. Material controls include color, roughness, metallic, emission, translucency and jitter. Lighting presets affect the preview only.
 
 ## Build on Windows
