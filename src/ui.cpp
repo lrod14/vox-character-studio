@@ -52,6 +52,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("hero",&hero);
     data.Bind("projected",&controls.projected);
     data.Bind("replacing",&controls.replacing);
+    data.Bind("targetlocked",&controls.targetLocked);
     data.Bind("editside",&controls.equipmentSide);
     data.Bind("craft",&craft);
     data.Bind("ghost",&controls.ghost);

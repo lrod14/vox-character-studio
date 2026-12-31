@@ -212,7 +212,9 @@
         <div class="pair row"><span>Piece</span><b>{{count}}</b></div>
         <div class="pair row"><span>Outfit</span><b class="rigstate" data-class-alert="projected > 300000">{{projected}} / 300,000</b></div>
         <div class="pair row"><span>Clipping</span><b class="rigstate" data-class-alert="clips > 0">{{clips}} cells</b></div>
-        <button class="primary" data-if="clips == 0 &amp;&amp; projected &lt;= 300000" data-event-click="action('wear')"><span data-if="replacing">Replace on Hero</span><span data-if="!replacing">Equip on Hero</span></button>
+        <button class="primary" data-if="!targetlocked &amp;&amp; clips == 0 &amp;&amp; projected &lt;= 300000" data-event-click="action('wear')"><span data-if="replacing">Replace on Hero</span><span data-if="!replacing">Equip on Hero</span></button>
+        <div class="muted" data-if="targetlocked">Unlock this slot in Hero layers to replace it.</div>
+        <div class="muted" data-if="projected > 300000">Reduce the outfit to 300,000 cells to equip.</div>
         <div class="muted" data-if="clips > 0">Resolve red overlaps to equip.</div>
         <button class="set" data-event-click="action('cancelpiece')"><span>Return without equipping</span></button>
     </div>

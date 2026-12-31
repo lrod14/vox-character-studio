@@ -225,6 +225,7 @@
           "bricks"
         ],
         "if": { "required": ["cuts"] },
+        "dependentRequired": { "piece_palette": ["piece_fit"], "piece_fit": ["piece_palette"] },
         "then": { "properties": { "kind": { "const": "custom_sculpt" } } },
         "properties": {
           "name": {

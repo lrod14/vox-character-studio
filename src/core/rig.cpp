@@ -79,14 +79,14 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
         if (s.socket_id=="socket_back" && s.parent_bone_id==23 && joints[4]) joints.set(23);
     report.valid_joints=uint32_t(joints.count());
     if (p.isPiece()) {
-        auto slot=std::ranges::find_if(kSlots,[&](auto& def){
-            return !p.sockets.empty() && p.sockets.front().socket_id==def.socket &&
-                   p.sockets.front().parent_bone_id==def.bone;
-        });
         report.required_joints=std::max(1u,report.valid_joints);
-        if (slot==kSlots.end() || std::ranges::any_of(grid,[&](auto& entry){
-            return !PieceCell(Slot(slot-kSlots.begin()),entry.first,entry.second.bone_id);
-        })) report.valid_joints=0;
+        try {
+            auto slot=PieceSlot(p);
+            for (auto& [pos,v]:grid) if (!PieceCell(slot,pos,v.bone_id)) {
+                report.valid_joints=0;
+                break;
+            }
+        } catch (const std::runtime_error&) { report.valid_joints=0; }
     }
 
     // Authored step caps are intentional. Inspect only new rigid spans.

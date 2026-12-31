@@ -298,6 +298,13 @@ int main() try {
                     check(edits.Apply(seed,hit,brush) && seed.layers.back().bricks.size()==2,"Mirror paired paint");
                 }
                 if (slot==Slot::Arms) {
+                    auto arms=draft;
+                    std::reverse(arms.sockets.begin(),arms.sockets.end());
+                    check(core.PieceSlot(arms)==slot && core.ValidateRig(arms).IsRigValid(),"Unordered shoulders");
+                    arms.sockets.front().parent_bone_id=8;
+                    check(!core.ValidateRig(arms).IsRigValid(),"Reject wrong right shoulder binding");
+                    arms.sockets.erase(arms.sockets.begin());
+                    check(!core.ValidateRig(arms).IsRigValid(),"Reject missing right shoulder");
                     auto shifted=outfit;
                     auto right=std::ranges::find(shifted.sockets,"socket_shoulder_r",&NamedSocket::socket_id);
                     right->local_voxel_offset.z+=4;
@@ -332,6 +339,7 @@ int main() try {
                 draft.material_lut[0].albedo_rgb[0]=.98f;
                 CommandHistory change;
                 check(change.WearChest(core,saved,draft) && saved.equipmentCells()==before &&
+                      std::ranges::equal(saved.layers,outfit.layers,{},&VoxelLayer::name,&VoxelLayer::name) &&
                       change.Equip(core,saved,slot,0) && saved.equipmentCells()+draft.bodyCells()==before &&
                       change.Undo(saved) && change.Undo(saved) && saved.material_lut==outfit.material_lut,
                       "Replace, remove and undo one slot");

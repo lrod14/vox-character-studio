@@ -193,11 +193,9 @@ StudioProject pieceTemplate(const StudioProject& hero,Slot slot,int clearance,in
 
 Grid aligned(const StudioProject& hero,const StudioProject& piece) {
     auto slot=StudioCore::PieceSlot(piece);
-    require(piece.sockets.size()==(slot==Slot::Arms ? 2 : 1),"Unexpected piece sockets.");
     for (bool right:{false,true}) {
         if (right && slot!=Slot::Arms) break;
         anchor(hero,slot,right);
-        anchor(piece,slot,right);
     }
 
     require(piece.isPiece() && piece.layers.size()==2 && piece.layers[0].kind==VoxelLayerKind::CustomSculpt &&
@@ -219,8 +217,14 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece) {
 
 Slot StudioCore::PieceSlot(const StudioProject& p) {
     require(p.isPiece() && !p.sockets.empty(),"Expected a socketed Hero piece.");
-    for (size_t i=0;i<kSlots.size();++i)
-        if (p.sockets.front().socket_id==kSlots[i].socket) return Slot(i);
+    for (size_t i=0;i<kSlots.size();++i) {
+        if (std::ranges::find(p.sockets,kSlots[i].socket,&NamedSocket::socket_id)==p.sockets.end()) continue;
+        auto slot=Slot(i);
+        require(p.sockets.size()==(slot==Slot::Arms ? 2 : 1),"Unexpected piece sockets.");
+        anchor(p,slot);
+        if (slot==Slot::Arms) anchor(p,slot,true);
+        return slot;
+    }
     throw std::runtime_error("Unknown equipment socket.");
 }
 
@@ -412,6 +416,9 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
             require(!rows[{pos.x,pos.y}].contains(pos.z),"Resolve the red clipping cells before equipping.");
         auto slot=PieceSlot(piece);
         auto def=kSlots.at(size_t(slot));
+        // Preserve overlap priority even in outfits saved in a custom layer order.
+        auto name=std::string("Studio ")+def.label;
+        auto index=std::ranges::find(next.layers,name,&VoxelLayer::name)-next.layers.begin();
         if (!Equip(next,slot,0)) return false;
         require(next.equipmentCells()+cells.size()<=kEquipmentBudget,"Equipment exceeds 300,000 cells.");
         require(std::ranges::find(next.layers,std::string("Studio ")+def.label,&VoxelLayer::name)==next.layers.end(),"Equipment layer conflict.");
@@ -432,7 +439,7 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
             require(ids[v.material_id],"Unknown piece material.");
             v.material_id=ids[v.material_id];
         }
-        next.layers.push_back(std::move(layer));
+        next.layers.insert(next.layers.begin()+index,std::move(layer));
         if (slot==Slot::Hair && std::ranges::find(next.sockets,def.socket,&NamedSocket::socket_id)==next.sockets.end())
             next.sockets.push_back(anchor(hero,slot));
         next.attached_modular_parts[def.socket]=CraftedId(slot);

@@ -43,10 +43,13 @@ class Workstation {
             auto& hero=author->project;
             auto slot=core.PieceSlot(project);
             controls.replacing=core.Equipped(hero,slot)==1;
+            controls.targetLocked=false;
             controls.projected=int(hero.equipmentCells()+project.bodyCells());
             if (controls.replacing) for (auto& layer:hero.layers)
-                if (layer.kind==VoxelLayerKind::ModularOutfit && layer.name==std::string("Studio ")+kSlots[size_t(slot)].label)
+                if (layer.kind==VoxelLayerKind::ModularOutfit && layer.name==std::string("Studio ")+kSlots[size_t(slot)].label) {
+                    controls.targetLocked=layer.locked;
                     for (auto& b:layer.bricks) controls.projected-=b.occupied_count;
+                }
             viewport->UploadProjectVoxels(preview,LodTier(controls.lod));
             ui.Controls(controls);
         } else viewport->UploadProjectVoxels(project,LodTier(controls.lod));
@@ -185,7 +188,7 @@ class Workstation {
             return;
         }
         if (next.isPiece()) {
-            if (project.grid!=GridProfile::Hero) return ui.Status("Switch to Hero before opening a equipment piece");
+            if (project.grid!=GridProfile::Hero) return ui.Status("Switch to Hero before opening an equipment piece");
             return beginCraft(std::move(next));
         }
         if (author) return ui.Status("Return to Hero before opening another character");
@@ -334,8 +337,9 @@ class Workstation {
         if (author) {
             if (action=="cancelpiece" || action=="wear") return endCraft(action=="wear");
             if (action=="leftpiece" || action=="rightpiece" || action=="both") {
+                if (!controls.equipmentSide) controls.pairedMirror=controls.mirror;
                 controls.equipmentSide=brush.equipmentSide=action=="both" ? 0 : action=="leftpiece" ? 1 : -1;
-                controls.mirror=brush.symmetry_x=!controls.equipmentSide;
+                controls.mirror=brush.symmetry_x=!controls.equipmentSide && controls.pairedMirror;
                 return pieceView(0);
             }
             if (action=="guide") {
@@ -682,6 +686,12 @@ public:
                     history.MarkSaved();
                     if (option.ends_with(L"edit")) dispatch("editgear");
                 } else dispatch("draft");
+                if (captureMode && option==L"--craft3-switch") {
+                    dispatch("leftpiece");
+                    beginCraft(core.CreatePiece(author->project,Slot::MainHand));
+                    if (controls.equipmentSide || brush.equipmentSide || core.PieceSlot(project)!=Slot::MainHand)
+                        throw std::runtime_error("Side filter survived a direct draft switch.");
+                }
                 if (option.find(L"isolated")!=std::wstring::npos) dispatch("guide");
                 if (option.find(L"blank")!=std::wstring::npos) dispatch("blank");
                 if (option.find(L"clip")!=std::wstring::npos) for (int i=0;i<6;++i) dispatch("depthup");

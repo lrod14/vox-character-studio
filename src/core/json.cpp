@@ -183,6 +183,7 @@ StudioProject decode(const Json& data) {
                          l.at("visible"), l.at("locked")};
         require(!l.contains("delta_blob_path") || l.at("delta_blob_path").is_null(),
                 "External layer blobs are not supported in this build.");
+        require(l.contains("piece_palette")==l.contains("piece_fit"),"Equipment needs both palette and fit metadata.");
         if (l.contains("piece_palette")) {
             auto& palette=l.at("piece_palette");
             auto& fit=l.at("piece_fit");
