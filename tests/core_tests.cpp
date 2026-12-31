@@ -200,6 +200,13 @@ int main() try {
         fs::remove(target);
         auto tip=std::ranges::max_element(edited,{},[](const auto& cell){return cell.first.y;})->first;
         CellHit hit{tip,{tip.x,tip.y+1,tip.z}};
+        SculptBrushState hover{SculptTool::AddBrush,1,BrushShape::Cube,false};
+        check(CommandHistory::Preview(reopened,hit,hover)==std::vector<Vec3i>{hit.adjacent},
+              "Hero add highlights the adjacent cell");
+        hover.active_tool=SculptTool::PaintColor;
+        hover.active_material_id=6;
+        check(CommandHistory::Preview(reopened,hit,hover)==std::vector<Vec3i>{tip},
+              "Hero paint highlights the surface cell");
         reopened.integrity.total_shell_voxels=kHeroBudget-1;
         CommandHistory boundary;
         check(boundary.Apply(reopened,hit,SculptTool::AddBrush) &&

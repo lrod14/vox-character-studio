@@ -1,5 +1,6 @@
 #version 460 core
 uniform mat4 viewProj;
+uniform float characterSize;
 uniform vec3 cells[54]; // Two mirrored 3x3x3 brushes
 uniform int cellCount;
 uniform vec2 screen;
@@ -13,8 +14,8 @@ void main() {
     int edge = gl_VertexID / 6;
     int axis = edge / 4;
     vec3 p = cell + axes[(axis+1)%3]*(edge&1) + axes[(axis+2)%3]*((edge>>1)&1);
-    vec4 a = viewProj * vec4(p*.025,1);
-    vec4 b = viewProj * vec4((p+axes[axis])*.025,1);
+    vec4 a = viewProj * vec4(p*characterSize,1);
+    vec4 b = viewProj * vec4((p+axes[axis])*characterSize,1);
     vec2 d = (b.xy/b.w-a.xy/a.w)*screen;
     vec2 n = vec2(-d.y,d.x)/max(length(d),.00001);
     int k = corners[gl_VertexID%6];
