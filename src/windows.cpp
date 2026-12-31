@@ -37,6 +37,14 @@ void error(GLFWwindow* window, const std::string& message) {
                 L"Voxel Character Studio",MB_OK | MB_ICONERROR);
 }
 
+fs::path equipmentFolder() {
+    PWSTR documents=nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_Documents,0,nullptr,&documents))) return {};
+    auto library=fs::path(documents)/L"Voxel Character Studio"/L"Equipment";
+    CoTaskMemFree(documents);
+    return library;
+}
+
 fs::path chooseFile(GLFWwindow* window, bool save, bool vox, bool pair, bool piece) {
     std::vector<wchar_t> path(32768);
     OPENFILENAMEW picker{sizeof(OPENFILENAMEW)};
@@ -51,10 +59,8 @@ fs::path chooseFile(GLFWwindow* window, bool save, bool vox, bool pair, bool pie
     if (piece) {
         picker.lpstrTitle=save ? L"Save independent equipment piece" : L"Equipment library";
         picker.lpstrFilter=L"Equipment pieces (*.json)\0*.json\0";
-        PWSTR documents=nullptr;
-        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents,0,nullptr,&documents))) {
-            library=fs::path(documents)/L"Voxel Character Studio"/L"Equipment";
-            CoTaskMemFree(documents);
+        library=equipmentFolder();
+        if (!library.empty()) {
             std::error_code ec;
             fs::create_directories(library,ec);
             if (!ec) picker.lpstrInitialDir=library.c_str();

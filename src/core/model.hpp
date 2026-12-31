@@ -17,6 +17,7 @@ inline void require(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
 
+Grid readVox(const std::string&,bool zUp,std::array<VoxelMaterialDef,256>&);
 LodPreview buildLod(const StudioProject&, LodTier, bool legacyDirect);
 void validateSwatchName(const VoxelMaterialDef&);
 void validatePieceSource(const StudioProject&,const VoxelLayer&);

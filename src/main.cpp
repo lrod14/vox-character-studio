@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "../tests/weapon_fixture.hpp"
 #include "stroke_path.hpp"
 #include "windows.hpp"
 #include <windows.h>
@@ -26,6 +27,23 @@ struct Platform : SystemInterface_GLFW {
     bool LogMessage(Rml::Log::Type, const Rml::String& text) override {
         logFile << text << std::endl;
         return true;
+    }
+};
+
+struct StudioRenderer : RenderInterface_GL3 {
+    EquipmentLibrary* library{};
+    std::array<std::string,4> sources;
+    Rml::TextureHandle LoadTexture(Rml::Vector2i& dims,const Rml::String& source) override {
+        if (library) for (int i=0;i<4;++i) if (source.ends_with("studio-thumb-"+std::to_string(i))) {
+            sources[i]=source;
+            dims={EquipmentLibrary::size,EquipmentLibrary::size};
+            auto& data=library->pixels[i];
+            return data.empty() ? 0 : GenerateTexture({data.data(),data.size()},dims);
+        }
+        return RenderInterface_GL3::LoadTexture(dims,source);
+    }
+    void invalidate() {
+        for (auto& source:sources) if (!source.empty()) Rml::ReleaseTexture(source,this);
     }
 };
 
@@ -425,7 +443,115 @@ class Workstation {
         if (action!="clean") viewport->UpdateMaterial(lut.at(index));
     }
 
+    std::optional<StudioProject> candidate;
+    CameraOrbitState previewCamera;
+    fs::path voxFile;
+    StudioRenderer* thumbnails{};
+
+    void clearCandidate() {
+        auto& lib=ui.library;
+        if (candidate) upload(false);
+        candidate.reset();
+        lib.selected=lib.importing=false;
+        lib.title="Select equipment";
+        lib.mount=kSlots.at(controls.slot).socket;
+    }
+
+    void previewPiece(StudioProject next,bool imported,int turns=0) {
+        StudioProject preview;
+        int clips=0;
+        EquipmentFit fit;
+        if (!core.MoveChest(next,0,&project) || !core.FitChest(project,next,preview,true,clips,&fit))
+            throw std::runtime_error(core.LastError());
+        auto dimensions=EquipmentLibrary::render(next);
+        auto& lib=ui.library;
+        lib.dimensions=dimensions;
+        lib.title=next.asset_name;
+        lib.mount=next.sockets.front().socket_id;
+        if (next.sockets.size()>1) lib.mount+=" + socket_shoulder_r";
+        lib.turns=turns;
+        lib.depthLabel=std::format("Z {} cells",next.offsets[0].z);
+        lib.orientation=imported ? std::format("Z up to Y up / yaw {} deg",90*turns) : "Saved XYZ placement";
+        if (imported && controls.slot==int(Slot::MainHand)) lib.orientation+=" / grip at 1/8 height";
+        lib.fit=std::format("{} cells / {} clips / {} shared",next.bodyCells(),clips,fit.shared);
+        lib.importing=imported;
+        lib.selected=true;
+        candidate=std::move(next);
+        viewport->UploadProjectVoxels(preview,LodTier{});
+        previewCamera={};
+        auto cells=viewport->PickableCells();
+        Vec3i lo{400,400,400},hi{-400,-400,-400};
+        for (auto p:cells) {
+            lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
+            hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
+        }
+        previewCamera.target_m={(lo.x+hi.x+1)*kHeroVoxelMeters/2,(lo.y+hi.y+1)*kHeroVoxelMeters/2,(lo.z+hi.z+1)*kHeroVoxelMeters/2};
+        previewCamera.distance_m=std::max(.45f,kHeroVoxelMeters*std::max({hi.x-lo.x,hi.y-lo.y,hi.z-lo.z})*4.2f);
+        previewCamera.yaw_deg=-20;
+        previewCamera.pitch_deg=6;
+    }
+
+    void libraryAction(const std::string& action,const fs::path& fixture={}) {
+        auto& lib=ui.library;
+        lib.notice.clear();
+        try {
+            if (action=="libclose" || action=="libcancel") {
+                clearCandidate();
+                lib.open=action!="libclose";
+            } else if (action=="libaccept" && candidate) {
+                bool imported=lib.importing;
+                auto next=std::move(*candidate);
+                clearCandidate();
+                lib.open=false;
+                beginCraft(std::move(next));
+                if (author && imported) history.MarkUnsaved();
+            } else if (action=="libfile" || action.starts_with("libpick")) {
+                auto file=action=="libfile" ? desktop::chooseFile(window,false,false,false,true) :
+                    lib.paths.at(std::stoi(action.substr(7)));
+                if (!file.empty()) previewPiece(EquipmentLibrary::read(core,file),false);
+            } else if ((action=="libin" || action=="libout") && lib.importing && candidate) {
+                auto next=*candidate;
+                if (!core.MoveChest(next,action=="libin" ? -5 : 5)) {
+                    lib.notice=core.LastError();
+                    return ui.RefreshLibrary();
+                }
+                previewPiece(std::move(next),true,lib.turns);
+            } else if (action=="libvox" || (action=="libturn" && lib.importing)) {
+                int turns=action=="libturn" ? (lib.turns+1)%4 : 0;
+                auto file=action=="libturn" ? voxFile : captureMode ? fixture : desktop::chooseFile(window,false,true);
+                if (!file.empty()) {
+                    auto next=core.ImportPieceVox(project,Slot(controls.slot),desktop::utf8(file),turns);
+                    if (action=="libturn" && candidate && !core.MoveChest(next,candidate->offsets[0].z))
+                        throw std::runtime_error(core.LastError());
+                    previewPiece(std::move(next),true,turns);
+                    voxFile=file;
+                }
+            } else if (action=="libfront" || action=="libside" || action=="librear") {
+                previewCamera.yaw_deg=action=="libside" ? 90.f : action=="librear" ? 180.f : 0.f;
+                previewCamera.pitch_deg=0;
+            } else if (action=="library" || action.starts_with("lib")) {
+                if (action=="library") {
+                    lib.open=true;
+                    lib.filter=-1;
+                    lib.query.clear();
+                    clearCandidate();
+                }
+                if (action=="library" || action=="librefresh")
+                    lib.scan(core,captureMode ? fixture : desktop::equipmentFolder());
+                if (action=="libclear") { lib.query.clear(); lib.filter=-1; }
+                if (action.ends_with("slot")) lib.filter=(lib.filter+1+(action=="libprevslot" ? 8 : 1))%9-1;
+                lib.showPage(core,action=="libprev" ? lib.page-1 : action=="libnext" ? lib.page+1 : 0);
+                thumbnails->invalidate();
+            }
+        } catch (const std::exception& e) {
+            clearCandidate();
+            lib.notice=e.what();
+        }
+        ui.RefreshLibrary();
+    }
+
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
+        if (ui.library.open) return libraryAction(action);
         hover.reset();
         if (action=="preview" && !author) return;
         if (inspecting()) {
@@ -510,13 +636,17 @@ class Workstation {
             return ui.Status("Orthographic / O returns to perspective");
         }
         if (action=="reset") camera.orthographic=false;
-        if (action=="library") {
-            auto path=desktop::chooseFile(window,false,false,false,true);
-            if (path.empty()) return;
-            StudioProject piece;
-            if (!core.LoadProjectJson(desktop::utf8(path),piece)) return desktop::error(window,core.LastError());
-            if (!piece.isPiece()) return ui.Status("Choose a saved Hero equipment piece");
-            return beginCraft(std::move(piece));
+        if (action=="library" && !author && project.grid==GridProfile::Hero) return libraryAction(action);
+        if (action=="assetname" && author) {
+            auto& name=ui.assetText;
+            if (name.size()>64 || name.find_first_not_of(' ')==std::string::npos ||
+                std::ranges::any_of(name,[](unsigned char c){return c<32 || c==127;}))
+                return ui.Status("Enter a piece name up to 64 bytes");
+            if (name==project.asset_name) return;
+            auto next=project;
+            next.asset_name=name;
+            history.ReplaceDraft(project,std::move(next));
+            return ui.Project(project,"Piece renamed");
         }
         if (action=="craft" && !author && project.grid==GridProfile::Hero) {
             controls.panel=0;
@@ -572,6 +702,7 @@ class Workstation {
                             L"Rebuild this piece? This replaces sculpt and paint and resets placement.")) return;
                         next=core.CreatePiece(author->project,Slot(controls.slot),gap,width,action=="blank");
                         next.material_lut=project.material_lut;
+                        next.asset_name=project.asset_name;
                     }
                     history.ReplaceDraft(project,std::move(next));
                     selectLayer(int(project.sculptIndex()));
@@ -1010,6 +1141,81 @@ class Workstation {
         logFile<<"Simulated focus cancellation, Alt orbit and line release passed.\n";
     }
 
+    void checkLibrary(bool weapon) {
+        auto root=fs::temp_directory_path()/("studio-library-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        if (!fs::create_directory(root)) throw std::runtime_error("Cannot isolate equipment fixtures.");
+        struct Cleanup {
+            fs::path folder;
+            ~Cleanup() { std::error_code ec; fs::remove_all(folder,ec); }
+        } cleanup{root};
+        auto& lib=ui.library;
+        auto verify=[&](bool ok){if (!ok) throw std::runtime_error("Equipment library regression: "+lib.notice+" "+core.LastError());};
+        for (int i=0;i<2;++i) {
+            auto helmet=core.CreatePiece(project,Slot::Head,2,i*4);
+            helmet.asset_name=i ? "Harbor helm / Ember" : "Harbor helm / Arctic";
+            helmet.material_lut[0].albedo_rgb=i ? std::array<float,3>{.85f,.18f,.07f} : std::array<float,3>{.04f,.43f,.77f};
+            verify(core.SaveProjectJson(helmet,desktop::utf8(root/(i ? "ember.json" : "arctic.json"))));
+        }
+        verify(core.SaveProjectJson(core.CreatePiece(project,Slot::Back),desktop::utf8(root/"cape.json")));
+        std::ofstream(root/"bad.json")<<"{";
+        auto file=root/"Beacon.vox";
+        std::ofstream(file,std::ios::binary)<<fixtures::weaponVox();
+        dispatch("craft");
+        dispatch("slot7");
+        history.MarkUnsaved();
+        libraryAction("library",root);
+        verify(lib.skipped==1 && lib.cards.size()==3 && !candidate);
+        dispatch("libnextslot");
+        verify(lib.cards.size()==2 && lib.pixels[0]!=lib.pixels[1]);
+        context->Update();
+        auto field=context->GetDocument(0)->GetElementById("query");
+        field->Focus();
+        auto type=glfwSetCharCallback(window,nullptr);
+        glfwSetCharCallback(window,type);
+        auto key=glfwSetKeyCallback(window,nullptr);
+        glfwSetKeyCallback(window,key);
+        for (char c:std::string("EMBER")) type(window,c);
+        key(window,GLFW_KEY_ENTER,0,GLFW_PRESS,0);
+        verify(pending=="libsearch");
+        dispatch(std::exchange(pending,{}));
+        verify(lib.cards.size()==1 && lib.cards.front().filename=="ember.json");
+        dispatch("libpick0");
+        verify(candidate && !author && history.Dirty());
+        dispatch("libcancel");
+        verify(!candidate && !author && history.Dirty());
+        lib.query="helm";
+        dispatch("libsearch");
+        libraryAction("libvox",file);
+        verify(candidate && lib.importing && core.PieceSlot(*candidate)==Slot::MainHand);
+        dispatch("libturn");
+        verify(lib.turns==1 && lib.dimensions.starts_with("17.0 x 681.4 x 187.4"));
+        dispatch("libaccept");
+        verify(author && history.Dirty() && author->history.Dirty() && project.asset_name=="Beacon");
+        ui.assetText="Tide blade";
+        dispatch("assetname");
+        verify(project.asset_name=="Tide blade");
+        dispatch("undo");
+        verify(project.asset_name=="Beacon");
+        dispatch("redo");
+        verify(project.asset_name=="Tide blade");
+        history.MarkSaved();
+        dispatch("cancelpiece");
+        verify(!author && history.Dirty() && !project.equipmentStorage());
+        libraryAction("library",root);
+        dispatch("libnextslot");
+        lib.query="helm";
+        dispatch("libsearch");
+        if (weapon) {
+            dispatch("libclear");
+            libraryAction("libvox",file);
+            for (int i=0;i<4;++i) dispatch("libout");
+            verify(candidate && candidate->offsets[0].z==20 && lib.fit.find("/ 0 clips")!=std::string::npos);
+        }
+        else dispatch("libpick0");
+        verify(candidate && lib.cards.size()==(weapon ? 3 : 2));
+        logFile<<"Isolated helmet search, slot filter, preview rollback, native weapon rotation, rename undo/redo and Hero restoration passed.\n";
+    }
+
     void checkLayerInput() {
         auto name=context->GetDocument(0)->GetElementById("layername");
         auto key=glfwSetKeyCallback(window,nullptr);
@@ -1117,7 +1323,7 @@ class Workstation {
                 a.finishStroke();
                 a.updateSliders(true);
             }
-            if (a.path) return;
+            if (a.path || a.ui.library.open) return;
             if (action == GLFW_PRESS && !a.context->IsMouseInteracting()) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
@@ -1173,7 +1379,7 @@ class Workstation {
         });
         glfwSetScrollCallback(window, [](GLFWwindow* w, double, double y) {
             auto& a = app(w);
-            if (a.path || a.context->IsMouseInteracting()) return;
+            if (a.ui.library.open || a.path || a.context->IsMouseInteracting()) return;
             a.hover.reset();
             float size = a.viewport->FramingHeight();
             a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),12.f*a.project.voxelMeters(),7.f*size);
@@ -1184,6 +1390,17 @@ class Workstation {
         glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
             auto context=app(w).context;
             auto focus=context->GetFocusElement();
+            if (app(w).ui.library.open || (focus && focus->GetId()=="assetname")) {
+                if (action==GLFW_PRESS && (key==GLFW_KEY_ENTER || key==GLFW_KEY_ESCAPE)) {
+                    auto& a=app(w);
+                    if (key==GLFW_KEY_ENTER) a.pending=a.ui.library.open ? "libsearch" : "assetname";
+                    else if (a.ui.library.open) a.pending=a.candidate ? "libcancel" : "libclose";
+                    else a.ui.Project(a.project,"Name unchanged");
+                    if (focus) focus->Blur();
+                } else if (focus && (focus->GetId()=="query" || focus->GetId()=="assetname"))
+                    RmlGLFW::ProcessKeyCallback(context,key,action,mods);
+                return;
+            }
             if (focus && (focus->GetId()=="swatchname" || focus->GetId()=="layername")) {
                 if (action==GLFW_PRESS && (key==GLFW_KEY_ENTER || key==GLFW_KEY_ESCAPE)) {
                     if (key==GLFW_KEY_ENTER) app(w).pending=focus->GetId()=="layername" ? "stackname" : "rename";
@@ -1223,7 +1440,7 @@ class Workstation {
             }
         });
         glfwSetDropCallback(window, [](GLFWwindow* w, int count, const char** paths) {
-            if (count > 0) app(w).dropped = fs::u8path(paths[0]);
+            if (count > 0 && !app(w).ui.library.open) app(w).dropped = fs::u8path(paths[0]);
         });
     }
 
@@ -1250,13 +1467,16 @@ public:
         setupInput();
     }
 
-    void run(RenderInterface_GL3& renderer, const fs::path& capture, const fs::path& input) {
+    void run(StudioRenderer& renderer, const fs::path& capture, const fs::path& input) {
+        thumbnails=&renderer;
+        renderer.library=&ui.library;
         captureMode = !capture.empty();
         if (input==L"--classic") replace(core.CreateDefaultPlaceholderProject(),"Classic ready");
         else {
             replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
             auto option=input.wstring();
-            if (captureMode && option.starts_with(L"--inspect")) checkInspection(option);
+            if (captureMode && option.starts_with(L"--library")) checkLibrary(option==L"--library-weapon");
+            else if (captureMode && option.starts_with(L"--inspect")) checkInspection(option);
             else if (captureMode && option.starts_with(L"--layers")) {
                 dispatch("layers");
                 dispatch("stacknew");
@@ -1468,7 +1688,7 @@ public:
                 glfwSetWindowShouldClose(window,GLFW_FALSE);
             }
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
-            if (inspecting()) dropped.clear();
+            if (inspecting() || ui.library.open) dropped.clear();
             if (!dropped.empty()) {
                 try { openPath(std::exchange(dropped,{})); }
                 catch (const std::exception& e) { desktop::error(window,e.what()); }
@@ -1490,7 +1710,7 @@ public:
             double now = glfwGetTime();
             float dt = float(std::min(.1,now-previous));
             previous = now;
-            if (controls.spin) camera.yaw_deg += dt * 20;
+            if (controls.spin && !ui.library.open) camera.yaw_deg += dt * 20;
             state.preview_lod=LodTier(controls.lod);
             state.environment=ViewportEnvironment(controls.environment);
             state.show_scale_ruler = controls.ruler;
@@ -1502,7 +1722,11 @@ public:
             state.show_bounds=controls.rigOpen && controls.bounds;
             state.volume.reset();
             if (author && showVolume) state.volume=core.PieceVolume(Slot(controls.slot),controls.equipmentSide);
-            viewport->SetCamera(camera);
+            if (candidate) {
+                state.show_sockets=true;
+                state.show_scale_ruler=state.show_rig_joints=state.show_bones=state.show_bounds=false;
+            }
+            viewport->SetCamera(candidate ? previewCamera : camera);
             viewport->SetViewportState(state);
             if (captureMode && !warmed && !frames && input==L"--craft7-workspace") checkWorkspace();
             if (captureMode && !warmed && !frames && (input==L"--craft-all-stroke" || input==L"--craft-all2-stroke-edit"))
@@ -1522,7 +1746,7 @@ public:
                 dispatch("guide");
             }
             std::optional<CellHit> hit;
-            if (!inspecting() && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
+            if (!ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             if (input==L"--craft2-limits" && !capture.empty()) {
                 hit=viewport->PickCell(.5f,.5f);
@@ -1536,7 +1760,7 @@ public:
             } else if (hit) {
                 if (hit!=hover) previewStroke({&*hit,1});
                 hover=hit;
-            } else if (!controls.lod && marker) {
+            } else if (!ui.library.open && !controls.lod && marker) {
                 SculptBrushState warning;
                 warning.active_tool=SculptTool::SubtractChisel;
                 viewport->SetBrushPreview(warning,{*marker});
@@ -1615,7 +1839,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     logFile << glGetString(GL_RENDERER) << "   " << glGetString(GL_VERSION) << std::endl;
     {
         Platform platform(window);
-        RenderInterface_GL3 renderer;
+        StudioRenderer renderer;
         if (!renderer) throw std::runtime_error("Could not load RmlUi renderer.");
         Rml::SetSystemInterface(&platform);
         Rml::SetRenderInterface(&renderer);

@@ -1,5 +1,6 @@
 #pragma once
 #include "viewport.hpp"
+#include "library.hpp"
 #include <RmlUi/Core.h>
 #include <functional>
 
@@ -29,6 +30,9 @@ public:
     void Initialize(Rml::Context& context, const std::string& file,
                     std::function<void(std::string)> dispatch);
     void Project(const StudioProject& project, std::string status);
+    EquipmentLibrary library;
+    std::string assetText;
+    void RefreshLibrary() { model.DirtyAllVariables(); }
     std::string layerText;
     int maskCount{};
     std::string renameText, presetName, presetColor="#000000";

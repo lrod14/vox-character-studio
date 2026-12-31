@@ -235,22 +235,31 @@ struct Scene {
 
 } // namespace
 
+detail::Grid detail::readVox(const std::string& name,bool zUp,std::array<VoxelMaterialDef,256>& palette) {
+    auto file=path(name);
+    auto length=std::filesystem::file_size(file);
+    require(length<=64*1024*1024,"VOX files must be 64 MiB or smaller.");
+    std::vector<uint8_t> data(length);
+    std::ifstream input(file,std::ios::binary);
+    require(bool(input.read(reinterpret_cast<char*>(data.data()),length)),"Could not read VOX file.");
+    Scene scene;
+    scene.read({data});
+    Grid grid;
+    std::vector<const Node*> stack;
+    scene.flatten(scene.root(),stack,grid,zUp);
+    require(!grid.empty(),"No visible voxels in scene.");
+    palette=std::move(scene.palette);
+    return grid;
+}
+
 bool StudioCore::ImportVoxIntoProject(const std::string& name, const VoxImportOptions& options,
                                      StudioProject& out) {
     last_error.clear();
     try {
         auto path = detail::path(name);
-        auto length = std::filesystem::file_size(path);
-        require(length <= 64*1024*1024, "VOX files must be 64 MiB or smaller.");
-        std::vector<uint8_t> data(length);
-        std::ifstream input(path, std::ios::binary);
-        require(bool(input.read(reinterpret_cast<char*>(data.data()), length)), "Could not read VOX file.");
-        Scene scene;
-        scene.read({data});
-        detail::Grid grid, result;
-        std::vector<const Node*> stack;
-        scene.flatten(scene.root(), stack, grid, options.convert_z_up_to_opengl_y_up);
-        require(!grid.empty(), "No visible voxels in scene.");
+        std::array<VoxelMaterialDef,256> palette;
+        auto grid=detail::readVox(name,options.convert_z_up_to_opengl_y_up,palette);
+        detail::Grid result;
         auto lo = grid.begin()->first, hi = lo;
         for (auto& [p,v] : grid) {
             lo = {std::min(lo.x,p.x), std::min(lo.y,p.y), std::min(lo.z,p.z)};
@@ -288,7 +297,7 @@ bool StudioCore::ImportVoxIntoProject(const std::string& name, const VoxImportOp
         if (project.asset_name.size() > 64) project.asset_name = "Imported model";
         project.imported_source_path = name;
         project.base_source = BaseAssetSource::ImportedVox;
-        for (auto index : used) project.material_lut.push_back(scene.palette[index]);
+        for (auto index : used) project.material_lut.push_back(palette[index]);
         detail::packShell(project, result, false);
         out = std::move(project);
         return true;

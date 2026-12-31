@@ -364,6 +364,59 @@ bool StudioCore::PieceCell(Slot slot,Vec3i pos,uint8_t bone) {
     return bone==binding(slot,pos);
 }
 
+StudioProject StudioCore::ImportPieceVox(const StudioProject& hero,Slot slot,const std::string& file,int yawTurns) {
+    auto piece=pieceTemplate(hero,slot,2,0);
+    std::array<VoxelMaterialDef,256> palette;
+    auto cells=detail::readVox(file,true,palette);
+    require(cells.size()<=kEquipmentBudget,"VOX exceeds 300,000 equipment cells.");
+    require(yawTurns>=0 && yawTurns<4,"Expected a quarter turn.");
+    auto rotate=[=](Vec3i c) {
+        for (int i=0;i<yawTurns;++i) c={c.z,c.y,-c.x};
+        return c;
+    };
+    auto lo=rotate(cells.begin()->first),hi=lo;
+    for (auto& [c,v]:cells) {
+        auto [x,y,z]=rotate(c);
+        lo={std::min(lo.x,x),std::min(lo.y,y),std::min(lo.z,z)};
+        hi={std::max(hi.x,x),std::max(hi.y,y),std::max(hi.z,z)};
+    }
+    auto& socket=piece.sockets.front();
+    auto [x,y,z]=RigPivot(socket.parent_bone_id,kHeroHeight);
+    auto offset=socket.local_voxel_offset;
+    // Upright weapons grip near the base. Paired guards span X=0.
+    int grip=(hi.y-lo.y+1)/(slot==Slot::MainHand ? 8 : 2);
+    Vec3i center{x+offset.x,y+offset.y,z+offset.z};
+    if (slot==Slot::Arms) center.x=0;
+    std::map<uint8_t,uint8_t> ids;
+    Grid sculpt;
+    for (auto [c,v]:cells) {
+        auto pos=rotate(c);
+        pos={center.x+pos.x-lo.x-(hi.x-lo.x+1)/2,
+             center.y+pos.y-lo.y-grip,
+             center.z+pos.z-lo.z-(hi.z-lo.z+1)/2};
+        require(PieceVolume(slot).contains(pos),"Native VOX exceeds slot bounds.");
+        auto& id=ids[v.material_id];
+        if (!id) {
+            require(ids.size()<=32,"VOX exceeds 32 piece colors.");
+            auto m=palette[v.material_id];
+            m.id=id=uint8_t(ids.size());
+            if (id<=4) piece.material_lut[id-1]=m;
+            else piece.material_lut.push_back(m);
+        }
+        sculpt[pos]={id,detail::jitterAt(pos),binding(slot,pos)};
+    }
+    auto stem=detail::path(file).stem().u8string();
+    piece.asset_name.assign(stem.begin(),stem.end());
+    if (piece.asset_name.empty() || piece.asset_name.size()>64) piece.asset_name="Imported equipment";
+    piece.layers.front()=packed(sculpt,slot);
+    piece.integrity.total_shell_voxels=uint32_t(sculpt.size());
+    auto remaining=hero;
+    if (Equipped(hero,slot)==1 && !Equip(remaining,slot,0)) throw std::runtime_error(LastError());
+    require(remaining.equipmentStorage()+sculpt.size()<=kEquipmentBudget,"Outfit exceeds 300,000 equipment cells.");
+    require(AvailableMaterials(remaining)>=int(piece.material_lut.size()),"Not enough free Hero materials.");
+    return piece;
+}
+
 StudioProject StudioCore::ExtractSelection(const StudioProject& hero,Slot slot) {
     require(!hero.selection.empty(),"Select cells before extracting.");
     auto piece=pieceTemplate(hero,slot,2,0);
@@ -691,7 +744,7 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         std::array<uint8_t,256> ids{};
         auto layer=packed(cells,slot,true);
         layer.piecePaint=std::move(source);
-        if (piece.layers.size()>2 || !piece.selection.empty() || piece.schema_version=="0.8.7" ||
+        if (piece.asset_name!=std::string("Forged ")+def.label || piece.layers.size()>2 || !piece.selection.empty() || piece.schema_version=="0.8.7" ||
             std::ranges::any_of(piece.layers,[](auto& l){return l.locked || !l.visible || !l.cuts.empty();}))
             layer.source=std::make_shared<StudioProject>(piece);
         layer.offsets=piece.offsets;
