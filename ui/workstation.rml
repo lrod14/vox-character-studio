@@ -31,7 +31,7 @@
             <button data-class-chosen="panel == 2" data-event-click="action('materials')"><span>Materials</span></button>
             <button data-class-chosen="panel == 1" data-event-click="action('details')"><span>Info</span></button>
         </div>
-        <div class="muted" data-if="craft">EQUIPMENT / CHEST</div>
+        <div class="muted" data-if="craft">EQUIPMENT / {{anchor}}</div>
         <div data-if="panel == 3">
             <div class="row segments">
                 <button data-class-chosen="tool == 0" data-event-click="action('tool0')"><span>Add</span></button>
@@ -65,7 +65,12 @@
                 <button data-class-chosen="shape == 1" data-event-click="action('shape1')"><span>Sphere</span></button>
                 <button data-class-chosen="shape == 2" data-event-click="action('shape2')"><span>Cylinder</span></button>
             </div>
-            <button class="switch" data-class-on="mirror" data-event-click="action('mirror')">
+            <div class="row segments" data-if="craft &amp;&amp; (slot == 3 || slot == 4)">
+                <button data-class-chosen="editside == 1" data-event-click="action('leftpiece')"><span>Left</span></button>
+                <button data-class-chosen="editside == 0" data-event-click="action('both')"><span>Both</span></button>
+                <button data-class-chosen="editside == -1" data-event-click="action('rightpiece')"><span>Right</span></button>
+            </div>
+            <button class="switch" data-if="!craft || (slot != 6 &amp;&amp; slot != 7)" data-class-on="mirror" data-event-click="action('mirror')">
                 <span>X symmetry</span><div class="spring"/><div class="track"><div/></div>
             </button>
             <div class="rule"/>
@@ -122,20 +127,22 @@
         </div>
         <div class="meridian" data-if="panel == 0 &amp;&amp; hero">
             <b>Hero assembly</b>
-            <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Helmet</span><div class="spring"/><b>{{worn[0]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 1" data-event-click="action('slot1')"><span>Braid</span><div class="spring"/><b>{{worn[1]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 2" data-event-click="action('slot2')"><span>Breastplate</span><div class="spring"/><b>{{worn[2]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 3" data-event-click="action('slot3')"><span>Shoulder guards</span><div class="spring"/><b>{{worn[3]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 4" data-event-click="action('slot4')"><span>Greaves</span><div class="spring"/><b>{{worn[4]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 5" data-event-click="action('slot5')"><span>Wings</span><div class="spring"/><b>{{worn[5]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 6" data-event-click="action('slot6')"><span>Kite shield</span><div class="spring"/><b>{{worn[6]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 7" data-event-click="action('slot7')"><span>Sunblade</span><div class="spring"/><b>{{worn[7]}}</b></button>
+            <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Head</span><div class="spring"/><b>{{worn[0]}}</b></button>
+            <button class="slot" data-class-chosen="slot == 1" data-event-click="action('slot1')"><span>Hair</span><div class="spring"/><b>{{worn[1]}}</b></button>
+            <button class="slot" data-class-chosen="slot == 2" data-event-click="action('slot2')"><span>Chest</span><div class="spring"/><b>{{worn[2]}}</b></button>
+            <button class="slot" data-class-chosen="slot == 3" data-event-click="action('slot3')"><span>Arms</span><div class="spring"/><b>{{worn[3]}}</b></button>
+            <button class="slot" data-class-chosen="slot == 4" data-event-click="action('slot4')"><span>Legs</span><div class="spring"/><b>{{worn[4]}}</b></button>
+            <button class="slot" data-class-chosen="slot == 5" data-event-click="action('slot5')"><span>Back / Appendages</span><div class="spring"/><b>{{worn[5]}}</b></button>
+            <button class="slot" data-class-chosen="slot == 6" data-event-click="action('slot6')"><span>Offhand</span><div class="spring"/><b>{{worn[6]}}</b></button>
+            <button class="slot" data-class-chosen="slot == 7" data-event-click="action('slot7')"><span>Main hand</span><div class="spring"/><b>{{worn[7]}}</b></button>
             <div class="rule"/>
             <div class="row">
-                <span class="muted">{{anchor}}</span><div class="spring"/>
-                <button class="primary" data-if="equipped == 0" data-event-click="action('equip')"><span>Equip</span></button>
+                <button class="primary" data-if="equipped == 1" data-event-click="action('editgear')"><span>Edit</span></button>
                 <button data-if="equipped == 1" data-event-click="action('remove')"><span>Remove</span></button>
             </div>
+            <div class="muted">{{anchor}}</div>
+            <button class="set primary" data-event-click="action('draft')"><span>New fitted draft</span></button>
+            <button class="set" data-event-click="action('library')"><span>Equipment library</span></button>
             <button class="set" data-event-click="action('set')"><span>Fill empty slots / Meridian</span></button>
             <div class="rule"/>
             <div class="row segments">
@@ -184,7 +191,7 @@
     </div>
 
     <div class="panel view forge" data-if="craft">
-        <div class="pair row"><b>Chest fitting</b><span class="muted">5.678 mm</span></div>
+        <div class="pair row"><b>Piece fitting</b><span class="muted">5.678 mm</span></div>
         <div class="segments row">
             <button data-event-click="action('blank')"><span>Blank seed</span></button>
             <button data-event-click="action('refit')"><span>Fitted shell</span></button>
@@ -202,9 +209,10 @@
             <button data-event-click="action('rear')"><span>Back</span></button>
         </div>
         <div class="pair row"><span>Body</span><b>{{bodycount}} / 125,000</b></div>
-        <div class="pair row"><span>Piece</span><b>{{count}} / 300,000</b></div>
+        <div class="pair row"><span>Piece</span><b>{{count}}</b></div>
+        <div class="pair row"><span>Outfit</span><b class="rigstate" data-class-alert="projected > 300000">{{projected}} / 300,000</b></div>
         <div class="pair row"><span>Clipping</span><b class="rigstate" data-class-alert="clips > 0">{{clips}} cells</b></div>
-        <button class="primary" data-if="clips == 0" data-event-click="action('wear')"><span>Equip on Hero</span></button>
+        <button class="primary" data-if="clips == 0 &amp;&amp; projected &lt;= 300000" data-event-click="action('wear')"><span data-if="replacing">Replace on Hero</span><span data-if="!replacing">Equip on Hero</span></button>
         <div class="muted" data-if="clips > 0">Resolve red overlaps to equip.</div>
         <button class="set" data-event-click="action('cancelpiece')"><span>Return without equipping</span></button>
     </div>

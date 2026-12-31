@@ -31,6 +31,7 @@ StudioProject baseProject(uint16_t height) {
 
 void removePartLayer(StudioProject& p, std::vector<VoxelLayer>::iterator layer) {
     std::array<bool,256> orphan{};
+    for (auto id:layer->palette) orphan[id]=true;
     for (auto& b:layer->bricks) {
         p.integrity.total_shell_voxels-=b.occupied_count;
         for (auto v:b.voxels) orphan[v.material_id]=true;

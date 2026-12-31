@@ -269,6 +269,75 @@ int main() try {
                   loaded.layers.at(5).bricks==hero.layers.at(5).bricks,"Reveal intact sculpt and paint");
         }
         {
+            auto outfit=core.CreateHeroProject();
+            auto body=outfit.bodyCells();
+            CommandHistory history;
+            StudioProject saved,preview;
+            int clips=0;
+            for (int i=0;i<int(Slot::Count);++i) {
+                auto slot=Slot(i);
+                auto draft=core.CreatePiece(outfit,slot,3,1);
+                std::cout<<"Draft "<<kSlots[i].label<<" "<<draft.bodyCells()<<" cells\n";
+                auto seed=core.CreatePiece(outfit,slot,2,0,true);
+                auto pos=BuildLodPreview(seed,LodTier::Lod0_2_5cm).cells.begin()->first;
+                CellHit hit{pos,{pos.x,pos.y,pos.z+1}};
+                SculptBrushState brush{SculptTool::PaintColor,1,BrushShape::Cube,false};
+                brush.active_material_id=2;
+                CommandHistory edits;
+                if (slot==Slot::Arms || slot==Slot::Legs) {
+                    brush.equipmentSide=1;
+                    check(!edits.Apply(seed,hit,brush),"Left edit excludes right");
+                    brush.equipmentSide=-1;
+                }
+                check(edits.Apply(seed,hit,brush) && edits.Apply(seed,hit,SculptTool::AddBrush) &&
+                      edits.Undo(seed) && edits.Redo(seed),"Paint and sculpt independent seed");
+                if (slot==Slot::Arms || slot==Slot::Legs) {
+                    brush.equipmentSide=0;
+                    brush.symmetry_x=true;
+                    brush.active_material_id=3;
+                    check(edits.Apply(seed,hit,brush) && seed.layers.back().bricks.size()==2,"Mirror paired paint");
+                }
+                if (slot==Slot::Arms) {
+                    auto shifted=outfit;
+                    auto right=std::ranges::find(shifted.sockets,"socket_shoulder_r",&NamedSocket::socket_id);
+                    right->local_voxel_offset.z+=4;
+                    auto aligned=draft;
+                    check(core.MoveChest(aligned,0,&shifted) &&
+                          aligned.layers[0].bricks==core.CreatePiece(shifted,slot,3,1).layers[0].bricks,
+                          "Only the right shoulder follows its shifted socket");
+                }
+                auto catalog=outfit;
+                check(core.Equip(catalog,slot,1) && core.PieceSlot(core.EditEquipped(catalog,slot))==slot,
+                      "Edit existing Meridian layer");
+                draft.material_lut[0].albedo_rgb[0]=.1f*i;
+                check(core.FitChest(outfit,draft,preview,false,clips) && !clips &&
+                      core.SaveProjectJson(draft,target) && core.LoadProjectJson(target,saved) &&
+                      core.PieceSlot(saved)==slot && core.Equipped(outfit,slot)==0,"Independent piece file");
+                check(history.WearChest(core,outfit,saved) && core.Equipped(outfit,slot)==1 &&
+                      outfit.bodyCells()==body,"Attach one draft");
+            }
+            check(core.SaveProjectJson(outfit,target) && core.LoadProjectJson(target,saved) &&
+                  saved.equipmentCells()==outfit.equipmentCells() && saved.material_lut==outfit.material_lut &&
+                  BuildLodPreview(saved,LodTier::Lod0_2_5cm).cells==BuildLodPreview(outfit,LodTier::Lod0_2_5cm).cells,
+                  "Full outfit round trip");
+            auto report=core.ValidateRig(saved);
+            std::cout<<"Outfit rig "<<report.valid_joints<<" joints, "<<report.orphan_voxel_count<<" orphan cells\n";
+            check(report.IsRigValid(),"Assembled rigid equipment");
+            for (int i=0;i<int(Slot::Count);++i) {
+                auto slot=Slot(i);
+                auto draft=core.EditEquipped(saved,slot);
+                check(draft.clearance==3 && draft.widthAdjustment==1 && draft.material_lut[0].albedo_rgb[0]==.1f*i,
+                      "Restore local palette and dimensions");
+                auto before=saved.equipmentCells();
+                draft.material_lut[0].albedo_rgb[0]=.98f;
+                CommandHistory change;
+                check(change.WearChest(core,saved,draft) && saved.equipmentCells()==before &&
+                      change.Equip(core,saved,slot,0) && saved.equipmentCells()+draft.bodyCells()==before &&
+                      change.Undo(saved) && change.Undo(saved) && saved.material_lut==outfit.material_lut,
+                      "Replace, remove and undo one slot");
+            }
+        }
+        {
             auto fresh=core.CreateHeroProject();
             auto plain=core.CreateChest(fresh,2,0);
             {

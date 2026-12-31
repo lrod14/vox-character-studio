@@ -129,6 +129,7 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
     auto a=hit.position, b=hit.adjacent;
     Vec3i normal{b.x-a.x,b.y-a.y,b.z-a.z};
     if (std::abs(normal.x)+std::abs(normal.y)+std::abs(normal.z)!=1) return {};
+    if (p.isPiece() && brush.equipmentSide && (a.x<0 ? -1 : 1)!=brush.equipmentSide) return {};
     auto source=surface(p,a);
     if (!editable(source)) return {};
     auto opposite=brush.symmetry_x ? surface(p,mirror(a)) : Surface{};
@@ -156,7 +157,7 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
         Vec3i pos{a.x+(normal.x ? d*normal.x : i),
                   a.y+(normal.y ? d*normal.y : normal.x ? i : j),
                   a.z+(normal.z ? d*normal.z : j)};
-        if (pos.y<0 || (p.isPiece() && (pos.y<165 || pos.y>270 || pos.x< -72 || pos.x>=72 || pos.z< -80 || pos.z>80))) continue;
+        if (pos.y<0) continue;
         for (int side=0;side<=(brush.symmetry_x ? 1 : 0);++side) {
             Vec3i cell=side ? mirror(pos) : pos;
             if (!seen.insert(cell).second) continue;
@@ -174,6 +175,7 @@ Stroke plan(const StudioProject& p, CellHit hit, const SculptBrushState& brush) 
             } else if (add) {
                 voxel=side ? visibleVoxel(opposite,mirror(a)) : visibleVoxel(source,a);
             }
+            if (p.isPiece() && !StudioCore::PieceCell(StudioCore::PieceSlot(p),cell,voxel.bone_id)) continue;
             auto previous=overlay!=p.layers.end() ? cellAt(*overlay,cell) : PackedVoxel{};
             if (previous.material_id && (!overlay->visible || overlay->locked || (previous.flags&2))) return {};
             if (paint && (previous.material_id ? previous : current.voxel).material_id==brush.active_material_id)

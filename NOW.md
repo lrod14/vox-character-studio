@@ -5,7 +5,8 @@
 - **Goal** — Fit, sculpt, paint and reuse every slot independently, including left and right armor.
 - **Done when** — Replace or remove one piece without disturbing others. Reopen pieces and outfits. Inspect Release before freeze.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body cells plus 300,000 equipment cells, rigid sockets and Classic compatibility.
-- **Chest checkpoint** — Studio-Equipment.cmd opens a fitted draft. Save separately before equipping. Refitting rebuilds the shell and can be undone.
-- **QA** ? Gemini held for standalone rig accounting and JSON validation limits. Fixed both and reran local tests. Clipping checks cover the body, not neighboring gear.
+- **Checkpoint** — Studio-Equipment.cmd opens all eight fitted slots. Edit worn gear or start a draft. Save separately before equipping. Refitting rebuilds the shell and can be undone.
+- **Chest QA** — Gemini held for standalone rig accounting and JSON validation limits. Fixed both and reran local tests. Clipping checks cover the body, not neighboring gear.
+- **Library** — Independent JSON pieces default to Documents/Voxel Character Studio/Equipment. Assembly stores the visible finish and local palette. Paired brushes can target either side. Fit rebuilds both.
 - **Skip for now** — Hero runtime export, pose preview and engine integration.
-- **Branch / PR** — feat/v0.8.1-equipment-editing · draft
+- **Branch / PR** — feat/v0.8.1-equipment-editing · [draft PR #11](https://github.com/lrod14/vox-character-studio/pull/11)

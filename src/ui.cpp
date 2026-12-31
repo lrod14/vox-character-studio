@@ -50,6 +50,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("framestats", &frameStats);
     data.Bind("lod",&controls.lod);
     data.Bind("hero",&hero);
+    data.Bind("projected",&controls.projected);
+    data.Bind("replacing",&controls.replacing);
+    data.Bind("editside",&controls.equipmentSide);
     data.Bind("craft",&craft);
     data.Bind("ghost",&controls.ghost);
     data.Bind("clips",&controls.clips);
@@ -204,7 +207,7 @@ void StudioUI::Status(std::string message) {
 void StudioUI::Rig(const RigIntegrityReport* r) {
     rigBusy=!r;
     rigWarning=!craft && r && (!r->IsRigValid() || !r->visible_voxels);
-    rigStatus=craft ? "Chest workspace" : rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
+    rigStatus=craft ? "Equipment" : rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
     if (r) {
         joints=r->valid_joints;
         bridges=r->joint_bridge_count;
