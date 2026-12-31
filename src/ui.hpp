@@ -28,6 +28,8 @@ public:
     void Initialize(Rml::Context& context, const std::string& file,
                     std::function<void(std::string)> dispatch);
     void Project(const StudioProject& project, std::string status);
+    std::string layerText;
+    int maskCount{};
     std::string renameText, presetName, presetColor="#000000";
     bool manage=true;
     void ShowPreset(const VoxelMaterialDef&);

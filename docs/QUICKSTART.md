@@ -14,9 +14,19 @@ Run [Studio-Fit.cmd](../Studio-Fit.cmd) to edit the chest in a full outfit. Teal
 2. Check **Front**, **Side** and **Back** with **Ghost Hero + gear** on. Adjust **Clearance** and **Width** before detailing. **Clearance**, **Width**, **Fitted shell** and **Blank seed** ask before replacing sculpt and paint and resetting depth. This affects both sides even with a side selected. Choose **No** to keep the draft or use Undo after confirming. **Depth offset** moves the existing piece.
 3. Sculpt and paint at LOD 0. Hold **Alt** while dragging to orbit without drawing. Switch off **Ghost Hero + gear** to inspect the piece alone. For paired gear choose a side to edit independently.
 4. **Save piece** writes a reusable JSON file. **Equipment library** opens the file picker, starting in Documents/Voxel Character Studio/Equipment by default. Choose **Return without equipping** to leave the outfit unchanged.
-5. To wear the draft, resolve red body clipping and check the projected outfit count. Select **Equip on Hero** or **Replace on Hero**, then **Save project**. Reopen the outfit, choose the slot and select **Edit**. Erase paint to reveal the sculpt material. New outfits use JSON 0.8.3. Older composed outfits open with the visible finish as sculpt and an empty paint layer. Save a separate piece for reuse across Heroes.
+5. To wear the draft, resolve red body clipping and check the projected outfit count. Select **Equip on Hero** or **Replace on Hero**, then **Save project**. Reopen the outfit, choose the slot and select **Edit**. Erase paint to reveal the sculpt material. Layered outfits use JSON 0.8.7. Simple outfits retain 0.8.3. Older composed outfits open with the visible finish as sculpt and an empty paint layer. Save a separate piece for reuse across Heroes.
 
 The Hero body has a 125,000-cell limit. All worn items together share another 300,000 cells. Replacing a piece subtracts the previous piece from the projected count. A piece has up to 32 material IDs. The whole project shares 255, including unused palette entries.
+
+## Sculpt on layers and extract headwear
+
+1. Open **Layers** on the right in Hero or Craft. **New** inserts a sculpt above the active one. Type **Horns**, then press Enter or **Rename**. Click a sculpt name to activate it. The **>** marks the brush target even when inspecting another row. The eye hides it and the lock protects it.
+2. Build horns with Add and X symmetry. **Duplicate** copies the geometry and cuts. **Move up** increases priority within the sculpt stack. Undo a move with Ctrl+Z. **Clear** empties a layer. **Delete** asks first and keeps at least one sculpt layer. A stack holds up to 64 sculpt layers. Hidden and overlapping source cells count toward storage.
+3. **Select layer** replaces the coordinate mask with that row's occupied cells. In **Sculpt** at LOD 0, **Shift + click** toggles a cell. Visible selected cells turn cyan. A nonempty mask restricts brush destinations, fill and unique voxel edits. **Deselect** restores unrestricted editing. Clear the mask before growing beyond its boundary. Layer operations and shared material changes affect the entire layer or swatch.
+4. On the Hero, select the visible horns, choose **socket_head** with the arrows and press **Extract piece JSON**. This copies visible body and sculpt cells at the selected coordinates, with separate visible paint and up to 32 local materials. The chosen slot determines rigid binding and bounds. Worn gear is excluded. Hide the source horns and open the file in **Equipment library** to check fit before equipping.
+5. **Save project** or **Save piece** retains order, active layer, masks and hidden geometry. Paint is a shared coordinate overlay across sculpt layers. Use **Edit** in Equipment to change layered gear. Refit replaces the full stack and mask. Source data can increase save size. Studio rejects writes above 64 MiB before replacing a good save.
+
+[Hidden OpenGL capture of the selected horns](layers.png) and [extracted piece in Craft](layers-piece.png).
 
 ## Draw a stroke
 

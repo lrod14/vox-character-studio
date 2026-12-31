@@ -192,3 +192,10 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .finishes .segments { margin: 4dp 0; }
 .finishes .set { margin-top: 5dp; }
 .finishes .sliderlabel { height: 18dp; }
+
+.stacktools .segments { margin: 4dp 0; padding: 2dp; }
+.stacktools .segments button { padding: 0 5dp; height: 25dp; }
+.stacktools .layerrow { height: 32dp; }
+.stacktools .rule { margin: 4dp 0; }
+.stacktools .set { margin-top: 5dp; }
+.stacklink { height: 26dp; color: #9ee4ff; background-color: #204363; }

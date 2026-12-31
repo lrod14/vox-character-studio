@@ -3,7 +3,7 @@
 - **Base** — feat/v0.8.6-materials at b28cb19, PR #17.
 - **Goal** — Active sculpt layers, visible edit masks and socketed piece extraction.
 - **Done when** — Hide horns, undo reorder, extract and reopen with overlap, masks and paint intact.
-- **Branch / PR** — feat/v0.8.7-layers-selection · draft
+- **Branch / PR** — feat/v0.8.7-layers-selection · [#18](https://github.com/lrod14/vox-character-studio/pull/18)
 - **Skip for now** — PM queues row 7 inspection. Runtime and engine integration remain separate.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.

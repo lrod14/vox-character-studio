@@ -149,6 +149,7 @@ struct PiecePaint {
     bool operator==(const PiecePaint&) const = default;
 };
 
+struct StudioProject;
 struct VoxelLayer {
     std::string name;
     VoxelLayerKind kind = VoxelLayerKind::CustomSculpt;
@@ -158,6 +159,7 @@ struct VoxelLayer {
     std::array<int,3> fit{2,0,0};
     std::vector<uint8_t> palette; // Local piece order in the assembled material table.
     std::map<Vec3i,PiecePaint> piecePaint;
+    std::shared_ptr<const StudioProject> source; // Editable layered draft behind a worn surface.
     std::set<Vec3i> cuts; // Hide lower layers while retaining their source cells.
 };
 
@@ -220,6 +222,15 @@ struct StudioProject {
     std::vector<NamedSocket> sockets;
     std::unordered_map<std::string, std::string> attached_modular_parts; // socket_id -> part_id
     std::vector<VoxelLayer> layers;
+    size_t activeSculpt=0; // Ordinal among sculpt layers, independent of equipment insertion.
+    std::set<Vec3i> selection;
+    size_t sculptIndex() const {
+        size_t n=0;
+        for (size_t i=0;i<layers.size();++i)
+            if (layers[i].kind==VoxelLayerKind::CustomSculpt && n++==activeSculpt) return i;
+        return layers.size();
+    }
+    bool selected(Vec3i c) const { return selection.empty() || selection.contains(c); }
     RigIntegrityReport integrity;
     GridProfile grid = GridProfile::Classic;
     int clearance=2, widthAdjustment=0, depthOffset=0;
@@ -229,6 +240,14 @@ struct StudioProject {
         if (grid==GridProfile::Hero) for (auto& l:layers)
             if (l.kind==VoxelLayerKind::ModularOutfit)
                 for (auto& b:l.bricks) count+=b.occupied_count;
+        return count;
+    }
+    size_t equipmentStorage() const {
+        size_t count=0;
+        if (grid==GridProfile::Hero) for (auto& l:layers) if (l.kind==VoxelLayerKind::ModularOutfit) {
+            if (l.source) count+=l.source->bodyCells();
+            else for (auto& b:l.bricks) count+=b.occupied_count;
+        }
         return count;
     }
     uint32_t bodyCells() const { return integrity.total_shell_voxels-equipmentCells(); }
@@ -272,6 +291,7 @@ struct CellHit {
 
 using VisibilityTest = std::function<bool(CellHit)>;
 constexpr size_t kFillLimit=4096;
+enum class StackAction { Create, Activate, Rename, Duplicate, Raise, Lower, Delete };
 enum class LayerAction { Visibility, Lock, Clear };
 
 class StudioCore;
@@ -301,6 +321,9 @@ public:
     void ReplaceDraft(StudioProject&,StudioProject);
     bool WearChest(StudioCore&,StudioProject&,const StudioProject&);
     bool AddHeroSample(StudioProject&);
+    bool Stack(StudioProject&,size_t,StackAction,std::string name={});
+    bool Select(StudioProject&,std::set<Vec3i>);
+    bool SelectLayer(StudioProject&,size_t);
     bool EditLayer(StudioProject&, size_t index, LayerAction);
     // Add copies the finish and assigns a fresh local ID. Returns the selected index.
     int AddMaterial(StudioProject&,VoxelMaterialDef);
@@ -365,6 +388,7 @@ public:
     StudioProject EditEquipped(const StudioProject&,Slot);
     StudioProject CreateChest(const StudioProject&,int clearance,int width,bool blank=false);
     bool MoveChest(StudioProject&,int delta,const StudioProject* alignTo=nullptr);
+    static StudioProject ExtractSelection(const StudioProject&,Slot);
     bool FitChest(const StudioProject& hero,const StudioProject& piece,StudioProject& result,bool ghost,int& clips,
                   EquipmentFit* report=nullptr,bool conflictsOnly=false);
     bool AttachChest(StudioProject&,const StudioProject&);

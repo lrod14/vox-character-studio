@@ -14,9 +14,9 @@
     "sockets",
     "layers"
   ],
-  "if": { "properties": { "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3"] } } },
+  "if": { "properties": { "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3", "0.8.7"] } } },
   "then": {
-    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3"] } } },
+    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3", "0.8.7"] } } },
     "then": { "required": ["equipment_budget_max"] },
     "required": ["grid_profile", "meters_per_voxel", "voxel_budget_max"],
     "properties": {
@@ -36,8 +36,12 @@
     }
   },
   "allOf": [{
+    "if": { "properties": { "schema_version": { "const": "0.8.7" } } },
+    "then": { "required": ["active_sculpt", "selection"] },
+    "else": { "properties": { "layers": { "items": { "properties": { "piece_source": false } } } } }
+  }, {
     "if": { "properties": {
-      "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3"] },
+      "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3", "0.8.7"] },
       "asset_category": { "const": "modular_part" }
     } },
     "then": { "properties": { "materials": {
@@ -51,10 +55,10 @@
       ]
     } } }
   }, {
-    "if": { "properties": { "schema_version": { "const": "0.8.3" }, "asset_category": { "not": { "const": "modular_part" } } } },
+    "if": { "properties": { "schema_version": { "enum": ["0.8.3", "0.8.7"] }, "asset_category": { "not": { "const": "modular_part" } } } },
     "else": { "properties": { "layers": { "items": { "$ref": "#/$defs/composedOnly" } } } }
   }, {
-    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3"] } } },
+    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3", "0.8.7"] } } },
     "then": {
       "if": { "properties": { "asset_category": { "const": "modular_part" } } },
       "then": {
@@ -152,7 +156,7 @@
     "sockets": { "type": "array", "items": { "$ref": "#/$defs/socket" } },
     "schema_version": {
       "type": "string",
-      "enum": ["0.5.0", "0.7.0", "0.8.0", "0.8.3"]
+      "enum": ["0.5.0", "0.7.0", "0.8.0", "0.8.3", "0.8.7"]
     },
     "asset_name": {
       "type": "string",
@@ -237,6 +241,12 @@
         "type": "string"
       }
     },
+    "active_sculpt": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "selection": {
+      "type": "array", "uniqueItems": true, "maxItems": 300000,
+      "items": { "type": "array", "minItems": 3, "maxItems": 3,
+        "items": { "type": "integer", "minimum": -8000000, "maximum": 8000007 } }
+    },
     "layers": {
       "minItems": 1,
       "type": "array",
@@ -278,13 +288,17 @@
             "type": "boolean"
           },
           "piece_fit": { "$ref": "#/properties/chest_fit" },
+          "piece_source": {
+            "$ref": "#", "properties": { "asset_category": { "const": "modular_part" },
+              "layers": { "items": { "properties": { "piece_source": false } } } }
+          },
           "piece_palette": {
             "type": "array", "minItems": 4, "maxItems": 32, "uniqueItems": true,
             "items": { "type": "integer", "minimum": 1, "maximum": 255 }
           },
           "cuts": {
             "type": "array",
-            "maxItems": 125000,
+            "maxItems": 300000,
             "uniqueItems": true,
             "items": {
               "type": "array",

@@ -33,6 +33,8 @@ In v0.8.5, focus individual cells, pan in the camera plane, switch projections a
 
 In v0.8.6, create named swatches, import individual bundled finishes and safely clean unused materials across Hero and piece palettes.
 
+In v0.8.7, organize Hero and draft sculpts into layers, mask brush edits and extract selected geometry to a socketed piece JSON.
+
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
 2. Reach four-LOD and export parity with an explicit scale-aware runtime format.

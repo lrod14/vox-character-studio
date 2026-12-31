@@ -398,6 +398,7 @@ bool StudioCore::Equip(StudioProject& project, Slot slot, int variant) {
             if (slot==Slot::Arms) p.attached_modular_parts["socket_shoulder_r"]=p.attached_modular_parts.at(def.socket);
         }
         if (hero) {
+            require(p.equipmentStorage()<=kEquipmentBudget,"Equipment exceeds 300,000 cells.");
             project=std::move(p);
             return true;
         }

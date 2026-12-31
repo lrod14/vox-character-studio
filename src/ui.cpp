@@ -19,6 +19,8 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     row.RegisterMember("locked",&LayerRow::locked);
     data.RegisterArray<std::vector<LayerRow>>();
     data.Bind("stack",&layers);
+    data.Bind("layertext",&layerText);
+    data.Bind("maskcount",&maskCount);
     data.Bind("rigopen",&controls.rigOpen);
     data.Bind("joints",&joints);
     data.Bind("bridges",&bridges);
@@ -118,7 +120,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     hero=p.grid==GridProfile::Hero;
     craft=p.isPiece();
     if (craft) Rig(nullptr);
-    gearCount=int(p.equipmentCells());
+    gearCount=int(p.equipmentStorage());
     clearance=p.clearance;
     fitWidth=p.widthAdjustment;
     offset=p.depthOffset;
@@ -126,6 +128,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     budget=std::to_string(p.shellBudget());
     budget.insert(budget.size()-3,",");
     name = p.asset_name;
+    maskCount=int(p.selection.size());
     layers.clear();
     layerStats.clear();
     socketNames.clear();
@@ -133,7 +136,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     for (auto& l:p.layers) {
         int count=0;
         for (auto& b:l.bricks) count+=b.occupied_count;
-        layers.push_back({l.name,int(layers.size()),l.visible,l.locked});
+        layers.push_back({(hero && layers.size()==p.sculptIndex() ? "> " : "")+l.name,int(layers.size()),l.visible,l.locked});
         auto stat=std::to_string(count)+(l.kind==VoxelLayerKind::VoxelPaint ? " painted" : " voxels");
         if (!l.cuts.empty()) stat+=" / "+std::to_string(l.cuts.size())+" cuts";
         layerStats.push_back(stat);
@@ -224,7 +227,7 @@ void StudioUI::Controls(const ViewControls& c) {
     spacing=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*(1<<c.lod)) : std::format("{} cm",kBaseVoxelSizeCm*(1<<c.lod));
     page=1+std::max(0,int(layers.size())-1-c.layer)/6;
     layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";
-    socketName=size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
+    socketName=hero ? kSlots.at(c.slot).socket : size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
     auto& def=kSlots.at(c.slot);
     first=def.first;
     second=def.second;

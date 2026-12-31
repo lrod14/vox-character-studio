@@ -82,6 +82,7 @@ void main() {
         c+=base*m.properties.z;
         coverage=1.-clamp(m.properties.w,0.,1.)*(.92-.32*fresnel);
         c += vec3(.04,.075,.09)*fresnel;
+        if ((packedCell & 0x40000000u) != 0u) c=mix(c,vec3(.015,.85,1.15),.65);
         c *= 1.-seam*(edges ? .48 : .058);
     }
     color = vec4(c,coverage);

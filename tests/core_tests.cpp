@@ -305,6 +305,68 @@ int main() try {
         check(!report.IsRigValid(),"Hero over budget");
         auto target=(temp/"hero.json").string();
         {
+            auto target=(temp/"layers.json").string();
+            auto model=hero;
+            CommandHistory edits;
+            auto base=model.sculptIndex();
+            check(edits.Stack(model,base,StackAction::Create,"Horns"),"Create Horns");
+            size_t horns=model.sculptIndex();
+            CellHit top{{0,316,0},{0,317,0}}, tip{{0,317,0},{0,318,0}};
+            SculptBrushState add{SculptTool::AddBrush,1,BrushShape::Cube,true};
+            check(edits.Apply(model,top,add) && model.layers[base].bricks.empty() &&
+                  model.bodyCells()==hero.bodyCells()+2,"Isolated horns");
+            check(edits.EditLayer(model,horns,LayerAction::Visibility) &&
+                  BuildLodPreview(model,LodTier(0)).cells==shell && !edits.Apply(model,top,add) &&
+                  edits.Undo(model),"Hide horns and restore");
+            check(edits.EditLayer(model,horns,LayerAction::Lock) &&
+                  !edits.Stack(model,horns,StackAction::Delete) && !edits.Apply(model,tip,add) &&
+                  edits.Undo(model),"Locked sculpt");
+            check(edits.Select(model,{tip.position}) && !edits.Apply(model,tip,add) &&
+                  core.MaterialAt(model,top.position,true)<0,"Mask restricts new cells and unique edits");
+            SculptBrushState color{SculptTool::PaintColor,1,BrushShape::Cube,true};
+            color.active_material_id=3;
+            check(edits.Apply(model,tip,color) && model.layers.back().bricks.size()==1 &&
+                  !edits.Apply(model,top,color),"Mask checks both mirror targets");
+            check(edits.SelectLayer(model,horns) && model.selection.size()==2,"Select horns");
+            auto piece=core.ExtractSelection(model,Slot::Head);
+            check(piece.bodyCells()==2 && core.PieceSlot(piece)==Slot::Head &&
+                  !piece.layers.back().bricks.empty() && model.selection.size()==2 &&
+                  core.SaveProjectJson(piece,target),"Non-destructive headwear extraction");
+            StudioProject loaded;
+            auto reuse=hero;
+            check(core.LoadProjectJson(target,loaded) && core.AttachChest(reuse,loaded),"Reuse extracted piece");
+            check(edits.Stack(model,horns,StackAction::Duplicate,"Second") &&
+                  edits.Stack(model,horns+1,StackAction::Lower) && model.layers[horns].name=="Second" &&
+                  edits.Undo(model) && model.layers[horns].name=="Horns" && edits.Redo(model) &&
+                  edits.Undo(model),"Reorder, undo and redo overlapping layers");
+            check(edits.Stack(model,horns+1,StackAction::Rename,"Backup") &&
+                  edits.Stack(model,horns+1,StackAction::Activate)==false &&
+                  edits.Stack(model,horns,StackAction::Activate) &&
+                  core.SaveProjectJson(model,target) && core.LoadProjectJson(target,loaded) &&
+                  loaded.sculptIndex()==horns && loaded.layers[horns+1].name=="Backup" &&
+                  model.selection==loaded.selection && loaded.layers.back().bricks==model.layers.back().bricks,
+                  "Reopen active sculpt, priority, mask and paint");
+            check(edits.Stack(model,horns,StackAction::Delete) && !model.layers.back().bricks.empty() &&
+                  edits.Undo(model),"Delete preserves paint with another support");
+            auto full=model;
+            full.integrity.total_shell_voxels=kHeroBudget;
+            check(!edits.Stack(full,horns,StackAction::Duplicate) && full.layers.size()==model.layers.size(),
+                  "Atomic layer budget");
+            CommandHistory draft;
+            check(draft.Stack(piece,0,StackAction::Duplicate,"Spare") &&
+                  draft.EditLayer(piece,1,LayerAction::Visibility) && draft.SelectLayer(piece,0) &&
+                  core.SaveProjectJson(piece,target) && core.LoadProjectJson(target,loaded),"Layered piece JSON");
+            auto outfit=hero;
+            check(core.AttachChest(outfit,loaded) && outfit.equipmentStorage()==4 && outfit.equipmentCells()==2 &&
+                  core.SaveProjectJson(outfit,target) && core.LoadProjectJson(target,loaded),"Worn layered source");
+            auto reopened=core.EditEquipped(loaded,Slot::Head);
+            check(reopened.selection==piece.selection && reopened.sculptIndex()==1 &&
+                  !reopened.layers[1].visible && reopened.layers[1].name=="Spare" &&
+                  reopened.layers.back().bricks==piece.layers.back().bricks &&
+                  core.MoveChest(reopened,1) && reopened.selection.contains({0,317,1}),"Edit and move layered gear");
+            std::cout<<"Horns, selection, overlap, extraction and layered outfit passed.\n";
+        }
+        {
             auto kit=hero;
             CommandHistory changes;
             bool ok=changes.Equip(core,kit,Slot::Head,1,true);

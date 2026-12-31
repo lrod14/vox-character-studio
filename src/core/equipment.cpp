@@ -198,9 +198,9 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
         anchor(hero,slot,right);
     }
 
-    require(piece.isPiece() && piece.layers.size()==2 && piece.layers[0].kind==VoxelLayerKind::CustomSculpt &&
-            piece.layers[1].kind==VoxelLayerKind::VoxelPaint && piece.layers[0].visible &&
-            !piece.layers[0].locked && piece.material_lut.size()<=32,"Open an editable equipment piece.");
+    require(piece.layers.size()>=2 && piece.layers.size()<=65 &&
+            piece.layers.back().kind==VoxelLayerKind::VoxelPaint &&
+            piece.material_lut.size()<=32,"Open an editable equipment piece.");
     std::array<bool,33> seen{};
     for (auto& m:piece.material_lut) {
         require(m.id && m.id<=32 && !seen[m.id],"Invalid or duplicate piece material ID.");
@@ -210,27 +210,61 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
     for (int id=1;id<=4;++id)
         require(std::ranges::find(piece.material_lut,id,&VoxelMaterialDef::id)!=piece.material_lut.end(),
                 "Missing piece palette entry.");
-    require(piece.layers[0].cuts.empty() && piece.layers[1].visible && !piece.layers[1].locked,
-            "Expected visible piece paint and an unmasked shell.");
     Grid result;
-    for (auto& layer:piece.layers) for (auto& b:layer.bricks) for (int i=0;i<512;++i) {
-        auto v=b.voxels[i];
-        if (!v.material_id) continue;
-        auto [x,y,z]=b.brick_coord;
-        auto pos=translate({8*x+i%8,8*y+i/8%8,8*z+i/64},v.bone_id,slot,piece,hero);
-        if (layer.kind==VoxelLayerKind::CustomSculpt) {
-            require(result.emplace(pos,v).second,"Socket placement overlaps another sculpt cell.");
-        } else {
-            auto base=result.find(pos);
-            require(base!=result.end() && base->second.bone_id==v.bone_id,"Paint needs a matching rigid sculpt cell.");
-            if (paint) paint->emplace(pos,PiecePaint{base->second.material_id,v.color_jitter,v.bone_id,v.flags});
-            base->second.material_id=v.material_id;
+    size_t stored=0;
+    for (auto& layer:piece.layers) {
+        bool sculpt=layer.kind==VoxelLayerKind::CustomSculpt;
+        require(sculpt || &layer==&piece.layers.back(),"Expected sculpt layers followed by paint.");
+        if (layer.visible) for (auto c:layer.cuts) {
+            auto bone=slot==Slot::Arms && c.x<0 ? 12 : kSlots[size_t(slot)].bone;
+            result.erase(translate(c,uint8_t(bone),slot,piece,hero));
+        }
+        for (auto& b:layer.bricks) for (int i=0;i<512;++i) {
+            auto v=b.voxels[i];
+            if (!v.material_id) continue;
+            require(v.material_id<=32 && seen[v.material_id],"Unknown piece material.");
+            auto [x,y,z]=b.brick_coord;
+            auto pos=translate({8*x+i%8,8*y+i/8%8,8*z+i/64},v.bone_id,slot,piece,hero);
+            require(StudioCore::PieceCell(slot,pos,v.bone_id),"Outside equipment bounds or wrong rigid bone.");
+            if (sculpt) require(++stored<=kEquipmentBudget,"Piece exceeds equipment capacity.");
+            if (!layer.visible) continue;
+            if (sculpt) result[pos]=v;
+            else {
+                auto base=result.find(pos);
+                if (base==result.end()) continue; // Hidden support, retained in editable source.
+                require(base->second.bone_id==v.bone_id,"Paint needs a matching rigid sculpt cell.");
+                if (paint) paint->emplace(pos,PiecePaint{base->second.material_id,v.color_jitter,v.bone_id,v.flags});
+                base->second.material_id=v.material_id;
+            }
         }
     }
     require(result.size()<=kEquipmentBudget,"Piece exceeds equipment capacity.");
     return result;
 }
 } // namespace
+
+void detail::validatePieceSource(const StudioProject& hero,const VoxelLayer& layer) {
+    auto& piece=*layer.source;
+    auto palette=piece.material_lut;
+    std::ranges::sort(palette,{},&VoxelMaterialDef::id);
+    require(palette.size()==layer.palette.size() &&
+            layer.fit==std::array{piece.clearance,piece.widthAdjustment,piece.depthOffset},"Invalid source fit or palette.");
+    std::array<uint8_t,256> ids{};
+    for (size_t i=0;i<palette.size();++i) ids[palette[i].id]=layer.palette[i];
+    std::map<Vec3i,PiecePaint> paint;
+    auto cells=aligned(hero,piece,&paint);
+    for (auto& [pos,v]:paint) v.baseMaterial=ids[v.baseMaterial];
+    require(paint==layer.piecePaint,"Piece paint disagrees with source.");
+    for (auto& b:layer.bricks) for (int i=0;i<512;++i) if (b.voxels[i].material_id) {
+        auto [x,y,z]=b.brick_coord;
+        auto it=cells.find({8*x+i%8,8*y+i/8%8,8*z+i/64});
+        require(it!=cells.end(),"Missing piece source cell.");
+        it->second.material_id=ids[it->second.material_id];
+        require(it->second==b.voxels[i],"Worn cell disagrees with source.");
+        cells.erase(it);
+    }
+    require(cells.empty(),"Missing worn cells.");
+}
 
 Slot StudioCore::PieceSlot(const StudioProject& p) {
     require(p.isPiece() && !p.sockets.empty(),"Expected a socketed Hero piece.");
@@ -259,11 +293,70 @@ bool StudioCore::PieceCell(Slot slot,Vec3i pos,uint8_t bone) {
     return bone==kSlots.at(size_t(slot)).bone;
 }
 
+StudioProject StudioCore::ExtractSelection(const StudioProject& hero,Slot slot) {
+    require(!hero.selection.empty(),"Select cells before extracting.");
+    auto piece=pieceTemplate(hero,slot,2,0);
+    auto body=bodyOnly(hero);
+    auto paint=std::ranges::find(body.layers,VoxelLayerKind::VoxelPaint,&VoxelLayer::kind);
+    Grid overrides;
+    if (paint!=body.layers.end() && paint->visible) {
+        for (auto& b:paint->bricks) for (int i=0;i<512;++i) if (b.voxels[i].material_id) {
+            auto [x,y,z]=b.brick_coord;
+            overrides[{8*x+i%8,8*y+i/8%8,8*z+i/64}]=b.voxels[i];
+        }
+        paint->visible=false;
+    }
+    auto cells=BuildLodPreview(body,LodTier::Lod0_2_5cm).cells;
+    Grid sculpt,finish;
+    std::map<uint8_t,uint8_t> ids;
+    auto local=[&](PackedVoxel v,Vec3i c) {
+        auto& id=ids[v.material_id];
+        if (!id) {
+            require(ids.size()<=32,"Selection exceeds 32 piece materials.");
+            auto it=std::ranges::find(hero.material_lut,v.material_id,&VoxelMaterialDef::id);
+            require(it!=hero.material_lut.end(),"Missing source material.");
+            auto m=*it;
+            m.id=id=uint8_t(ids.size());
+            m.key="extracted_"+std::to_string(id);
+            if (id<=4) piece.material_lut[id-1]=m;
+            else piece.material_lut.push_back(m);
+        }
+        v.material_id=id;
+        v.bone_id=slot==Slot::Arms && c.x<0 ? 12 : slot==Slot::Legs ? (c.x<0 ? 20 : 16) : kSlots.at(size_t(slot)).bone;
+        return v;
+    };
+    for (auto c:hero.selection) {
+        auto it=cells.find(c);
+        require(it!=cells.end(),"Select only visible body or sculpt cells.");
+        sculpt[c]=local(it->second,c);
+        if (overrides.contains(c)) finish[c]=local(overrides.at(c),c);
+    }
+    piece.layers.front()=packed(sculpt,slot);
+    piece.layers.back().bricks=packed(finish,slot).bricks;
+    piece.integrity.total_shell_voxels=uint32_t(sculpt.size());
+    piece.asset_name=std::string("Extracted ")+kSlots.at(size_t(slot)).label;
+    return piece;
+}
+
 StudioProject StudioCore::EditEquipped(const StudioProject& hero,Slot slot) {
     auto def=kSlots.at(size_t(slot));
     auto it=std::ranges::find(hero.layers,std::string("Studio ")+def.label,&VoxelLayer::name);
     require(Equipped(hero,slot)==1 && it!=hero.layers.end() && it->kind==VoxelLayerKind::ModularOutfit &&
             !it->locked,"Missing or locked equipment.");
+    if (it->source) {
+        auto p=*it->source;
+        require(PieceSlot(p)==slot && p.material_lut.size()==it->palette.size(),"Invalid layered equipment.");
+        std::ranges::sort(p.material_lut,{},&VoxelMaterialDef::id);
+        for (size_t i=0;i<it->palette.size();++i) {
+            auto m=std::ranges::find(hero.material_lut,it->palette[i],&VoxelMaterialDef::id);
+            require(m!=hero.material_lut.end(),"Missing source material.");
+            auto id=p.material_lut[i].id;
+            p.material_lut[i]=*m;
+            p.material_lut[i].id=id;
+            p.material_lut[i].key="piece_"+std::to_string(id);
+        }
+        return p;
+    }
     auto p=pieceTemplate(hero,slot,it->fit[0],it->fit[1]);
     p.depthOffset=it->fit[2];
     auto ids=it->palette;
@@ -401,7 +494,19 @@ bool StudioCore::MoveChest(StudioProject& piece,int delta,const StudioProject* a
             next.sockets={anchor(*alignTo,slot)};
             if (slot==Slot::Arms) next.sockets.push_back(anchor(*alignTo,slot,true));
         }
+        auto moveMask=[&](std::set<Vec3i>& mask) {
+            std::set<Vec3i> moved;
+            for (auto c:mask) {
+                auto bone=slot==Slot::Arms && c.x<0 ? 12 : kSlots[size_t(slot)].bone;
+                c.z+=delta;
+                auto dst=translate(c,uint8_t(bone),slot,piece,next);
+                require(PieceVolume(slot).contains(dst) && moved.insert(dst).second,"Mask outside slot.");
+            }
+            mask.swap(moved);
+        };
+        moveMask(next.selection);
         for (auto& layer:next.layers) {
+            moveMask(layer.cuts);
             Grid moved;
             for (auto& b:layer.bricks) for (int i=0;i<512;++i) {
                 auto v=b.voxels[i];
@@ -490,11 +595,14 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         auto name=std::string("Studio ")+def.label;
         auto index=std::ranges::find(next.layers,name,&VoxelLayer::name)-next.layers.begin();
         if (!Equip(next,slot,0)) return false;
-        require(next.equipmentCells()+cells.size()<=kEquipmentBudget,"Equipment exceeds 300,000 cells.");
+        require(next.equipmentStorage()+piece.bodyCells()<=kEquipmentBudget,"Equipment exceeds 300,000 cells.");
         require(std::ranges::find(next.layers,std::string("Studio ")+def.label,&VoxelLayer::name)==next.layers.end(),"Equipment layer conflict.");
         std::array<uint8_t,256> ids{};
         auto layer=packed(cells,slot,true);
         layer.piecePaint=std::move(source);
+        if (piece.layers.size()>2 || !piece.selection.empty() || piece.schema_version=="0.8.7" ||
+            std::ranges::any_of(piece.layers,[](auto& l){return l.locked || !l.visible || !l.cuts.empty();}))
+            layer.source=std::make_shared<StudioProject>(piece);
         layer.fit={piece.clearance,piece.widthAdjustment,piece.depthOffset};
         auto palette=piece.material_lut;
         // Reopening assigns local IDs in palette order. Keep the four fit roles first.

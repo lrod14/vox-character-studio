@@ -56,11 +56,12 @@ class Workstation {
             auto slot=core.PieceSlot(project);
             controls.replacing=core.Equipped(hero,slot)==1;
             controls.targetLocked=false;
-            controls.projected=int(hero.equipmentCells()+project.bodyCells());
+            controls.projected=int(hero.equipmentStorage()+project.bodyCells());
             if (controls.replacing) for (auto& layer:hero.layers)
                 if (layer.kind==VoxelLayerKind::ModularOutfit && layer.name==std::string("Studio ")+kSlots[size_t(slot)].label) {
                     controls.targetLocked=layer.locked;
-                    for (auto& b:layer.bricks) controls.projected-=b.occupied_count;
+                    if (layer.source) controls.projected-=layer.source->bodyCells();
+                    else for (auto& b:layer.bricks) controls.projected-=b.occupied_count;
                 }
             viewport->UploadProjectVoxels(preview,LodTier(controls.lod));
             ui.Controls(controls);
@@ -226,7 +227,7 @@ class Workstation {
         previewMaterial.reset();
         project = std::move(next);
         controls.slot = 0;
-        controls.layer=std::max(0,int(project.layers.size())-2);
+        selectLayer(int(project.sculptIndex()));
         controls.socket=0;
         controls.panel = project.grid==GridProfile::Hero ? 3 : core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
         selectMaterial(0);
@@ -275,6 +276,7 @@ class Workstation {
     void selectLayer(int index) {
         controls.layer=std::clamp(index,0,int(project.layers.size())-1);
         auto& l=project.layers[controls.layer];
+        ui.layerText=l.name;
         for (auto& slot:kSlots) if (l.name==std::string("Studio ")+slot.label) {
             auto it=std::ranges::find(project.sockets,slot.socket,&NamedSocket::socket_id);
             if (it!=project.sockets.end()) controls.socket=int(it-project.sockets.begin());
@@ -420,6 +422,33 @@ class Workstation {
 
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
         hover.reset();
+        if (action.starts_with("stack")) {
+            using enum StackAction;
+            auto op=action=="stacknew" ? Create : action=="stackcopy" ? Duplicate :
+                    action=="stackname" ? Rename : action=="stackup" ? Raise :
+                    action=="stackdown" ? Lower : Delete;
+            if (op==Delete && !captureMode && !desktop::confirmDiscard(window,L"Delete this sculpt layer? Undo restores it.")) return;
+            if (!history.Stack(project,controls.layer,op,op==Rename ? ui.layerText : ""))
+                return ui.Status("Check sculpt layer, lock, unique name, order or cell budget");
+            selectLayer(int(project.sculptIndex()));
+            ui.Controls(controls);
+            return refreshSculpt("Active sculpt / "+ui.layerText);
+        }
+        if (action=="masklayer" || action=="maskclear") {
+            if (action=="maskclear" ? history.Select(project,{}) : history.SelectLayer(project,controls.layer))
+                return refreshSculpt(project.selection.empty() ? "Mask cleared" : "Cyan cells selected / Shift + click to toggle");
+            return ui.Status("Selection unchanged / choose a populated layer");
+        }
+        if (action=="extract" && !author) {
+            try {
+                auto piece=core.ExtractSelection(project,Slot(controls.slot));
+                auto path=desktop::chooseFile(window,true,false,false,true);
+                if (path.empty()) return;
+                if (_wcsicmp(path.extension().c_str(),L".json")) return ui.Status("Choose a .json file");
+                if (!core.SaveProjectJson(piece,desktop::utf8(path))) return ui.Status(core.LastError());
+                return ui.Status("Piece saved / hide source layer before fitting from Library");
+            } catch (const std::exception& e) { return ui.Status(e.what()); }
+        }
         if (action=="newmat" || action=="duplicate" || action=="addpreset" || action=="rename" || action=="clean")
             return paletteAction(action);
         if (action=="presetprev" || action=="presetnext") {
@@ -520,6 +549,7 @@ class Workstation {
                         next.material_lut=project.material_lut;
                     }
                     history.ReplaceDraft(project,std::move(next));
+                    selectLayer(int(project.sculptIndex()));
                     refreshSculpt(move ? "Depth adjusted" : "Shell replaced / Undo restores previous edits");
                     if (!move) pieceView(camera.yaw_deg);
                 } catch (const std::exception& e) { ui.Status(e.what()); }
@@ -582,6 +612,10 @@ class Workstation {
         } else if (action=="older" || action=="newer") {
             selectLayer(controls.layer+(action=="older" ? -6 : 6));
         } else if (action=="socketprev" || action=="socketnext") {
+            if (project.grid==GridProfile::Hero) {
+                controls.slot=(controls.slot+int(Slot::Count)+(action=="socketnext" ? 1 : -1))%int(Slot::Count);
+                return ui.Controls(controls);
+            }
             int n=int(project.sockets.size());
             if (n) controls.socket=(controls.socket+n+(action=="socketnext" ? 1 : -1))%n;
         } else if (action=="exportpart") {
@@ -592,6 +626,8 @@ class Workstation {
             else ui.Status(core.LastError());
         } else if (action.starts_with("row") || action.starts_with("eye") || action.starts_with("key") || action=="clear") {
             if (action!="clear") selectLayer(std::stoi(action.substr(3)));
+            if (action.starts_with("row") && history.Stack(project,controls.layer,StackAction::Activate))
+                ui.Project(project,"Active sculpt / "+ui.layerText);
             if (!action.starts_with("row")) {
                 auto op=action=="clear" ? LayerAction::Clear :
                         action.starts_with("eye") ? LayerAction::Visibility : LayerAction::Lock;
@@ -633,7 +669,8 @@ class Workstation {
             std::string label=history.NextLabel(undo);
             auto size=project.layers.size();
             if (undo ? history.Undo(project) : history.Redo(project)) {
-                if (size!=project.layers.size()) selectLayer(controls.layer);
+                if (project.grid==GridProfile::Hero) selectLayer(int(project.sculptIndex()));
+                else if (size!=project.layers.size()) selectLayer(controls.layer);
                 if (size_t(controls.socket)>=project.sockets.size()) controls.socket=0;
                 auto& lut=project.material_lut;
                 auto it=std::ranges::find(lut,brush.active_material_id,&VoxelMaterialDef::id);
@@ -961,6 +998,14 @@ class Workstation {
             if (a.controls.panel==3 && button==GLFW_MOUSE_BUTTON_LEFT && !(mods&GLFW_MOD_ALT)) {
                 auto hit=a.pick();
                 if (!hit) { a.ui.Status("Click a voxel on the mannequin"); return; }
+                if ((mods&GLFW_MOD_SHIFT) && a.project.grid==GridProfile::Hero) {
+                    auto cells=a.project.selection;
+                    if (!cells.erase(hit->position)) cells.insert(hit->position);
+                    if (a.history.Select(a.project,std::move(cells)))
+                        a.refreshSculpt(a.project.selection.empty() ? "Mask cleared" : "Selection changed");
+                    else a.ui.Status("Selection limit reached");
+                    return;
+                }
                 if (a.brush.active_tool==SculptTool::Eyedropper) {
                     int index=a.core.MaterialAt(a.project,hit->position,false);
                     if (index<0) { a.ui.Status(a.core.LastError()); return; }
@@ -1007,9 +1052,13 @@ class Workstation {
         glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
             auto context=app(w).context;
             auto focus=context->GetFocusElement();
-            if (focus && focus->GetId()=="swatchname") {
+            if (focus && (focus->GetId()=="swatchname" || focus->GetId()=="layername")) {
                 if (action==GLFW_PRESS && (key==GLFW_KEY_ENTER || key==GLFW_KEY_ESCAPE)) {
-                    if (key==GLFW_KEY_ENTER) app(w).pending="rename";
+                    if (key==GLFW_KEY_ENTER) app(w).pending=focus->GetId()=="layername" ? "stackname" : "rename";
+                    else if (focus->GetId()=="layername") {
+                        app(w).selectLayer(app(w).controls.layer);
+                        app(w).ui.Controls(app(w).controls);
+                    }
                     else app(w).ui.SelectMaterial(app(w).project,app(w).materialIndex);
                     focus->Blur();
                 } else RmlGLFW::ProcessKeyCallback(context,key,action,mods);
@@ -1075,7 +1124,44 @@ public:
         else {
             replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
             auto option=input.wstring();
-            if (option.starts_with(L"--craft")) {
+            if (captureMode && option.starts_with(L"--layers")) {
+                dispatch("layers");
+                dispatch("stacknew");
+                ui.layerText="Horns";
+                dispatch("stackname");
+                auto cells=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+                int x=12,y=316;
+                while (y>0 && !cells.contains({x,y,0})) --y;
+                SculptBrushState add{SculptTool::AddBrush,3,BrushShape::Cube,true};
+                for (int step=0;step<8;++step) {
+                    if (step==7) add.brush_size_voxels=1;
+                    if (!history.Apply(project,{{x,y,0},{x,y+1,0}},add))
+                        throw std::runtime_error("Horns stroke failed");
+                    y+=add.brush_size_voxels;
+                    if (step<6) x+=step<4 ? 1 : -1;
+                }
+                dispatch("stackdown");
+                dispatch("undo");
+                dispatch("masklayer");
+                if (project.selection.empty() || project.layers.at(project.sculptIndex()).name!="Horns")
+                    throw std::runtime_error("Layer controls failed");
+                SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,true};
+                paint.active_material_id=3;
+                if (!history.Apply(project,{{x,y,0},{x,y+1,0}},paint)) throw std::runtime_error("Tip paint failed");
+                auto piece=core.ExtractSelection(project,Slot::Head);
+                if (option==L"--layers-piece") {
+                    dispatch("eye"+std::to_string(controls.layer));
+                    beginCraft(std::move(piece));
+                    if (!author || controls.clips) throw std::runtime_error("Horns fit failed");
+                    dispatch("layers");
+                    dispatch("stackcopy");
+                    dispatch("eye"+std::to_string(controls.layer));
+                }
+                focus(2);
+                camera.target_m.y=310*kHeroVoxelMeters;
+                camera.distance_m=1.25f;
+                refreshSculpt(author ? "Extracted headwear / original hidden" : "Horns / cyan selection");
+            } else if (option.starts_with(L"--craft")) {
                 if (option.find(L"edited")!=std::wstring::npos) showDetail();
                 dispatch("craft");
                 controls.slot=2;
