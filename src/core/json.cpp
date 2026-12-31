@@ -26,9 +26,13 @@ int indexOf(const auto& names, const Json& key) {
     return int(it - names.begin());
 }
 
+bool equipmentVersion(const StudioProject& p) {
+    return p.schema_version=="0.8.0" || p.schema_version=="0.8.3";
+}
+
 void validateMetadata(const StudioProject& p) {
     bool hero=p.grid==GridProfile::Hero;
-    require(hero ? (p.schema_version=="0.7.0" || p.schema_version=="0.8.0") : p.schema_version=="0.5.0", "Unsupported studio project version.");
+    require(hero ? (p.schema_version=="0.7.0" || equipmentVersion(p)) : p.schema_version=="0.5.0", "Unsupported studio project version.");
     require(!p.asset_name.empty() && p.asset_name.size() <= 64, "Invalid asset name.");
     require(p.asset_category == "full_character" || p.asset_category == "parent_preset" ||
             p.asset_category == "modular_part", "Invalid asset category.");
@@ -58,8 +62,8 @@ Json encode(const StudioProject& p) {
         {"allow_floating_voxels",p.allow_floating_voxels}, {"modular_attachments",p.attached_modular_parts},
         {"layers",Json::array()}, {"materials",Json::array()}, {"sockets",Json::array()}};
     if (p.grid==GridProfile::Hero) result["grid_profile"]="hero";
-    if (p.isPiece() || p.equipmentCells() || p.schema_version=="0.8.0") {
-        result["schema_version"]="0.8.0";
+    if (p.isPiece() || p.equipmentCells() || equipmentVersion(p)) {
+        result["schema_version"]=p.isPiece() ? "0.8.0" : "0.8.3";
         result["equipment_budget_max"]=kEquipmentBudget;
     }
     if (p.isPiece()) result[!p.sockets.empty() && p.sockets.front().socket_id=="socket_chest" ? "chest_fit" : "piece_fit"]={p.clearance,p.widthAdjustment,p.depthOffset};
@@ -85,6 +89,7 @@ Json encode(const StudioProject& p) {
             layer["piece_palette"]=l.palette;
             layer["piece_fit"]=l.fit;
         }
+        size_t painted=0;
         for (auto c : l.cuts) layer["cuts"].push_back({c.x,c.y,c.z});
         for (auto& b : l.bricks) {
             auto c = b.brick_coord;
@@ -95,10 +100,21 @@ Json encode(const StudioProject& p) {
                 bool gear=p.grid==GridProfile::Hero && l.kind==VoxelLayerKind::ModularOutfit;
                 auto& budget=l.kind==VoxelLayerKind::VoxelPaint ? overrides : gear ? equipment : count;
                 require(++budget <= (gear ? kEquipmentBudget : p.shellBudget()), "Voxel budget exceeded.");
-                cells.push_back({i,v.material_id,v.color_jitter,v.bone_id,v.flags});
+                Json cell={i,v.material_id,v.color_jitter,v.bone_id,v.flags};
+                if (!l.piecePaint.empty()) {
+                    auto it=l.piecePaint.find({8*c.x+i%8,8*c.y+i/8%8,8*c.z+i/64});
+                    if (it!=l.piecePaint.end()) {
+                        auto source=it->second;
+                        for (auto value:{source.baseMaterial,source.jitter,source.bone,source.flags})
+                            cell.push_back(value);
+                        ++painted;
+                    }
+                }
+                cells.push_back(std::move(cell));
             }
             layer["bricks"].push_back({{"coord",{c.x,c.y,c.z}}, {"cells",std::move(cells)}});
         }
+        require(painted==l.piecePaint.size(),"Equipment paint lacks a supporting cell.");
         result["layers"].push_back(std::move(layer));
     }
     require(count > 0, "Cannot save an empty project.");
@@ -109,8 +125,8 @@ StudioProject decode(const Json& data) {
     StudioProject p;
     data.at("schema_version").get_to(p.schema_version);
     require(data.at("coordinate_system")==coordinates,"Incompatible coordinates.");
-    if (p.schema_version=="0.7.0" || p.schema_version=="0.8.0") {
-        if (p.schema_version=="0.8.0") {
+    if (p.schema_version=="0.7.0" || equipmentVersion(p)) {
+        if (equipmentVersion(p)) {
             auto& cap=data.at("equipment_budget_max");
             require(cap==125000 || cap==kEquipmentBudget,"Invalid equipment budget.");
         }
@@ -145,7 +161,7 @@ StudioProject decode(const Json& data) {
     require(data.at("materials").is_array() && data.at("sockets").is_array() &&
             data.at("layers").is_array(),"Expected inline project arrays.");
     // Early 0.8 files declared 125k for equipment. Honor their declared limit on read.
-    const auto gearLimit=p.schema_version=="0.8.0" ? data.at("equipment_budget_max").get<uint32_t>() : 0u;
+    const auto gearLimit=equipmentVersion(p) ? data.at("equipment_budget_max").get<uint32_t>() : 0u;
     const auto projectLimit=p.isPiece() && gearLimit ? gearLimit : p.bodyBudget()+gearLimit;
     if (data.contains("rig_integrity")) {
         const auto& rig=data.at("rig_integrity");
@@ -218,17 +234,27 @@ StudioProject decode(const Json& data) {
             auto coord = [](auto& v) { return number(v, -1000000, 1000000); };
             brick.brick_coord = {coord(c.at(0)), coord(c.at(1)), coord(c.at(2))};
             for (auto& entry : b.at("cells")) {
-                require(entry.is_array() && entry.size()==5,"Invalid packed cell.");
+                require(entry.is_array() && (entry.size()==5 ||
+                        (entry.size()==9 && p.schema_version=="0.8.3" && !p.isPiece() && !layer.palette.empty())),
+                        "Invalid packed cell.");
                 int i = number(entry.at(0),0,511);
                 int material = number(entry.at(1),1,255);
                 require(ids.contains(material), "Unknown voxel material.");
                 auto a = brick.brick_coord;
                 require(seen.insert({8*a.x+i%8,8*a.y+i/8%8,8*a.z+i/64}).second, "Duplicate voxel in layer.");
-                bool gear=p.schema_version=="0.8.0" && layer.kind==VoxelLayerKind::ModularOutfit;
+                bool gear=equipmentVersion(p) && layer.kind==VoxelLayerKind::ModularOutfit;
                 auto& count=layer.kind==VoxelLayerKind::VoxelPaint ? overrides : gear ? equipment : body;
                 require(++count <= (gear || (p.isPiece() && gearLimit) ? gearLimit : p.bodyBudget()), "Voxel budget exceeded.");
                 brick.voxels[i] = {uint8_t(material), uint8_t(number(entry.at(2),0,255)),
                     uint8_t(number(entry.at(3),0,23)), uint8_t(number(entry.at(4),0,255))};
+                if (entry.size()==9) {
+                    auto base=uint8_t(number(entry[5],1,255));
+                    auto bone=uint8_t(number(entry[7],0,23));
+                    require(std::ranges::find(layer.palette,base)!=layer.palette.end() &&
+                            bone==brick.voxels[i].bone_id,"Invalid equipment paint source.");
+                    layer.piecePaint.emplace(Vec3i{8*a.x+i%8,8*a.y+i/8%8,8*a.z+i/64},
+                        PiecePaint{base,uint8_t(number(entry[6],0,255)),bone,uint8_t(number(entry[8],0,255))});
+                }
                 ++brick.occupied_count;
             }
             require(brick.occupied_count != 0, "Empty voxel brick.");

@@ -9,3 +9,5 @@
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
 - **Prior QA** — Rig accounting, JSON limits, overlap order and draft switching fixed. Unused palette entries still count toward 255 shared material IDs.
+- **Release** — CTest passed with asymmetric arm paint, erase, undo, legacy fallback, fit, Classic and failed-save recovery. A fully painted 300,000-cell piece on Hero saved in 9,388,716 bytes.
+- **Hidden OpenGL capture** — [Running build after simulated No](docs/equipment-preserved.png). Both painted sides, selected side, fit, palette and undo count survived four declined rebuilds. Native dialog interaction remains untested.

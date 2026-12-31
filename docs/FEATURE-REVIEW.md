@@ -6,7 +6,7 @@ Reviewed against v0.8.1, commit `4b332f0`, on 2026-12-31. Antigravity Gemini Hel
 
 Hero supports a 317-cell mannequin, sculpt and paint, four preview LODs, eight independently editable slots, paired side targeting, sockets, undo, separate piece JSON and outfit JSON. Body and equipment have separate 125,000 and 300,000 cell limits. Classic retains VOX import and WOLC v1 export. Hero delivery ends at JSON. [Current controls and save workflow](QUICKSTART.md).
 
-**Keep a separate piece file before equipping.** A worn piece preserves its visible finish. Editing that piece from the outfit reconstructs a sculpt layer without the original paint overrides. Saving an outfit alone cannot preserve a fully editable source piece.
+**Historical limitation through v0.8.2.** A worn piece preserves its visible finish. Editing that piece from the outfit reconstructs a sculpt layer without the original paint overrides. Outfits saved in v0.8.3 preserve newly equipped paint and sculpt separately. Legacy finishes remain composed.
 
 ## Implementation order
 

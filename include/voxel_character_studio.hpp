@@ -140,6 +140,13 @@ struct NamedSocket {
     Vec3f local_euler_deg{};
 };
 
+// Worn bricks hold the visible material and the sculpt's other attributes.
+struct PiecePaint {
+    uint8_t baseMaterial;
+    uint8_t jitter, bone, flags;
+    bool operator==(const PiecePaint&) const = default;
+};
+
 struct VoxelLayer {
     std::string name;
     VoxelLayerKind kind = VoxelLayerKind::CustomSculpt;
@@ -148,6 +155,7 @@ struct VoxelLayer {
     std::vector<SparseBrick8x8x8> bricks;
     std::array<int,3> fit{2,0,0};
     std::vector<uint8_t> palette; // Local piece order in the assembled material table.
+    std::map<Vec3i,PiecePaint> piecePaint;
     std::set<Vec3i> cuts; // Hide lower layers while retaining their source cells.
 };
 

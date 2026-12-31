@@ -14,9 +14,9 @@
     "sockets",
     "layers"
   ],
-  "if": { "properties": { "schema_version": { "enum": ["0.7.0", "0.8.0"] } } },
+  "if": { "properties": { "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3"] } } },
   "then": {
-    "if": { "properties": { "schema_version": { "const": "0.8.0" } } },
+    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3"] } } },
     "then": { "required": ["equipment_budget_max"] },
     "required": ["grid_profile", "meters_per_voxel", "voxel_budget_max"],
     "properties": {
@@ -36,7 +36,10 @@
     }
   },
   "allOf": [{
-    "if": { "properties": { "schema_version": { "const": "0.8.0" } } },
+    "if": { "properties": { "schema_version": { "const": "0.8.3" }, "asset_category": { "not": { "const": "modular_part" } } } },
+    "else": { "properties": { "layers": { "items": { "$ref": "#/$defs/composedOnly" } } } }
+  }, {
+    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3"] } } },
     "then": {
       "if": { "properties": { "asset_category": { "const": "modular_part" } } },
       "then": {
@@ -97,6 +100,9 @@
         "rotation": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
       }
     },
+    "composedOnly": {
+      "properties": { "bricks": { "items": { "properties": { "cells": { "items": { "maxItems": 5 } } } } } }
+    },
     "brick": {
       "type": "object",
       "required": ["coord", "cells"],
@@ -108,10 +114,14 @@
         "cells": {
           "type": "array", "minItems": 1, "maxItems": 512,
           "items": {
-            "description": "Local index, material ID, color jitter, rigid bone ID and flags. Studio checks material references and unique occupied positions across all bricks of a layer.",
-            "type": "array", "minItems": 5, "maxItems": 5,
+            "description": "Local index, material ID, color jitter, rigid bone ID and flags. Painted equipment in 0.8.3 appends the underlying sculpt material ID and the paint jitter, rigid bone and flags. The visible material is the paint ID.",
+            "type": "array", "oneOf": [{ "minItems": 5, "maxItems": 5 }, { "minItems": 9, "maxItems": 9 }],
             "prefixItems": [
               { "type": "integer", "minimum": 0, "maximum": 511 },
+              { "type": "integer", "minimum": 1, "maximum": 255 },
+              { "type": "integer", "minimum": 0, "maximum": 255 },
+              { "type": "integer", "minimum": 0, "maximum": 23 },
+              { "type": "integer", "minimum": 0, "maximum": 255 },
               { "type": "integer", "minimum": 1, "maximum": 255 },
               { "type": "integer", "minimum": 0, "maximum": 255 },
               { "type": "integer", "minimum": 0, "maximum": 23 },
@@ -127,7 +137,7 @@
     "sockets": { "type": "array", "items": { "$ref": "#/$defs/socket" } },
     "schema_version": {
       "type": "string",
-      "enum": ["0.5.0", "0.7.0", "0.8.0"]
+      "enum": ["0.5.0", "0.7.0", "0.8.0", "0.8.3"]
     },
     "asset_name": {
       "type": "string",
@@ -224,6 +234,10 @@
           "locked",
           "bricks"
         ],
+        "allOf": [{
+          "if": { "required": ["piece_palette"], "properties": { "kind": { "const": "modular_outfit" } } },
+          "else": { "$ref": "#/$defs/composedOnly" }
+        }],
         "if": { "required": ["cuts"] },
         "dependentRequired": { "piece_palette": ["piece_fit"], "piece_fit": ["piece_palette"] },
         "then": { "properties": { "kind": { "const": "custom_sculpt" } } },
