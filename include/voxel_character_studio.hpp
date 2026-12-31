@@ -146,6 +146,8 @@ struct VoxelLayer {
     bool visible = true;
     bool locked = false;
     std::vector<SparseBrick8x8x8> bricks;
+    std::array<int,3> fit{2,0,0};
+    std::vector<uint8_t> palette; // Local piece order in the assembled material table.
     std::set<Vec3i> cuts; // Hide lower layers while retaining their source cells.
 };
 
@@ -157,6 +159,7 @@ struct SculptBrushState {
     bool grid_snap = true;
     bool show_wireframe = true;
     uint8_t active_material_id = 1;
+    int equipmentSide=0; // +X left, -X right, zero allows both.
     std::string active_layer_name = "Custom Sculpt";
 };
 
@@ -297,12 +300,20 @@ inline constexpr std::array<SlotDef, size_t(Slot::Count)> kSlots{{
     {"Main hand","socket_hand_main","Sun blade","Star staff",14,{0,-3,1}}
 }};
 
+inline std::string CraftedId(Slot slot) {
+    return "crafted_"+std::string(kSlots.at(size_t(slot)).socket).substr(sizeof("socket_")-1);
+}
+
 enum class HeadItem { None, Crown, Circlet, Unsupported };
 
 // Pure C++20 Core API (zero OpenGL / GLFW / RmlUi headers)
 class StudioCore {
 public:
     // 0 is empty, 1 and 2 select the catalog variants, 3 indicates unavailable.
+    static Slot PieceSlot(const StudioProject&);
+    static bool PieceCell(Slot,Vec3i,uint8_t bone);
+    StudioProject CreatePiece(const StudioProject&,Slot,int clearance=2,int width=0,bool blank=false);
+    StudioProject EditEquipped(const StudioProject&,Slot);
     StudioProject CreateChest(const StudioProject&,int clearance,int width,bool blank=false);
     bool MoveChest(StudioProject&,int delta,const StudioProject* alignTo=nullptr);
     bool FitChest(const StudioProject& hero,const StudioProject& piece,StudioProject& result,bool ghost,int& clips);

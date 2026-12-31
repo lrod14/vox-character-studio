@@ -7,12 +7,26 @@ namespace {
 using detail::require;
 using detail::Grid;
 
-NamedSocket chest(const StudioProject& p) {
-    auto it=std::ranges::find(p.sockets,"socket_chest",&NamedSocket::socket_id);
+NamedSocket anchor(const StudioProject& p,Slot slot,bool right=false) {
+    auto def=kSlots.at(size_t(slot));
+    auto id=right ? "socket_shoulder_r" : def.socket;
+    auto it=std::ranges::find(p.sockets,id,&NamedSocket::socket_id);
+    if (it==p.sockets.end() && slot==Slot::Hair && !p.isPiece()) {
+        auto hair=anchor(p,Slot::Head);
+        hair.socket_id=id;
+        return hair;
+    }
     require(p.grid==GridProfile::Hero && p.height_voxels==317 && it!=p.sockets.end() &&
-            it->parent_bone_id==4 && !it->local_euler_deg.x && !it->local_euler_deg.y &&
-            !it->local_euler_deg.z,"Expected an aligned Hero chest socket.");
+            it->parent_bone_id==(right ? 12 : def.bone) && !it->local_euler_deg.x &&
+            !it->local_euler_deg.y && !it->local_euler_deg.z,"Missing or rotated Hero equipment socket.");
     return *it;
+}
+
+Vec3i translate(Vec3i pos,uint8_t bone,Slot slot,const StudioProject& from,const StudioProject& to) {
+    bool right=slot==Slot::Arms && bone==12;
+    auto a=anchor(from,slot,right).local_voxel_offset;
+    auto b=anchor(to,slot,right).local_voxel_offset;
+    return {pos.x+b.x-a.x,pos.y+b.y-a.y,pos.z+b.z-a.z};
 }
 
 StudioProject bodyOnly(StudioProject p) {
@@ -32,21 +46,120 @@ using Profile=std::map<std::pair<int,int>,Span>;
 Profile measure(const StudioProject& body,bool torso) {
     Profile rows;
     for (auto& [pos,v]:BuildLodPreview(body,LodTier::Lod0_2_5cm).cells) {
-        if (pos.y<165 || pos.y>270 || pos.x< -72 || pos.x>=72) continue;
+        if (torso && (pos.y<165 || pos.y>270 || pos.x< -72 || pos.x>=72)) continue;
         if (torso && v.bone_id>5 && v.bone_id!=7 && v.bone_id!=11) continue;
         rows[{pos.x,pos.y}].add(pos.z);
     }
     return rows;
 }
 
-VoxelLayer packed(const Grid& cells,bool equipped) {
-    VoxelLayer layer{equipped ? "Studio Chest" : "Chest shell",
+// Size the guards from the current rigid segment. Sample the whole body
+// behind each panel so nearby sculpted features also affect clearance.
+Grid fitted(const StudioProject& hero,Slot slot,int gap,int width,bool blank) {
+    auto body=bodyOnly(hero);
+    auto surface=BuildLodPreview(body,LodTier::Lod0_2_5cm);
+    auto rows=measure(body,false);
+    Grid cells;
+    bool paired=slot==Slot::Arms || slot==Slot::Legs;
+    for (int side=0;side<=int(paired);++side) {
+        auto bone=kSlots[size_t(slot)].bone;
+        if (paired) bone=uint8_t((slot==Slot::Arms ? 8 : 16)+side*4);
+        Span xs,ys,zs;
+        for (auto& [pos,v]:surface.cells) if (v.bone_id==(slot==Slot::Back ? 4 : bone)) {
+            xs.add(pos.x); ys.add(pos.y); zs.add(pos.z);
+        }
+        require(xs.front>=xs.back,"Missing Hero surface for this slot.");
+        int cx=(xs.front+xs.back)>>1, cy=(ys.front+ys.back)/2;
+        // Round mirrored centers toward the same face of the symmetry plane.
+        if (paired && side) cx=(xs.front+xs.back+1)>>1;
+        int w=(xs.front-xs.back+1)/2, h=(ys.front-ys.back+1)/2;
+        bool rear=slot==Slot::Back || slot==Slot::Hair;
+        switch (slot) {
+        case Slot::Head: cy=ys.front-10; h=8; w+=gap+2; break;
+        case Slot::Hair: cy=ys.back+6; h+=6; w=w*2/3; break;
+        case Slot::Arms: cy=ys.front-16; h=17; w=std::min(w,14); break;
+        case Slot::Legs: h=std::max(9,h-4); break;
+        case Slot::Back: cy=ys.front-12; w+=46; h=30; break;
+        case Slot::Offhand: w+=13; h+=22; break;
+        case Slot::MainHand: w=10; h=60; cy-=32; break;
+        default: break;
+        }
+        w=std::clamp(w+width,3,110);
+        h=std::clamp(h,5,80);
+        int z=rear ? zs.back : zs.front;
+        for (auto& [xy,span]:rows)
+            if (std::abs(xy.first-cx)<=w+gap && std::abs(xy.second-cy)<=h+gap)
+                z=rear ? std::min(z,span.back) : std::max(z,span.front);
+        int dir=rear ? -1 : 1;
+        z+=dir*(gap+1);
+        auto rest=kSlots[size_t(slot)].restOffset;
+        auto offset=anchor(hero,slot,side && slot==Slot::Arms).local_voxel_offset;
+        auto scale=[](int n){ return int(std::round(n*kHeroHeight/70.f)); };
+        auto put=[&](int x,int y,int relief,int m) {
+            Vec3i pos{x+offset.x-scale(rest.x),y+offset.y-scale(rest.y),z+dir*relief+offset.z-scale(rest.z)};
+            cells[pos]={uint8_t(m),detail::jitterAt({x,y,z+dir*relief}),bone};
+        };
+        if (blank) {
+            put(cx,cy,0,1);
+            if (!paired && slot!=Slot::Offhand && slot!=Slot::MainHand) put(-1-cx,cy,0,1);
+            continue;
+        }
+        for (int i=-w;i<=w;++i) {
+            int x=cx+i;
+            if (slot==Slot::Back || slot==Slot::Head || slot==Slot::Hair) x=i;
+            int a=x<0 ? -1-x : x;
+            if (!paired && slot!=Slot::Offhand && slot!=Slot::MainHand && a>=w) continue;
+            if (paired || slot==Slot::Offhand || slot==Slot::MainHand) a=std::abs(i);
+            int low=-h+a/2,high=h-a/3,curve=(w-a)/3;
+            if (slot==Slot::Back) {
+                high=5+a/2;
+                low=high-12-(w-a)/3-(a%8)*2;
+                curve=a/5;
+            } else if (slot==Slot::Hair) {
+                low=-h+a+(a%5)*2; high=h-a/2; curve=(w-a)/3+a%3;
+            } else if (slot==Slot::Head) {
+                low=-h+std::min(4,a/3); high=h-a/4; curve=(w-a)/3;
+            } else if (slot==Slot::Offhand) low=-h+a;
+            else if (slot==Slot::MainHand) { low=-h+a*4; high=h-a/2; curve=0; }
+            for (int j=low;j<=high;++j) {
+                int edge=std::min({j-low,high-j,w-a});
+                int gem=2*a+std::abs(j);
+                int m=edge<2 || high-j==6 ? 2 : gem<5 ? 4 : gem<8 ? 2 : (j+100-a/2)%12<2 ? 3 : 1;
+                if (slot==Slot::Hair) m=j==8 || j==9 ? 2 : a%4==0 ? 3 : 1;
+                if (slot==Slot::Back) m=high-j<2 || j==low ? 2 : a%8==0 ? 3 : high-j==4 ? 4 : 1;
+                if (slot==Slot::MainHand) {
+                    if (j>19 && a>2 && std::abs(j-22)>2) continue;
+                    if (j<20 && a>(w+1)/2) continue;
+                    m=std::abs(j-22)<=2 || j>high-4 || j<low+3 ? 2 : j>22 ? 3 : a==0 ? 4 : 1;
+                }
+                int thickness=slot==Slot::Hair ? 5 : m==2 ? 4 : 3;
+                for (int d=0;d<thickness;++d) put(x,cy+j,curve+d,m);
+                // Wrap the temples and outer guard edges toward the body.
+                // Stop short of the nearest sculpted column, even on an asymmetric Hero.
+                bool temple=slot==Slot::Head && a>=w-2 && std::abs(j)<=2;
+                bool flank=paired && (side ? -i : i)>=w-1;
+                if (temple || flank) {
+                    int stop=temple ? -5 : 0;
+                    for (int dx=-gap;dx<=gap;++dx) {
+                        auto row=rows.find({x+dx,cy+j});
+                        if (row!=rows.end()) stop=std::max(stop,row->second.front+gap+1);
+                    }
+                    for (int d=stop;d<z+curve;++d)
+                        put(x,cy+j,d-z,(temple ? std::abs(j)==2 : j-low<2 || high-j<2) ? 2 : 3);
+                }
+            }
+        }
+    }
+    return cells;
+}
+
+VoxelLayer packed(const Grid& cells,Slot slot,bool equipped=false) {
+    VoxelLayer layer{std::string(equipped ? "Studio " : "Draft ")+kSlots[size_t(slot)].label,
         equipped ? VoxelLayerKind::ModularOutfit : VoxelLayerKind::CustomSculpt};
     std::map<Vec3i,size_t> index;
     for (auto [pos,v]:cells) {
         auto [x,y,z]=pos;
-        require(x>=-72 && x<72 && y>=165 && y<=270 && z>=-80 && z<=80 && v.bone_id==4,
-                "Outside the chest socket bounds.");
+        require(StudioCore::PieceCell(slot,pos,v.bone_id),"Outside equipment bounds or wrong rigid bone.");
         Vec3i c{x>>3,y>>3,z>>3};
         auto [it,added]=index.emplace(c,layer.bricks.size());
         if (added) layer.bricks.push_back({c});
@@ -57,41 +170,115 @@ VoxelLayer packed(const Grid& cells,bool equipped) {
     return layer;
 }
 
-Grid aligned(const StudioProject& hero,const StudioProject& piece) {
-    auto to=chest(hero).local_voxel_offset, from=chest(piece).local_voxel_offset;
-
-    require(piece.isPiece() && piece.layers.size()==2 && piece.layers[0].kind==VoxelLayerKind::CustomSculpt &&
-            piece.layers[1].kind==VoxelLayerKind::VoxelPaint && piece.layers[0].visible &&
-            !piece.layers[0].locked && piece.material_lut.size()<=32,"Open an editable chest piece.");
-    for (auto& m:piece.material_lut) require(m.id<=32,"Unsupported piece palette.");
-    for (int id=1;id<=4;++id)
-        require(std::ranges::find(piece.material_lut,id,&VoxelMaterialDef::id)!=piece.material_lut.end(),
-                "Missing chest palette entry.");
-    require(piece.layers[0].cuts.empty() && piece.layers[1].visible && !piece.layers[1].locked,
-            "Expected visible chest paint and an unmasked shell.");
-    Grid result;
-    for (auto& [pos,v]:BuildLodPreview(piece,LodTier::Lod0_2_5cm).cells)
-        result[{pos.x+to.x-from.x,pos.y+to.y-from.y,pos.z+to.z-from.z}]=v;
-    require(result.size()<=kEquipmentBudget,"Piece exceeds equipment capacity.");
-    return result;
-}
-} // namespace
-
-StudioProject StudioCore::CreateChest(const StudioProject& hero,int clearance,int width,bool blank) {
-    require(clearance>=0 && clearance<=8 && width>=-8 && width<=8,"Invalid chest dimensions.");
+StudioProject pieceTemplate(const StudioProject& hero,Slot slot,int clearance,int width) {
+    require(!hero.isPiece(),"Open a Hero first.");
+    require(clearance>=0 && clearance<=8 && width>=-8 && width<=8,"Invalid equipment dimensions.");
     StudioProject p;
     p.grid=p.integrity.grid=GridProfile::Hero;
     p.height_voxels=kHeroHeight;
     p.schema_version="0.8.0";
     p.asset_category="modular_part";
-    p.asset_name="Forged chest";
-    p.sockets={chest(hero)};
+    p.asset_name=std::string("Forged ")+kSlots.at(size_t(slot)).label;
+    p.sockets={anchor(hero,slot)};
+    if (slot==Slot::Arms) p.sockets.push_back(anchor(hero,slot,true));
     p.clearance=clearance;
     p.widthAdjustment=width;
     p.material_lut={{1,"plate","Petrol steel","metal",{.06f,.38f,.48f},.36f,.48f},
                     {2,"edge","Brushed gold","metal",{1,.64f,.24f},.36f,.5f},
                     {3,"lining","Midnight","cloth",{.055f,.1f,.2f}},
                     {4,"rune","Frost","emissive",{.23f,.95f,1},.4f,0,1.2f}};
+    p.layers={{"Draft",VoxelLayerKind::CustomSculpt},{"Piece paint",VoxelLayerKind::VoxelPaint}};
+    return p;
+}
+
+Grid aligned(const StudioProject& hero,const StudioProject& piece) {
+    auto slot=StudioCore::PieceSlot(piece);
+    for (bool right:{false,true}) {
+        if (right && slot!=Slot::Arms) break;
+        anchor(hero,slot,right);
+    }
+
+    require(piece.isPiece() && piece.layers.size()==2 && piece.layers[0].kind==VoxelLayerKind::CustomSculpt &&
+            piece.layers[1].kind==VoxelLayerKind::VoxelPaint && piece.layers[0].visible &&
+            !piece.layers[0].locked && piece.material_lut.size()<=32,"Open an editable equipment piece.");
+    for (auto& m:piece.material_lut) require(m.id<=32,"Unsupported piece palette.");
+    for (int id=1;id<=4;++id)
+        require(std::ranges::find(piece.material_lut,id,&VoxelMaterialDef::id)!=piece.material_lut.end(),
+                "Missing piece palette entry.");
+    require(piece.layers[0].cuts.empty() && piece.layers[1].visible && !piece.layers[1].locked,
+            "Expected visible piece paint and an unmasked shell.");
+    Grid result;
+    for (auto& [pos,v]:BuildLodPreview(piece,LodTier::Lod0_2_5cm).cells)
+        result[translate(pos,v.bone_id,slot,piece,hero)]=v;
+    require(result.size()<=kEquipmentBudget,"Piece exceeds equipment capacity.");
+    return result;
+}
+} // namespace
+
+Slot StudioCore::PieceSlot(const StudioProject& p) {
+    require(p.isPiece() && !p.sockets.empty(),"Expected a socketed Hero piece.");
+    for (size_t i=0;i<kSlots.size();++i) {
+        if (std::ranges::find(p.sockets,kSlots[i].socket,&NamedSocket::socket_id)==p.sockets.end()) continue;
+        auto slot=Slot(i);
+        require(p.sockets.size()==(slot==Slot::Arms ? 2 : 1),"Unexpected piece sockets.");
+        anchor(p,slot);
+        if (slot==Slot::Arms) anchor(p,slot,true);
+        return slot;
+    }
+    throw std::runtime_error("Unknown equipment socket.");
+}
+
+bool StudioCore::PieceCell(Slot slot,Vec3i pos,uint8_t bone) {
+    auto [x,y,z]=pos;
+    if (slot==Slot::Chest) return x>=-72 && x<72 && y>=165 && y<=270 && z>=-80 && z<=80 && bone==4;
+    if (x< -200 || x>=200 || y<0 || y>=400 || z< -160 || z>160) return false;
+    if (slot==Slot::Arms) return bone==(x<0 ? 12 : 8);
+    if (slot==Slot::Legs) return bone==(x<0 ? 20 : 16);
+    return bone==kSlots.at(size_t(slot)).bone;
+}
+
+StudioProject StudioCore::EditEquipped(const StudioProject& hero,Slot slot) {
+    auto def=kSlots.at(size_t(slot));
+    auto it=std::ranges::find(hero.layers,std::string("Studio ")+def.label,&VoxelLayer::name);
+    require(Equipped(hero,slot)==1 && it!=hero.layers.end() && it->kind==VoxelLayerKind::ModularOutfit &&
+            !it->locked,"Missing or locked equipment.");
+    auto p=pieceTemplate(hero,slot,it->fit[0],it->fit[1]);
+    p.depthOffset=it->fit[2];
+    auto ids=it->palette;
+    // Legacy pieces and Meridian layers have no local palette index.
+    for (auto& b:it->bricks) for (auto v:b.voxels)
+        if (v.material_id && std::ranges::find(ids,v.material_id)==ids.end()) ids.push_back(v.material_id);
+    require(ids.size()<=32,"Too many piece materials.");
+    std::array<uint8_t,256> local{};
+    for (size_t i=0;i<ids.size();++i) {
+        auto m=std::ranges::find(hero.material_lut,ids[i],&VoxelMaterialDef::id);
+        require(m!=hero.material_lut.end(),"Missing equipment material.");
+        auto copy=*m;
+        copy.id=local[ids[i]]=uint8_t(i+1);
+        copy.key="piece_"+std::to_string(i+1);
+        if (i<p.material_lut.size()) p.material_lut[i]=copy;
+        else p.material_lut.push_back(copy);
+    }
+    p.layers.front().bricks=it->bricks;
+    for (auto& b:p.layers.front().bricks) for (auto& v:b.voxels) v.material_id=local[v.material_id];
+    p.integrity.total_shell_voxels=0;
+    for (auto& b:it->bricks) p.integrity.total_shell_voxels+=b.occupied_count;
+    return p;
+}
+
+StudioProject StudioCore::CreateChest(const StudioProject& hero,int clearance,int width,bool blank) {
+    return CreatePiece(hero,Slot::Chest,clearance,width,blank);
+}
+
+StudioProject StudioCore::CreatePiece(const StudioProject& hero,Slot slot,int clearance,int width,bool blank) {
+    auto p=pieceTemplate(hero,slot,clearance,width);
+    if (slot!=Slot::Chest) {
+        auto cells=fitted(hero,slot,clearance,width,blank);
+        require(!cells.empty() && cells.size()<=kEquipmentBudget,"No usable equipment surface.");
+        p.layers={packed(cells,slot),{"Piece paint",VoxelLayerKind::VoxelPaint}};
+        p.integrity.total_shell_voxels=uint32_t(cells.size());
+        return p;
+    }
     auto rows=measure(bodyOnly(hero),true);
     Grid cells;
     auto put=[&](int x,int y,int z,int m) {
@@ -162,7 +349,7 @@ StudioProject StudioCore::CreateChest(const StudioProject& hero,int clearance,in
         }
     }
     require(!cells.empty() && cells.size()<=kEquipmentBudget,"No usable torso surface.");
-    p.layers={packed(cells,false),{"Chest paint",VoxelLayerKind::VoxelPaint}};
+    p.layers={packed(cells,slot),{"Chest paint",VoxelLayerKind::VoxelPaint}};
     p.integrity.total_shell_voxels=uint32_t(cells.size());
     return p;
 }
@@ -173,19 +360,21 @@ bool StudioCore::MoveChest(StudioProject& piece,int delta,const StudioProject* a
                 "Depth offset is limited to 20 cells.");
         auto next=piece;
         next.depthOffset+=delta;
-        auto from=chest(piece).local_voxel_offset;
-        if (alignTo) next.sockets={chest(*alignTo)};
-        auto to=chest(next).local_voxel_offset;
+        auto slot=PieceSlot(piece);
+        if (alignTo) {
+            next.sockets={anchor(*alignTo,slot)};
+            if (slot==Slot::Arms) next.sockets.push_back(anchor(*alignTo,slot,true));
+        }
         for (auto& layer:next.layers) {
             Grid moved;
             for (auto& b:layer.bricks) for (int i=0;i<512;++i) {
                 auto v=b.voxels[i];
                 if (!v.material_id) continue;
                 auto [x,y,z]=b.brick_coord;
-                moved[{8*x+i%8+to.x-from.x,8*y+i/8%8+to.y-from.y,
-                       8*z+i/64+to.z-from.z+delta}]=v;
+                auto pos=translate({8*x+i%8,8*y+i/8%8,8*z+i/64+delta},v.bone_id,slot,piece,next);
+                moved[pos]=v;
             }
-            layer.bricks=packed(moved,false).bricks;
+            layer.bricks=packed(moved,slot).bricks;
         }
         piece=std::move(next);
         return true;
@@ -202,7 +391,7 @@ bool StudioCore::FitChest(const StudioProject& hero,const StudioProject& piece,S
             v.material_id=34;
             ++clips;
         }
-        auto layer=packed(cells,false);
+        auto layer=packed(cells,PieceSlot(piece));
         auto preview=piece;
         preview.layers.clear();
         preview.material_lut.push_back({33,"ghost","Fit guide","mineral",{.32f,.48f,.65f},.8f,0,0,.68f});
@@ -225,28 +414,36 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         auto rows=measure(bodyOnly(hero),false);
         for (auto& [pos,v]:cells)
             require(!rows[{pos.x,pos.y}].contains(pos.z),"Resolve the red clipping cells before equipping.");
-        if (!Equip(next,Slot::Chest,0)) return false;
+        auto slot=PieceSlot(piece);
+        auto def=kSlots.at(size_t(slot));
+        // Preserve overlap priority even in outfits saved in a custom layer order.
+        auto name=std::string("Studio ")+def.label;
+        auto index=std::ranges::find(next.layers,name,&VoxelLayer::name)-next.layers.begin();
+        if (!Equip(next,slot,0)) return false;
         require(next.equipmentCells()+cells.size()<=kEquipmentBudget,"Equipment exceeds 300,000 cells.");
-        require(std::ranges::find(next.layers,"Studio Chest",&VoxelLayer::name)==next.layers.end(),"Chest layer conflict.");
+        require(std::ranges::find(next.layers,std::string("Studio ")+def.label,&VoxelLayer::name)==next.layers.end(),"Equipment layer conflict.");
         std::array<uint8_t,256> ids{};
-        for (auto& [pos,v]:cells) {
-            auto& id=ids[v.material_id];
-            if (!id) {
-                auto it=std::ranges::find(piece.material_lut,v.material_id,&VoxelMaterialDef::id);
-                require(it!=piece.material_lut.end(),"Unknown piece material.");
-                auto m=*it;
-                auto& lut=next.material_lut;
-                int n=255;
-                while (n && std::ranges::find(lut,n,&VoxelMaterialDef::id)!=lut.end()) --n;
-                require(n>0,"No free material IDs.");
-                m.id=id=uint8_t(n);
-                m.key="voxel_"+std::to_string(n);
-                lut.push_back(m);
-            }
-            v.material_id=id;
+        auto layer=packed(cells,slot,true);
+        layer.fit={piece.clearance,piece.widthAdjustment,piece.depthOffset};
+        for (auto m:piece.material_lut) {
+            int n=255;
+            while (n && std::ranges::find(next.material_lut,n,&VoxelMaterialDef::id)!=next.material_lut.end()) --n;
+            require(n>0,"No free material IDs.");
+            ids[m.id]=uint8_t(n);
+            m.id=uint8_t(n);
+            m.key="voxel_"+std::to_string(n);
+            next.material_lut.push_back(m);
+            layer.palette.push_back(m.id);
         }
-        next.layers.push_back(packed(cells,true));
-        next.attached_modular_parts["socket_chest"]="crafted_chest";
+        for (auto& b:layer.bricks) for (auto& v:b.voxels) if (v.material_id) {
+            require(ids[v.material_id],"Unknown piece material.");
+            v.material_id=ids[v.material_id];
+        }
+        next.layers.insert(next.layers.begin()+index,std::move(layer));
+        if (slot==Slot::Hair && std::ranges::find(next.sockets,def.socket,&NamedSocket::socket_id)==next.sockets.end())
+            next.sockets.push_back(anchor(hero,slot));
+        next.attached_modular_parts[def.socket]=CraftedId(slot);
+        if (slot==Slot::Arms) next.attached_modular_parts["socket_shoulder_r"]=next.attached_modular_parts.at(def.socket);
         next.integrity.total_shell_voxels+=uint32_t(cells.size());
         hero=std::move(next);
         return true;

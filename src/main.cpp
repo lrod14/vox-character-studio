@@ -40,6 +40,16 @@ class Workstation {
             StudioProject preview;
             if (!core.FitChest(author->project,project,preview,controls.ghost,controls.clips))
                 throw std::runtime_error(core.LastError());
+            auto& hero=author->project;
+            auto slot=core.PieceSlot(project);
+            controls.replacing=core.Equipped(hero,slot)==1;
+            controls.targetLocked=false;
+            controls.projected=int(hero.equipmentCells()+project.bodyCells());
+            if (controls.replacing) for (auto& layer:hero.layers)
+                if (layer.kind==VoxelLayerKind::ModularOutfit && layer.name==std::string("Studio ")+kSlots[size_t(slot)].label) {
+                    controls.targetLocked=layer.locked;
+                    for (auto& b:layer.bricks) controls.projected-=b.occupied_count;
+                }
             viewport->UploadProjectVoxels(preview,LodTier(controls.lod));
             ui.Controls(controls);
         } else viewport->UploadProjectVoxels(project,LodTier(controls.lod));
@@ -178,7 +188,7 @@ class Workstation {
             return;
         }
         if (next.isPiece()) {
-            if (project.grid!=GridProfile::Hero) return ui.Status("Switch to Hero before opening a chest piece");
+            if (project.grid!=GridProfile::Hero) return ui.Status("Switch to Hero before opening an equipment piece");
             return beginCraft(std::move(next));
         }
         if (author) return ui.Status("Return to Hero before opening another character");
@@ -240,9 +250,18 @@ class Workstation {
         return true;
     }
 
-    void chestView(float angle) {
-        camera.target_m={0,218*kHeroVoxelMeters,0};
-        camera.distance_m=1.74f;
+    void pieceView(float angle) {
+        if (!author) { focus(0); camera.yaw_deg=angle; return; }
+        Vec3i lo{400,400,400},hi{-400,-400,-400};
+        for (auto& [p,v]:BuildLodPreview(project,LodTier::Lod0_2_5cm).cells) {
+            if (controls.equipmentSide && controls.equipmentSide!=(p.x<0 ? -1 : 1)) continue;
+            lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
+            hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
+        }
+        if (hi.y<lo.y) return;
+        float scale=kHeroVoxelMeters;
+        camera.target_m={(lo.x+hi.x+1)*scale/2,(lo.y+hi.y+1)*scale/2,(lo.z+hi.z+1)*scale/2};
+        camera.distance_m=std::max(.55f,scale*std::max({hi.x-lo.x,hi.y-lo.y,hi.z-lo.z})*3.7f);
         camera.pitch_deg=4;
         camera.yaw_deg=angle;
         controls.spin=false;
@@ -257,13 +276,15 @@ class Workstation {
         int clips=0;
         if (!core.FitChest(hero,piece,preview,true,clips) || !core.MoveChest(piece,0,&hero))
             return ui.Status(core.LastError());
-        if (author && history.Dirty() && !desktop::confirmDiscard(window,L"Discard edits to this chest piece?")) return;
+        if (author && history.Dirty() && !desktop::confirmDiscard(window,L"Discard edits to this equipment piece?")) return;
         if (!author) author.emplace(Session{std::move(project),std::move(history),brush,controls,camera,materialIndex,original});
-        replace(std::move(piece),"Chest draft / Save piece keeps it independent");
+        replace(std::move(piece),"Save piece keeps it independent");
         controls.bodyCount=int(author->project.bodyCells());
-        controls.mirror=brush.symmetry_x=true;
+        auto slot=core.PieceSlot(project);
+        controls.slot=int(slot);
+        controls.mirror=brush.symmetry_x=slot!=Slot::Offhand && slot!=Slot::MainHand;
         selectMaterial(project.material_lut.size()>1 ? 1 : 0);
-        chestView(-18);
+        pieceView(slot==Slot::Back || slot==Slot::Hair ? 165.f : -18.f);
     }
 
     void endCraft(bool equip) {
@@ -272,6 +293,7 @@ class Workstation {
         if (equip && !author->history.WearChest(core,author->project,project))
             return ui.Status(core.LastError());
         if (!equip && history.Dirty() && !desktop::confirmDiscard(window,L"Discard unsaved piece edits and return to Hero?")) return;
+        int slot=controls.slot;
         project=std::move(author->project);
         history=std::move(author->history);
         controls=author->controls;
@@ -282,31 +304,51 @@ class Workstation {
         author.reset();
         if (equip) {
             controls.panel=0;
-            controls.slot=int(Slot::Chest);
+            controls.slot=slot;
             controls.lod=0;
             controls.layersOpen=controls.rigOpen=false;
             selectMaterial(0);
-            chestView(-18);
+            reset();
         } else ui.SelectMaterial(project,materialIndex);
         ui.Controls(controls);
-        refreshSculpt(equip ? "Crafted chest equipped / Undo restores previous outfit" : "Hero restored");
+        refreshSculpt(equip ? "Piece equipped / Undo restores previous outfit" : "Hero restored");
     }
 
     void dispatch(std::string action) {
+        if (action=="library") {
+            auto path=desktop::chooseFile(window,false,false,false,true);
+            if (path.empty()) return;
+            StudioProject piece;
+            if (!core.LoadProjectJson(desktop::utf8(path),piece)) return desktop::error(window,core.LastError());
+            if (!piece.isPiece()) return ui.Status("Choose a saved Hero equipment piece");
+            return beginCraft(std::move(piece));
+        }
         if (action=="craft" && !author && project.grid==GridProfile::Hero) {
-            try { beginCraft(core.CreateChest(project,2,0)); }
+            controls.panel=0;
+            ui.Controls(controls);
+            return ui.Status("Select a slot to start a draft or edit equipped gear");
+        }
+        if ((action=="draft" || action=="editgear") && !author && project.grid==GridProfile::Hero) {
+            auto slot=Slot(controls.slot);
+            try { beginCraft(action=="draft" ? core.CreatePiece(project,slot) : core.EditEquipped(project,slot)); }
             catch (const std::exception& e) { ui.Status(e.what()); }
             return;
         }
         if (author) {
             if (action=="cancelpiece" || action=="wear") return endCraft(action=="wear");
+            if (action=="leftpiece" || action=="rightpiece" || action=="both") {
+                if (!controls.equipmentSide) controls.pairedMirror=controls.mirror;
+                controls.equipmentSide=brush.equipmentSide=action=="both" ? 0 : action=="leftpiece" ? 1 : -1;
+                controls.mirror=brush.symmetry_x=!controls.equipmentSide && controls.pairedMirror;
+                return pieceView(0);
+            }
             if (action=="guide") {
                 controls.ghost=!controls.ghost;
-                return refreshSculpt(controls.ghost ? "Fit guide on" : "Isolated chest");
+                return refreshSculpt(controls.ghost ? "Fit guide on" : "Isolated piece");
             }
             if (action=="front" || action=="side" || action=="rear" || action=="reset" || action=="torso")
-                return chestView(action=="side" ? 90.f : action=="rear" ? 180.f : 0.f);
-            if (action=="grid" || action=="new" || action=="import" || action=="assembly" ||
+                return pieceView(action=="side" ? 90.f : action=="rear" ? 180.f : 0.f);
+            if (action=="grid" || action=="new" || action=="newclassic" || action=="import" || action=="assembly" ||
                 action.starts_with("lod")) return ui.Status("Return to Hero to change projects or LOD");
             if (action=="blank" || action=="refit" || action.starts_with("gap") ||
                 action.starts_with("width") || action.starts_with("depth")) {
@@ -319,16 +361,12 @@ class Workstation {
                     } else {
                         int gap=project.clearance+(action.starts_with("gap") ? d : 0);
                         int width=project.widthAdjustment+(action.starts_with("width") ? d : 0);
-                        next=core.CreateChest(author->project,gap,width,action=="blank");
+                        next=core.CreatePiece(author->project,Slot(controls.slot),gap,width,action=="blank");
                         next.material_lut=project.material_lut;
                     }
                     history.ReplaceDraft(project,std::move(next));
                     refreshSculpt(move ? "Depth adjusted" : "Shell replaced / Undo restores previous edits");
-                    if (action=="blank") {
-                        chestView(0);
-                        camera.target_m.y=228.5f*kHeroVoxelMeters;
-                        camera.distance_m=.55f;
-                    } else if (!move) chestView(-18);
+                    if (!move) pieceView(camera.yaw_deg);
                 } catch (const std::exception& e) { ui.Status(e.what()); }
                 return;
             }
@@ -363,7 +401,7 @@ class Workstation {
             if (core.ExportPair(project,desktop::utf8(path))) ui.Status("Exported JSON + WOLC and verified all four LODs");
             else desktop::error(window,core.LastError());
         } else if (action == "save") {
-            auto path = desktop::chooseFile(window,true);
+            auto path = desktop::chooseFile(window,true,false,false,author.has_value());
             if (path.empty()) return;
             if (_wcsicmp(path.extension().c_str(),L".json")) return ui.Status("Choose a .json file for projects");
             if (core.SaveProjectJson(project,desktop::utf8(path))) {
@@ -419,6 +457,7 @@ class Workstation {
             controls.shape=action.at(5)-'0';
             brush.shape=BrushShape(controls.shape);
         } else if (action=="mirror") {
+            controls.equipmentSide=brush.equipmentSide=0;
             controls.mirror=!controls.mirror;
             brush.symmetry_x=controls.mirror;
         } else if (action.starts_with("tool")) {
@@ -480,7 +519,7 @@ class Workstation {
             upload();
             auto& def=kSlots.at(controls.slot);
             ui.Project(project,project.grid==GridProfile::Hero ?
-                       (variant==0 ? "Meridian piece removed" : "Meridian armor equipped") :
+                       (variant==0 ? "Piece removed" : "Meridian armor equipped") :
                        set ? (variant==1 ? "Solar set equipped" : "Dusk set equipped") :
                        variant==0 ? std::string(def.label)+" removed" :
                        std::string(variant==1 ? def.first : def.second)+" equipped");
@@ -634,6 +673,26 @@ public:
             if (option.starts_with(L"--craft")) {
                 if (option.find(L"edited")!=std::wstring::npos) showDetail();
                 dispatch("craft");
+                controls.slot=2;
+                if (option.size()>7 && option[7]>=L'0' && option[7]<=L'7') controls.slot=int(option[7]-L'0');
+                if (option.starts_with(L"--craft-all")) {
+                    for (int i=0;i<int(Slot::Count);++i) {
+                        controls.slot=i;
+                        dispatch("draft");
+                        if (!author || controls.clips) throw std::runtime_error("Draft failed at slot "+std::to_string(i));
+                        dispatch("wear");
+                        if (author) throw std::runtime_error(core.LastError());
+                    }
+                    history.MarkSaved();
+                    if (option.ends_with(L"edit")) dispatch("editgear");
+                } else dispatch("draft");
+                if (captureMode && option==L"--craft3-switch") {
+                    dispatch("leftpiece");
+                    beginCraft(core.CreatePiece(author->project,Slot::MainHand));
+                    if (controls.equipmentSide || brush.equipmentSide || core.PieceSlot(project)!=Slot::MainHand)
+                        throw std::runtime_error("Side filter survived a direct draft switch.");
+                }
+                if (option.find(L"isolated")!=std::wstring::npos) dispatch("guide");
                 if (option.find(L"blank")!=std::wstring::npos) dispatch("blank");
                 if (option.find(L"clip")!=std::wstring::npos) for (int i=0;i<6;++i) dispatch("depthup");
                 if (option.find(L"cancel")!=std::wstring::npos) {
@@ -642,9 +701,9 @@ public:
                         throw std::runtime_error("Cancel failed to restore Hero edits.");
                 }
                 if (option.find(L"wear")!=std::wstring::npos) dispatch("wear");
-                if (option.ends_with(L"side")) chestView(90);
-                if (option.ends_with(L"back")) chestView(180);
-                if (option.ends_with(L"front")) chestView(0);
+                if (option.ends_with(L"side")) pieceView(90);
+                if (option.ends_with(L"back")) pieceView(180);
+                if (option.ends_with(L"front")) pieceView(0);
             } else if (input==L"--meridian" || input==L"--meridian-coral") {
                 dispatch("assembly");
                 dispatch("set");

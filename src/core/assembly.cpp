@@ -327,7 +327,7 @@ int StudioCore::Equipped(const StudioProject& p, Slot slot) {
                 part==p.attached_modular_parts.end() || part->second!=right->second) return 3;
         }
         if (part==p.attached_modular_parts.end()) return 0;
-        return part->second==heroPart(slot) || (slot==Slot::Chest && part->second=="crafted_chest") ? 1 : 3;
+        return part->second==heroPart(slot) || part->second==CraftedId(slot) ? 1 : 3;
     }
     if (slot==Slot::Head) return int(GetHeadItem(p));
     auto def=kSlots.at(size_t(slot));

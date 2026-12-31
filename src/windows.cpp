@@ -6,6 +6,7 @@
 #include <GLFW/glfw3native.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <shlobj.h>
 #include <wincodec.h>
 #include <wrl/client.h>
 #include <stdexcept>
@@ -36,7 +37,7 @@ void error(GLFWwindow* window, const std::string& message) {
                 L"Voxel Character Studio",MB_OK | MB_ICONERROR);
 }
 
-fs::path chooseFile(GLFWwindow* window, bool save, bool vox, bool pair) {
+fs::path chooseFile(GLFWwindow* window, bool save, bool vox, bool pair, bool piece) {
     std::vector<wchar_t> path(32768);
     OPENFILENAMEW picker{sizeof(OPENFILENAMEW)};
     picker.hwndOwner = glfwGetWin32Window(window);
@@ -46,6 +47,19 @@ fs::path chooseFile(GLFWwindow* window, bool save, bool vox, bool pair) {
                                 L"Studio projects and packages\0*.json;*.wolchar\0";
     picker.lpstrTitle = pair ? L"Export pair - choose a new name for both files" :
                         save ? L"Save studio project" : vox ? L"Import MagicaVoxel model" : L"Open project or package";
+    fs::path library;
+    if (piece) {
+        picker.lpstrTitle=save ? L"Save independent equipment piece" : L"Equipment library";
+        picker.lpstrFilter=L"Equipment pieces (*.json)\0*.json\0";
+        PWSTR documents=nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents,0,nullptr,&documents))) {
+            library=fs::path(documents)/L"Voxel Character Studio"/L"Equipment";
+            CoTaskMemFree(documents);
+            std::error_code ec;
+            fs::create_directories(library,ec);
+            if (!ec) picker.lpstrInitialDir=library.c_str();
+        }
+    }
     picker.lpstrDefExt = pair ? L"wolchar" : vox ? L"vox" : L"json";
     picker.lpstrFile = path.data();
     picker.nMaxFile = DWORD(path.size());

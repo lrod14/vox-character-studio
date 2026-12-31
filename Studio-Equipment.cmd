@@ -1,4 +1,4 @@
 @echo off
 setlocal
 set "STUDIO_BUILD=build-craft"
-call "%~dp0studio.cmd" --craft %*
+call "%~dp0studio.cmd" --craft-all %*

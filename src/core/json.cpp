@@ -62,7 +62,7 @@ Json encode(const StudioProject& p) {
         result["schema_version"]="0.8.0";
         result["equipment_budget_max"]=kEquipmentBudget;
     }
-    if (p.isPiece()) result["chest_fit"]={p.clearance,p.widthAdjustment,p.depthOffset};
+    if (p.isPiece()) result[!p.sockets.empty() && p.sockets.front().socket_id=="socket_chest" ? "chest_fit" : "piece_fit"]={p.clearance,p.widthAdjustment,p.depthOffset};
     if (p.imported_source_path) result["imported_source_path"] = *p.imported_source_path;
     for (auto& m : p.material_lut) {
         validateMaterial(m);
@@ -81,6 +81,10 @@ Json encode(const StudioProject& p) {
     for (auto& l : p.layers) {
         Json layer = {{"name",l.name}, {"kind",kinds.at(size_t(l.kind))}, {"locked",l.locked},
                       {"visible",l.visible}, {"delta_blob_path",nullptr}, {"bricks",Json::array()}};
+        if (!l.palette.empty()) {
+            layer["piece_palette"]=l.palette;
+            layer["piece_fit"]=l.fit;
+        }
         for (auto c : l.cuts) layer["cuts"].push_back({c.x,c.y,c.z});
         for (auto& b : l.bricks) {
             auto c = b.brick_coord;
@@ -124,9 +128,9 @@ StudioProject decode(const Json& data) {
     data.at("asset_category").get_to(p.asset_category);
     p.height_voxels = uint16_t(number(data.at("height_voxels"), 32, kHeroHeight));
     validateMetadata(p);
-    if (p.isPiece() && data.contains("chest_fit")) {
-        auto& fit=data.at("chest_fit");
-        require(fit.is_array() && fit.size()==3,"Invalid chest fit.");
+    if (p.isPiece() && (data.contains("piece_fit") || data.contains("chest_fit"))) {
+        auto& fit=data.at(data.contains("piece_fit") ? "piece_fit" : "chest_fit");
+        require(fit.is_array() && fit.size()==3,"Invalid piece fit.");
         p.clearance=number(fit.at(0),0,8);
         p.widthAdjustment=number(fit.at(1),-8,8);
         p.depthOffset=number(fit.at(2),-20,20);
@@ -179,6 +183,20 @@ StudioProject decode(const Json& data) {
                          l.at("visible"), l.at("locked")};
         require(!l.contains("delta_blob_path") || l.at("delta_blob_path").is_null(),
                 "External layer blobs are not supported in this build.");
+        require(l.contains("piece_palette")==l.contains("piece_fit"),"Equipment needs both palette and fit metadata.");
+        if (l.contains("piece_palette")) {
+            auto& palette=l.at("piece_palette");
+            auto& fit=l.at("piece_fit");
+            require(gearLimit && layer.kind==VoxelLayerKind::ModularOutfit && palette.is_array() &&
+                    palette.size()>=4 && palette.size()<=32 && fit.is_array() && fit.size()==3,"Invalid equipment metadata.");
+            layer.fit={number(fit[0],0,8),number(fit[1],-8,8),number(fit[2],-20,20)};
+            for (auto& entry:palette) {
+                auto id=uint8_t(number(entry,1,255));
+                require(std::ranges::find(p.material_lut,id,&VoxelMaterialDef::id)!=p.material_lut.end() &&
+                        std::ranges::find(layer.palette,id)==layer.palette.end(),"Invalid equipment palette.");
+                layer.palette.push_back(id);
+            }
+        }
         std::set<Vec3i> seen;
         if (l.contains("cuts")) {
             auto& cuts = l.at("cuts");
