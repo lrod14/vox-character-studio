@@ -6,6 +6,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <algorithm>
 #include <bit>
+#include <bitset>
 #include <fstream>
 #include <map>
 #include <stdexcept>
@@ -63,6 +64,8 @@ class Viewport final : public WorkstationViewport {
     std::filesystem::path shaders;
     GLuint vao{}, compute{}, sky{}, depth{}, surface{}, fbo{}, shadow{};
     GLuint buffers[4]{}, wire{};
+    GLuint emission{}, bloom{}, glowFbo{}, glow{}, glowDepth{};
+    std::bitset<256> emitters, visibleMaterials;
     std::vector<Vec3i> visibleCells;
     std::vector<Vec3i> targets;
     bool subtract{};
@@ -96,6 +99,55 @@ class Viewport final : public WorkstationViewport {
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER,0);
     }
 
+    void releaseGlow() {
+        glDeleteFramebuffers(1,&glowFbo);
+        glDeleteTextures(1,&glow);
+        glDeleteTextures(1,&glowDepth);
+        glowFbo=glow=glowDepth=0;
+    }
+
+    void drawBloom() {
+        const int w=(width+1)/2, h=(height+1)/2;
+        if (!glowFbo) {
+            glCreateTextures(GL_TEXTURE_2D,1,&glow);
+            int levels=std::bit_width(unsigned(std::max(w,h)));
+            glTextureStorage2D(glow,levels,GL_R11F_G11F_B10F,w,h);
+            glTextureParameteri(glow,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+            glTextureParameteri(glow,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+            glTextureParameteri(glow,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+            glCreateTextures(GL_TEXTURE_2D,1,&glowDepth);
+            glTextureStorage2D(glowDepth,1,GL_DEPTH_COMPONENT24,w,h);
+            glCreateFramebuffers(1,&glowFbo);
+            glNamedFramebufferTexture(glowFbo,GL_COLOR_ATTACHMENT0,glow,0);
+            glNamedFramebufferTexture(glowFbo,GL_DEPTH_ATTACHMENT,glowDepth,0);
+            if (glCheckNamedFramebufferStatus(glowFbo,GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
+                throw std::runtime_error("Bloom framebuffer unavailable.");
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER,glowFbo);
+        glViewport(0,0,w,h);
+        constexpr GLfloat black[4]{};
+        glClearBufferfv(GL_COLOR,0,black);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glProgramUniform3fv(emission,glGetUniformLocation(emission,"eye"),1,glm::value_ptr(eye));
+        draw(emission,projection*view);
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+        glGenerateTextureMipmap(glow);
+
+        glViewport(0,0,width,height);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_COLOR);
+        glBindTextureUnit(1,glow);
+        glUseProgram(bloom);
+        glUniform2f(glGetUniformLocation(bloom,"resolution"),float(width),float(height));
+        glDrawArrays(GL_TRIANGLES,0,3);
+        glBindTextureUnit(1,0);
+        glDisable(GL_BLEND);
+        glEnable(GL_CULL_FACE);
+        glEnable(GL_DEPTH_TEST);
+    }
+
 public:
     explicit Viewport(std::filesystem::path root) : shaders(std::move(root)) {}
     bool Initialize(uint32_t w, uint32_t h) override {
@@ -106,6 +158,8 @@ public:
         sky = program(shaders,{"sky.vert","sky.frag"});
         surface = program(shaders,{"surface.vert","surface.frag"});
         depth = program(shaders,{"surface.vert","depth.frag"});
+        emission = program(shaders,{"surface.vert","emission.frag"});
+        bloom = program(shaders,{"sky.vert","bloom.frag"});
 
         glCreateTextures(GL_TEXTURE_2D,1,&shadow);
         glTextureStorage2D(shadow,1,GL_DEPTH_COMPONENT24,shadowSize,shadowSize);
@@ -122,6 +176,7 @@ public:
     }
 
     void Resize(uint32_t w, uint32_t h) override {
+        releaseGlow();
         width = std::max(1u,w);
         height = std::max(1u,h);
         updateCamera();
@@ -134,6 +189,7 @@ public:
     }
 
     void UpdateMaterial(const VoxelMaterialDef& m) override {
+        emitters.set(m.id,m.emissive>0);
         auto rgb = m.albedo_rgb;
         Material entry{{rgb[0],rgb[1],rgb[2],m.color_jitter},
                        {m.roughness,m.metallic,m.emissive,m.translucency}};
@@ -146,7 +202,7 @@ public:
         for (int axis=0;axis<3;++axis)
             if (std::abs(direction[axis])<1e-8f) direction[axis]=1e-8f;
         auto inv = 1.f/direction;
-        auto origin = eye/kBaseVoxelSizeMeters;
+        auto origin = eye/cellSize;
         float best = 1e10f;
         std::optional<CellHit> hit;
         for (auto pos:visibleCells) {
@@ -181,14 +237,16 @@ public:
 
     void UploadProjectVoxels(const StudioProject& p, LodTier tier) override {
         std::array<Material,256> lut{};
+        emitters.reset();
         for (auto& m : p.material_lut) {
+            emitters.set(m.id,m.emissive>0);
             auto rgb = m.albedo_rgb;
             lut[m.id] = {{rgb[0],rgb[1],rgb[2],m.color_jitter},
                          {m.roughness,m.metallic,m.emissive,m.translucency}};
         }
         auto preview=BuildLodPreview(p,tier);
         cellSize=preview.meters_per_voxel;
-        bodyHeight=p.height_voxels*kBaseVoxelSizeMeters;
+        bodyHeight=p.height_voxels*p.voxelMeters();
         frameHeight=preview.framing_height_m;
         std::map<Vec3i, int> index;
         std::vector<Brick> bricks;
@@ -205,7 +263,9 @@ public:
             dst = material;
         };
         visibleCells.clear();
+        visibleMaterials.reset();
         for (auto [pos,value]:preview.cells) {
+            visibleMaterials.set(value.material_id);
             if (tier==LodTier::Lod0_2_5cm) visibleCells.push_back(pos);
             write(pos.x,pos.y,pos.z,std::bit_cast<uint32_t>(value)&0x7fffffffu);
         }
@@ -280,6 +340,7 @@ public:
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         draw(surface,projection*view);
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        if (state.bloom && (emitters & visibleMaterials).any()) drawBloom();
         if (!targets.empty()) {
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_CULL_FACE);
@@ -304,11 +365,12 @@ public:
     }
 
     void Shutdown() override {
+        releaseGlow();
         glDeleteFramebuffers(1,&fbo);
         glDeleteTextures(1,&shadow);
         glDeleteBuffers(4,buffers);
         glDeleteVertexArrays(1,&vao);
-        for (auto id : {surface,sky,depth,compute,wire}) glDeleteProgram(id);
+        for (auto id : {surface,sky,depth,compute,wire,emission,bloom}) glDeleteProgram(id);
     }
 };
 } // namespace

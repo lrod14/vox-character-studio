@@ -145,6 +145,43 @@ int main() try {
 
     auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(temp);
+    {
+        auto hero=core.CreateHeroPreview();
+        auto report=core.ValidateRig(hero);
+        auto shell=unpack(hero);
+        check(hero.height_voxels==317 && hero.voxelMeters()==.005678f &&
+              hero.shellBudget()==125000 && hero.sockets.size()==p.sockets.size(),"Hero grid");
+        check(report.IsRigValid() && !report.IsValidForExport() &&
+              report.visible_voxels==shell.size() && shell.size()<=125000,"Hero shell and rig");
+        for (size_t i=0;i<p.sockets.size();++i)
+            check(hero.sockets[i].socket_id==p.sockets[i].socket_id &&
+                  hero.sockets[i].parent_bone_id==p.sockets[i].parent_bone_id,"Hero socket binding");
+        check(hero.sockets.front().local_voxel_offset.y==45,"Hero head socket");
+        int bottom=317,top=-1;
+        for (auto& [pos,v]:shell) {
+            bottom=std::min(bottom,pos.y);
+            top=std::max(top,pos.y);
+            check(shell.contains({-pos.x-1,pos.y,pos.z}),"Hero shell symmetry");
+        }
+        check(bottom==0 && top==316,"grounded Hero");
+        for (int level=0;level<4;++level) {
+            auto lod=BuildLodPreview(hero,LodTier(level));
+            check(lod.meters_per_voxel==.005678f*(1<<level) &&
+                  std::abs(lod.framing_height_m-1.799926f)<1e-6f,"Hero LOD scale");
+            if (!level) check(lod.cells==shell,"Hero LOD 0 occupancy");
+        }
+        report.total_shell_voxels=125000;
+        check(report.IsRigValid(),"Hero budget boundary");
+        ++report.total_shell_voxels;
+        check(!report.IsRigValid(),"Hero over budget");
+        auto target=(temp/"hero.json").string();
+        check(!core.SaveProjectJson(hero,target) && !core.ExportLayerJson(hero,0,0,target) &&
+              !core.ExportPair(hero,(temp/"hero.wolchar").string()) &&
+              !fs::exists(target) && !fs::exists(temp/"hero.wolchar"),"Hero cannot write Classic files");
+        check(p.grid==GridProfile::Classic && p.height_voxels==70 && p.voxelMeters()==.025f &&
+              p.shellBudget()==20000,"Classic defaults");
+        std::cout<<"Hero scale, rig, budget and export guards passed at "<<shell.size()<<" cells.\n";
+    }
     auto json = (temp/"test.json").string(), vox = (temp/"test.vox").string();
     StudioProject loaded;
     {

@@ -270,6 +270,7 @@ bool StudioCore::LoadRuntime(const std::string& name,StudioProject& out) const {
 bool StudioCore::ExportPair(const StudioProject& p,const std::string& name) const {
     last_error.clear();
     try {
+        require(p.grid==GridProfile::Classic,"Hero Grid is preview only.");
         auto package=detail::path(name);
         auto json=package;
         json.replace_extension(".json");

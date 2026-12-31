@@ -8,7 +8,7 @@ struct ViewControls {
     bool layersOpen = false, rigOpen = false;
     int layer = 0, socket = 0;
     int tool = 0;
-    bool ruler = true, edges = false, spin = false;
+    bool ruler = true, edges = false, spin = false, bloom = true;
     int brushSize = 1, shape = 0;
     bool mirror = false;
     int lod = 0;
@@ -44,7 +44,8 @@ private:
     std::string layerStat, socketName;
     int page{}, pages{};
     ViewControls controls;
-    std::string spacing;
+    bool hero=false;
+    std::string spacing, baseSpacing, budget;
     std::string name, source, count, meters, units, percent = "0%", status;
     int joints{}, bridges{}, orphans{}, visibleCells{};
     bool rigBusy=true, rigWarning=false, floating=false;

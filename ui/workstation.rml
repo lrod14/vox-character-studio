@@ -7,21 +7,23 @@
     <div class="header row">
         <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
         <div class="brand">Voxel Character Studio</div>
-        <div class="version">v0.5.0 · M4 Runtime</div>
-        <div class="vr"/>
-        <button data-event-click="action('new')"><i>&#xE710;</i><span>New</span></button>
-        <button data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
-        <button data-event-click="action('import')"><i>&#xE7B5;</i><span>Import .vox</span></button>
+        <button class="grid" data-if="!hero" data-event-click="action('grid')"><span>Hero Grid</span></button>
+        <div class="version" data-if="hero">v0.6 · Hero Grid preview</div>
+        <div class="vr" data-if="!hero"/>
+        <button data-if="!hero" data-event-click="action('new')"><i>&#xE710;</i><span>New</span></button>
+        <button data-if="!hero" data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
+        <button data-if="!hero" data-event-click="action('import')"><i>&#xE7B5;</i><span>Import .vox</span></button>
         <div class="spring"/>
-        <button class="history" data-class-empty="undos == 0" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
-        <button class="history" data-class-empty="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
-        <div class="vr"/>
-        <button data-event-click="action('pair')"><span>Export pair</span></button>
-        <button class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span>Save project</span></button>
+        <button data-if="!hero" class="history" data-class-empty="undos == 0" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
+        <button data-if="!hero" class="history" data-class-empty="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
+        <div class="vr" data-if="!hero"/>
+        <button data-if="!hero" data-event-click="action('pair')"><span>Export pair</span></button>
+        <button data-if="!hero" class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span>Save project</span></button>
+        <button class="primary" data-if="hero" data-event-click="action('grid')"><span>Return to Classic</span></button>
     </div>
 
     <div class="panel asset">
-        <div class="row segments tabs">
+        <div class="row segments tabs" data-if="!hero">
             <button data-class-chosen="panel == 0" data-event-click="action('assembly')"><span>Assembly</span></button>
             <button data-class-chosen="panel == 3" data-event-click="action('sculpt')"><span>Sculpt</span></button>
             <button data-class-chosen="panel == 2" data-event-click="action('materials')"><span>Materials</span></button>
@@ -95,15 +97,16 @@
             <div class="muted tips">Shift + click to pick a material<br/>Ctrl + click to isolate one voxel</div>
         </div>
         <div data-if="panel == 1">
-        <div class="name">{{title}}</div>
+        <div class="name" data-class-preview="hero">{{title}}</div>
         <div class="muted">{{source}}</div>
         <div class="rule"/>
         <div class="pair row"><span>Height</span><b>{{meters}}</b></div>
-        <div class="pair row"><span>LOD 0 voxel</span><b>2.5 cm</b></div>
+        <div class="pair row"><span>LOD 0 voxel</span><b>{{basespacing}}</b></div>
+        <div class="pair row" data-if="hero"><span>Height in voxels</span><b>{{units}}</b></div>
         <div class="pair row"><span>Rig</span><b>24 joints</b></div>
         <div class="pair row"><span>Sockets</span><b>{{sockets}}</b></div>
         <div class="rule"/>
-        <div class="pair row"><span>LOD 0 storage</span><div class="row"><b>{{count}}</b><span class="dim"> / 20,000</span></div></div>
+        <div class="pair row"><span>LOD 0 shell</span><div class="row"><b>{{count}}</b><span class="dim"> / {{budget}}</span></div></div>
         <div class="track"><div class="fill" data-style-width="percent"/></div>
         <div class="rule"/>
         <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
@@ -111,6 +114,10 @@
             <div class="chip" data-for="swatch : swatches" data-style-background-color="swatch"><span/></div>
             <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
         </div>
+        </div>
+        <div data-if="hero">
+            <div class="rule"/>
+            <div class="muted">Your Classic project and undo history stay in memory. Return to Classic to edit, save or export.</div>
         </div>
         <div data-if="panel == 0">
         <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Headwear</span><div class="spring"/><b>{{worn[0]}}</b></button>
@@ -144,7 +151,7 @@
     <div class="panel view">
         <div class="row segments tabs">
             <button data-class-chosen="!layersopen &amp;&amp; !rigopen" data-event-click="action('viewport')"><span>Viewport</span></button>
-            <button data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
+            <button data-if="!hero" data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
             <button data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
         </div>
         <div data-if="layersopen">
@@ -181,7 +188,7 @@
                 <div class="rule"/>
                 <div class="pair row"><span>Joint coverage</span><b>{{joints}} / 24</b></div>
                 <div class="pair row"><span>Visible cells</span><b>{{visiblecells}}</b></div>
-                <div class="pair row"><span>Stored voxels</span><b>{{count}} / 20,000</b></div>
+                <div class="pair row"><span>Stored voxels</span><b>{{count}} / {{budget}}</b></div>
                 <div class="rule"/>
                 <div class="pair row"><span>Bridge cells</span><b data-class-alert="bridges > 0">{{bridges}}</b></div>
                 <div class="muted" data-if="bridges == 0">No sculpt bridges detected</div>
@@ -222,7 +229,9 @@
             <i>&#xE7AD;</i><span>Auto-rotate</span><div class="spring"/><div class="track"><div/></div>
         </button>
         <div class="rule"/>
-        <div class="muted section">Overlays</div>
+        <button class="switch" data-class-on="bloom" data-event-click="action('bloom')">
+            <i>&#xE706;</i><span>Emissive bloom</span><div class="spring"/><div class="track"><div/></div>
+        </button>
         <button class="switch" data-class-on="ruler" data-event-click="action('ruler')">
             <i>&#xE740;</i><span>Height ruler</span><div class="spring"/><div class="track"><div/></div>
         </button>

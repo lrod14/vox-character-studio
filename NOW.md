@@ -1,18 +1,11 @@
-# NOW · M4 Runtime
+# NOW · v0.6 Hero Grid
 
-- **Closed** — M3 Sculpting merged in PR #5 at 1258bab after approval.
-- **Locked scale** — Studio v0.5 LOD 0 stays 0.025 m (70 voxels = 1.75 m). Reserve the 5.678 mm Hero Grid for v0.6. Carry explicit meters-per-voxel metadata in JSON and GPU-neutral .wolchar. No implicit rescaling or changes to World of Legend's native grid.
-- **Approved** — Live LOD preview, paired export and Studio reload passed visual inspection.
-- **Scope decision** — Skip World of Legend integration for M4 at user request. Engine loading remains unverified.
-- **Status** — M4 closed with user approval on 2026-12-30. Studio freeze at 475c3e6. Release build, CTest, schema checks, Solar and Dusk round trips, OpenGL reloads and temporary build cleanup passed.
-- **Review** — Gemini found no blockers on bfe2de0. Follow-up tests cover extension handling and shared rigid bricks. The freeze also corrected LOD reduction and material tie priority. Earlier v1 packages remain readable.
-- **Branch / PR** — feat/m4-runtime · [PR #6](https://github.com/lrod14/vox-character-studio/pull/6)
-- **Try it** — Run [Studio-LOD.cmd](Studio-LOD.cmd), equip Solar, use Ctrl + E with a fresh name and open each file. See [WOLC v1](docs/WOLC.md).
-
-## Independent QA debts closed after fixes and regression checks
-
-- **M1-01 · Save recovery** — Stale .tmp files previously blocked saves. Private staging now preserves interrupted data and allows a retry.
-- **M1-02 · JSON schema** — Added missing inline material, socket and brick constraints. Optional rig summaries are advisory.
-- **M1-03 · Brick addressing** — Verified two bones sharing a brick coordinate through JSON, preview, rig checks, picking, editing and undo.
-- **M1-04 · VOX coverage** — Replaced the node 0 assumption. Tested root 77, a quarter turn, malformed rotation and the 32–96 save boundaries.
-- **M1-05 · Capture reporting** — Added missing frame times and pacing labels. Hidden captures request uncapped rendering and stay separate from visible results.
+- **Goal** — Offer an explicit Hero Grid mannequin alongside Classic as a read-only preview. Keep Classic edits and history in memory.
+- **Done when** — Hero stands grounded at 317 voxels × 5.678 mm (1.799926 m), the ruler agrees and the occupied shell stays within 125,000 voxels.
+- **Keep** — Rigid 24-joint segments and named sockets. Classic remains 70 × 25 mm (1.75 m) with existing JSON and WOLC v1 contracts.
+- **Status** — M4 closed via [PR #6](https://github.com/lrod14/vox-character-studio/pull/6) at ef9f041. World of Legend integration remains outside scope and unverified.
+- **Freeze** — Hero and lighting visually approved Dec 31. Code frozen at 67f0d63 pending merge approval.
+- **Independent review** — Gemini approved 2961eb0 with no blockers. Follow-up skips bloom for unused emissive materials and explicitly disables fullscreen culling. Classic view restoration and rounded height are intentional.
+- **Checks** — Clean Release and CTest passed. Rebuilt after review, reran CTest and captured Hero plus Solar/Dusk JSON and WOLC reloads. Both JSON files passed schema validation. Temporary build removed.
+- **Inspect** — Launch [Studio-Hero.cmd](Studio-Hero.cmd). Inspect Hero in Torso view, then Return to Classic, equip Solar and toggle Emissive bloom.
+- **Branch / PR** — feat/v0.6-hero-grid · [PR #7](https://github.com/lrod14/vox-character-studio/pull/7)

@@ -27,6 +27,7 @@ int indexOf(const auto& names, const Json& key) {
 }
 
 void validateMetadata(const StudioProject& p) {
+    require(p.grid==GridProfile::Classic, "Hero Grid is preview only.");
     require(p.schema_version == "0.5.0", "Unsupported studio project version.");
     require(!p.asset_name.empty() && p.asset_name.size() <= 64, "Invalid asset name.");
     require(p.asset_category == "full_character" || p.asset_category == "parent_preset" ||

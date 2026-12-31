@@ -37,6 +37,7 @@ const char* bridge(Vec3i pos,int bone,const detail::Grid& grid,int height) {
 
 RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
     RigIntegrityReport report;
+    report.grid=p.grid;
     report.allow_floating_voxels=p.allow_floating_voxels;
     detail::Grid grid;
     std::set<Vec3i> sculpt;

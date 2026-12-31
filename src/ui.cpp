@@ -49,6 +49,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("redos",&redoCount);
     data.Bind("framestats", &frameStats);
     data.Bind("lod",&controls.lod);
+    data.Bind("hero",&hero);
+    data.Bind("budget",&budget);
+    data.Bind("basespacing",&baseSpacing);
     data.Bind("spacing",&spacing);
     data.Bind("focus", &controls.focus);
     data.Bind("slot",&controls.slot);
@@ -70,6 +73,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("equipped", &equipped);
     data.Bind("ruler", &controls.ruler);
     data.Bind("edges", &controls.edges);
+    data.Bind("bloom", &controls.bloom);
     data.Bind("spin", &controls.spin);
     data.BindEventCallback("action", [dispatch](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         auto command=args.at(0).Get<Rml::String>();
@@ -83,6 +87,10 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
 }
 
 void StudioUI::Project(const StudioProject& p, std::string message) {
+    hero=p.grid==GridProfile::Hero;
+    baseSpacing=hero ? std::format("{:.3f} mm",1000*p.voxelMeters()) : "2.5 cm";
+    budget=std::to_string(p.shellBudget());
+    budget.insert(budget.size()-3,",");
     name = p.asset_name;
     layers.clear();
     layerStats.clear();
@@ -105,13 +113,13 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
         int v=variants[i]=StudioCore::Equipped(p,Slot(i));
         worn.push_back(v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
     }
-    source = p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
+    source = hero ? "Hero Grid · Read-only preview" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
              p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
     auto size = p.integrity.total_shell_voxels;
     count = std::to_string(size);
     if (size >= 1000) count.insert(count.size()-3, ",");
-    percent = std::format("{:.2f}%", 100.f * size / kMaxCharacterShellVoxels);
-    meters = std::format("{:.2f} m", p.height_voxels*kBaseVoxelSizeMeters);
+    percent = std::format("{:.2f}%", 100.f * size / p.shellBudget());
+    meters = std::format("{:.2f} m", p.height_voxels*p.voxelMeters());
     units = std::to_string(p.height_voxels);
     sockets = int(p.sockets.size());
     materials = int(p.material_lut.size());
@@ -162,7 +170,7 @@ bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
 
 void StudioUI::Controls(const ViewControls& c) {
     controls = c;
-    spacing=std::format("{} cm",kBaseVoxelSizeCm*(1<<c.lod));
+    spacing=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*(1<<c.lod)) : std::format("{} cm",kBaseVoxelSizeCm*(1<<c.lod));
     page=1+std::max(0,int(layers.size())-1-c.layer)/6;
     layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";
     socketName=size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
@@ -179,7 +187,7 @@ void StudioUI::Status(std::string message) {
 }
 void StudioUI::Rig(const RigIntegrityReport* r) {
     rigBusy=!r;
-    rigWarning=r && (!r->IsValidForExport() || !r->visible_voxels);
+    rigWarning=r && (!r->IsRigValid() || !r->visible_voxels);
     rigStatus=rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
     if (r) {
         joints=r->valid_joints;
