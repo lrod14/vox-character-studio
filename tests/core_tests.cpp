@@ -759,7 +759,9 @@ int main() try {
         model.integrity.total_shell_voxels=kMaxCharacterShellVoxels-15;
         StrokeFeedback denied;
         check(history.PreviewStroke(model,path.hits,brush,{},&denied).empty() &&
-              denied.reason.starts_with("Cell limit") && denied.rejected.size()==16,"Budget blocks the full preview");
+              denied.reason.starts_with("Cell limit") && denied.rejected.size()==16 &&
+              std::ranges::all_of(path.hits,[&](CellHit hit){return denied.rejected.contains(hit.adjacent);}),
+              "Budget blocks the full destination preview");
         check(!history.ApplyStroke(model,path.hits,brush) && model.layers[4].bricks.empty() &&
               history.RedoCount()==1,"aggregate overflow preserves redo");
         model.integrity.total_shell_voxels=256;
@@ -774,7 +776,12 @@ int main() try {
         auto limited=history.PreviewStroke(model,{&seed,1},brush,[](CellHit h){return h.position.x!=-7;});
         check(!limited.empty() && std::ranges::all_of(limited,[](Vec3i c){return c.x<=-8;}),
               "wide paint stops before a hidden column");
-        check(!history.Fill(model,seed,brush) && model.layers.back().bricks.empty(),"oversize fill is atomic");
+        check(history.PreviewFill(model,seed,brush,{},denied).empty() &&
+              denied.rejected==std::set<Vec3i>{seed.position} && denied.reason.starts_with("Over 4096") &&
+              !history.Fill(model,seed,brush) && model.layers.back().bricks.empty(),"oversize fill warns before commit");
+        brush.active_material_id=255;
+        check(history.PreviewStroke(model,{&seed,1},brush,{},&denied).empty() &&
+              denied.reason.starts_with("Select an available"),"Missing paint material feedback");
         std::cout<<"Seam gestures, bounded fill, budget and reload passed.\n";
     }
     {

@@ -250,19 +250,31 @@ public:
         auto axes=glm::transpose(glm::mat3(view));
         auto offset=axes*glm::vec3((2*u-1)/projection[0][0],(1-2*v)/projection[1][1],0);
         auto direction=orbit.orthographic ? -axes[2] : glm::normalize(offset-axes[2]);
-        for (int axis=0;axis<3;++axis)
-            if (std::abs(direction[axis])<1e-8f) direction[axis]=1e-8f;
-        auto inv = 1.f/direction;
+        glm::vec3 inv{};
+        for (int i=0;i<3;++i) if (direction[i]!=0) inv[i]=1.f/direction[i];
         auto origin = (orbit.orthographic ? eye+offset : eye)/cellSize;
-        float best = 1e10f;
+        float depthScale=cellSize*glm::dot(direction,-axes[2]);
+        float nearT=.002f/depthScale, best=frameHeight*20.f/depthScale;
+        // Parallel rays belong to exactly one half-open slab at a shared boundary.
+        auto slabs=[&](glm::vec3 low,glm::vec3 high,glm::vec3& lo,glm::vec3& hi) {
+            auto a=(low-origin)*inv,b=(high-origin)*inv;
+            lo=glm::min(a,b);
+            hi=glm::max(a,b);
+            for (int i=0;i<3;++i) if (direction[i]==0) {
+                if (origin[i]<low[i] || origin[i]>=high[i]) return false;
+                lo[i]=-1.f;
+                hi[i]=best;
+            }
+            return true;
+        };
         std::optional<CellHit> hit;
         size_t winner=visibleCells.size();
         auto test=[&](size_t index) {
             auto pos=visibleCells[index];
-            auto a=(glm::vec3(pos.x,pos.y,pos.z)-origin)*inv;
-            auto lo=glm::min(a,a+inv), hi=glm::max(a,a+inv);
+            glm::vec3 low(pos.x,pos.y,pos.z),lo,hi;
+            if (!slabs(low,low+1.f,lo,hi)) return;
             float t=std::max({lo.x,lo.y,lo.z});
-            if (t*cellSize*glm::dot(direction,-axes[2])<.002f || t>best || (t==best && index>=winner) || t>std::min({hi.x,hi.y,hi.z})) return;
+            if (t<nearT || t>best || (t==best && index>=winner) || t>std::min({hi.x,hi.y,hi.z})) return;
             winner=index;
             best=t;
             auto adjacent=pos;
@@ -274,8 +286,8 @@ public:
         auto visit=[&](auto&& self,size_t id)->void {
             const auto& node=nodes[id];
             // Conservative padding includes grazing hits despite slab rounding.
-            auto a=(node.low-.01f-origin)*inv,b=(node.high+.01f-origin)*inv;
-            auto lo=glm::min(a,b),hi=glm::max(a,b);
+            glm::vec3 lo,hi;
+            if (!slabs(node.low-.01f,node.high+.01f,lo,hi)) return;
             if (std::max({0.f,lo.x,lo.y,lo.z})>std::min({best,hi.x,hi.y,hi.z})) return;
             if (node.left) {
                 self(self,node.left);

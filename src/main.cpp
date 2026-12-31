@@ -36,7 +36,9 @@ class Workstation {
     std::optional<RigIntegrityReport> report;
     std::optional<Vec3i> marker;
 
+    std::optional<CellHit> hover;
     void upload() {
+        hover.reset();
         if (author) {
             StudioProject preview;
             EquipmentFit fit;
@@ -139,9 +141,9 @@ class Workstation {
 
     void previewStroke(std::span<const CellHit> hits) {
         StrokeFeedback feedback;
-        auto stamp=brush;
-        if (controls.strokeMode==2) stamp.brush_size_voxels=1;
-        auto cells=history.PreviewStroke(project,hits,stamp,visible,&feedback);
+        auto cells=controls.strokeMode==2 && !hits.empty() ?
+            history.PreviewFill(project,hits.front(),brush,visible,feedback) :
+            history.PreviewStroke(project,hits,brush,visible,&feedback);
         viewport->SetBrushPreview(brush,cells,feedback.rejected);
         brushHint=feedback.rejected.empty() ? "" :
             std::to_string(feedback.rejected.size())+" rejected / "+feedback.reason;
@@ -380,6 +382,7 @@ class Workstation {
     }
 
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
+        hover.reset();
         if (action=="projection") {
             camera.orthographic=!camera.orthographic;
             return ui.Status("4 Front / 5 Side / 6 Top / 7 Back / O Toggle projection");
@@ -652,6 +655,10 @@ class Workstation {
         Vec3i tip=grid.begin()->first;
         for (auto [p,v]:grid)
             if (p.y<tip.y || (p.y==tip.y && p.z>tip.z)) tip=p;
+        dispatch("framevolume");
+        dispatch("volume");
+        if (showVolume || !camera.orthographic) throw std::runtime_error("Volume toggle failed.");
+        dispatch("volume");
         dispatch("axis4");
         frameCell(tip);
         auto focused=camera;
@@ -665,14 +672,16 @@ class Workstation {
                 camera.distance_m*=zoom;
                 viewport->SetCamera(camera);
                 if (!viewport->Visible(front)) throw std::runtime_error("Hidden weapon tip.");
-                // Probe just inside and outside the bottom silhouette at the front plane.
+                // Probe both sides and the bottom silhouette at the front plane.
                 float distance=camera.distance_m/project.voxelMeters()-(ortho ? 0.f : .5f);
                 float pixel=h/(2*std::tan(14.f*3.14159265f/180)*distance);
                 for (float edge:{.48f,.52f}) {
-                    float v=.5f+edge*pixel/h;
-                    auto hit=viewport->PickCell(.5f,v);
-                    if (hit!=viewport->PickCell(.5f,v,true) || (edge<.5f ? hit!=front : bool(hit)))
-                        throw std::runtime_error("Weapon edge pick mismatch.");
+                    for (int side:{-1,0,1}) {
+                        float u=.5f+side*edge*pixel/w, v=.5f+(side ? 0.f : edge*pixel/h);
+                        auto hit=viewport->PickCell(u,v);
+                        if (hit!=viewport->PickCell(u,v,true) || (edge<.5f ? hit!=front : bool(hit)))
+                            throw std::runtime_error("Weapon edge pick mismatch.");
+                    }
                 }
                 viewport->Pan(camera,83,-57,h);
                 viewport->SetCamera(camera);
@@ -727,15 +736,21 @@ class Workstation {
         logFile<<"y="<<y<<", rendered cells "<<BuildLodPreview(project,LodTier::Lod0_2_5cm).cells.size()<<"\n";
         auto count=history.UndoCount();
         auto before=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+        StrokeFeedback feedback;
+        auto region=history.PreviewFill(project,*seed,brush,visible,feedback);
+        if (region.empty() || !feedback.rejected.empty()) throw std::runtime_error("Live fill preview failed.");
         auto fillStart=Clock::now();
         if (!history.Fill(project,*seed,brush,visible)) throw std::runtime_error("Live fill failed.");
         logFile<<"Fill us "<<elapsed(fillStart)<<"\n";
+        auto filled=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+        for (auto c:region) if (filled.at(c).material_id!=brush.active_material_id)
+            throw std::runtime_error("Fill disagreed with the preview.");
         if (!history.Undo(project)) throw std::runtime_error("Live fill undo failed.");
         auto hoverStart=Clock::now();
         size_t targets=0;
         for (int x=650;x<=790;++x) {
             auto h=ray(x,y);
-            if (h) targets+=history.PreviewStroke(project,{&*h,1},brush,visible).size();
+            if (h) targets+=history.PreviewStroke(project,{&*h,1},brush,visible,&feedback).size();
         }
         logFile<<"Mean hover us (pick and plan) "<<elapsed(hoverStart)/141<<", targets "<<targets<<"\n";
         double total=0;
@@ -810,6 +825,7 @@ class Workstation {
             auto& a = app(w);
             RmlGLFW::ProcessCursorPosCallback(a.context,w,x,y,0);
             if (a.path) a.extendStroke(x,y);
+            if (a.dragging || a.panning) a.hover.reset();
             if (a.dragging) {
                 a.camera.yaw_deg -= float(x-a.lastX)*.35f;
                 a.camera.pitch_deg = std::clamp(a.camera.pitch_deg+float(y-a.lastY)*.3f,-89.f,90.f);
@@ -876,6 +892,7 @@ class Workstation {
         glfwSetScrollCallback(window, [](GLFWwindow* w, double, double y) {
             auto& a = app(w);
             if (a.path || a.context->IsMouseInteracting()) return;
+            a.hover.reset();
             float size = a.viewport->FramingHeight();
             a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),12.f*a.project.voxelMeters(),7.f*size);
         });
@@ -1069,6 +1086,7 @@ public:
             if (w <= 0 || h <= 0) { glfwWaitEventsTimeout(.1); continue; }
             if (w != width || h != height) {
                 width = w; height = h;
+                hover.reset();
                 viewport->Resize(w,h);
                 renderer.SetViewport(w,h);
                 float dpi;
@@ -1115,16 +1133,21 @@ public:
                 if (!hit || hit->adjacent.z!=80) throw std::runtime_error("Expected chest front face.");
             }
             pollRig();
+            if (path || !hit || controls.spin) hover.reset();
             if (path) {
                 if (previewDirty) previewStroke(path->hits);
                 previewDirty=false;
-            } else if (hit) previewStroke({&*hit,1});
-            else if (!controls.lod && marker) {
+            } else if (hit) {
+                if (hit!=hover) previewStroke({&*hit,1});
+                hover=hit;
+            } else if (!controls.lod && marker) {
                 SculptBrushState warning;
                 warning.active_tool=SculptTool::SubtractChisel;
                 viewport->SetBrushPreview(warning,{*marker});
             } else viewport->SetBrushPreview(brush,{});
             if (!path && !hit) brushHint.clear();
+            if (captureMode && input==L"--craft2-limits" && !brushHint.starts_with("18 rejected / Outside slot"))
+                throw std::runtime_error("Missing slot rejection hint.");
             ui.Workspace(camera.orthographic,showVolume,brushHint);
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);

@@ -1,4 +1,4 @@
-﻿# NOW · v0.8.5 Workspace controls
+# NOW · v0.8.5 Workspace controls
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
 - **Base** — feat/v0.8.4-continuous-strokes at 1cbf87c, PR #14.
 - **Goal** — Pan in the view plane, focus a cell, use orthographic views and see slot limits before editing.
@@ -10,5 +10,10 @@
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
 - **Prior QA** — Rig accounting, JSON limits, overlap order and draft switching fixed. Unused palette entries still count toward 255 shared material IDs.
 - **Unverified** — Native refit dialog interaction. Prior hidden capture simulated No.
-- **Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
+- **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
 - **Input** — Simulated GLFW callbacks covered focus loss, Alt orbit and release. Physical input remains unverified.
+- **Release** — Clean x64 Release and CTest passed. Post-review Release and CTest passed with partial stamps, atomic limits, undo, Hero and Classic reload.
+- **Hidden OpenGL captures** — [Weapon tip](docs/workspace-tip.png), [slot volume](docs/workspace-volume.png), [18 rejected cells](docs/workspace-limits.png). Three tip edges passed at two zooms in both projections with guides on and off.
+- **Regression** — 1,271 reference rays each for Hero and chest, 135 guide comparisons, fill preview, seam and line checks passed. Hero indexed pick 1.37 µs, hover 135 µs. Refresh 65/93 ms this run. Prior 67–112 ms remains open.
+- **Freeze** — Gemini Helium reviewed 5bbe933. Follow-up covered atomic rejection reasons, fill preview, hover caching and parallel ray handling.
+- **Handoff** — PM queues row 5 materials from #16. Preserve the limits of 32 materials per piece and 255 per project and prevent shared ID leaks.

@@ -292,6 +292,8 @@ public:
                                             StrokeFeedback* feedback=nullptr);
     bool ApplyStroke(StudioProject&,std::span<const CellHit>,const SculptBrushState&,
                      const VisibilityTest& visible={});
+    static std::vector<Vec3i> PreviewFill(const StudioProject&,CellHit,const SculptBrushState&,
+                                           const VisibilityTest&,StrokeFeedback&);
     bool Fill(StudioProject&,CellHit,const SculptBrushState&,const VisibilityTest& visible={});
     bool Apply(StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, SculptTool);
