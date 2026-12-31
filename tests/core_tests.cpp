@@ -184,7 +184,19 @@ int main() try {
             check(ok && rig.IsRigValid() && rig.total_shell_voxels<=kHeroBudget,"Hero kit rig");
             for (auto& l:kit.layers) if (l.kind==VoxelLayerKind::ModularOutfit)
                 for (auto& b:l.bricks) for (auto v:b.voxels)
-                    if (v.material_id) check(v.bone_id==(l.name=="Studio Headwear" ? 6 : 4),"Rigid kit");
+                    if (v.material_id) {
+                        auto def=std::ranges::find_if(kSlots,[&](auto& s){return l.name==std::string("Studio ")+s.label;});
+                        check(def!=kSlots.end() && (l.name=="Studio Legs" ? v.bone_id==16 || v.bone_id==20 :
+                              v.bone_id==def->bone || (l.name=="Studio Arms" && v.bone_id==12)),"Rigid kit");
+                    }
+            for (int i=0;i<int(Slot::Count);++i) {
+                auto single=hero;
+                check(core.Equipped(kit,Slot(i))==1 && core.Equip(single,Slot(i),1),"Hero catalog");
+                auto report=core.ValidateRig(single);
+                std::cout<<kSlots[i].label<<" "<<report.total_shell_voxels<<" cells, "<<report.orphan_voxel_count<<" orphans\n";
+                check(report.IsRigValid() && core.Equip(single,Slot(i),0) &&
+                      single.attached_modular_parts.empty(),"Independent Hero slot");
+            }
             auto nearLimit=hero;
             nearLimit.integrity.total_shell_voxels+=kHeroBudget-rig.total_shell_voxels+1;
             CommandHistory rejected;
@@ -198,7 +210,7 @@ int main() try {
             paint.bricks.push_back(kit.layers.front().bricks.front());
             for (auto& v:paint.bricks.back().voxels) if (v.material_id) v.material_id=saved.id;
             auto before=paint.bricks;
-            check(changes.SetHeroTrim(kit,{1,.12f,.25f}) && kit.layers.at(5).bricks==before &&
+            check(changes.SetHeroFinish(kit,HeroFinish::Coral) && kit.layers.at(5).bricks==before &&
                   std::ranges::find(kit.material_lut,saved.id,&VoxelMaterialDef::id)->albedo_rgb==saved.albedo_rgb &&
                   changes.Undo(kit) && changes.Redo(kit),"Trim leaves sampled paint alone");
         }
@@ -224,15 +236,19 @@ int main() try {
             auto kit=hero;
             CommandHistory changes;
             check(changes.Equip(core,kit,Slot::Chest,1) && core.ValidateRig(kit).IsRigValid() &&
-                  changes.Equip(core,kit,Slot::Head,1) && changes.SetHeroTrim(kit,{1,.12f,.25f}),
+                  changes.Equip(core,kit,Slot::Head,1,true) && changes.SetHeroFinish(kit,HeroFinish::Coral) &&
+                  changes.SetHeroFinish(kit,HeroFinish::Violet) && changes.SetHeroFinish(kit,HeroFinish::Ember) &&
+                  core.ValidateRig(kit).IsRigValid(),
                   "Equip over raised and painted crest");
+            std::cout<<"Meridian over painted crest "<<kit.integrity.total_shell_voxels<<" cells.\n";
             StudioProject loaded;
             check(core.SaveProjectJson(kit,target) && core.LoadProjectJson(target,loaded) &&
                   loaded.material_lut==kit.material_lut && loaded.attached_modular_parts==kit.attached_modular_parts &&
                   BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==BuildLodPreview(kit,LodTier::Lod0_2_5cm).cells,
                   "Reopen trimmed armor");
             CommandHistory remove;
-            for (auto slot:{Slot::Chest,Slot::Head}) {
+            for (int i=0;i<int(Slot::Count);++i) {
+                auto slot=Slot(i);
                 auto other=slot==Slot::Chest ? Slot::Head : Slot::Chest;
                 check(remove.Equip(core,loaded,slot,0) && core.Equipped(loaded,other)==1 &&
                       core.Equipped(loaded,slot)==0 && core.ValidateRig(loaded).IsRigValid() &&

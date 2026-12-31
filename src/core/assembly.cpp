@@ -27,7 +27,9 @@ const NamedSocket* findSocket(const StudioProject& p, const char* id, int bone) 
 }
 
 const char* heroPart(Slot slot) {
-    return slot==Slot::Head ? "meridian_helm" : "meridian_plate";
+    constexpr std::array<const char*,8> parts{"meridian_helm","meridian_braid","meridian_plate",
+        "meridian_guards","meridian_greaves","meridian_wings","meridian_shield","meridian_blade"};
+    return parts.at(size_t(slot));
 }
 
 // Native Hero coordinates. Each mirrored column includes the backing at
@@ -36,9 +38,11 @@ detail::Grid meridian(StudioProject& p,Slot slot) {
     auto def=kSlots.at(size_t(slot));
     auto socket=findSocket(p,def.socket,def.bone);
     require(socket,"Missing or rotated Hero socket.");
-    auto delta=socket->local_voxel_offset;
-    if (slot==Slot::Head) delta.y-=45;
-    else { delta.y+=9; delta.z-=23; }
+    auto right=slot==Slot::Arms ? findSocket(p,"socket_shoulder_r",12) : socket;
+    require(right,"Missing or rotated right shoulder socket.");
+    auto scale=[](int n){ return int(std::round(n*kHeroHeight/70.f)); };
+    auto rest=def.restOffset;
+    Vec3i anchor{scale(rest.x),scale(rest.y),scale(rest.z)};
 
     auto material=[&](VoxelMaterialDef m) {
         auto it=std::ranges::find(p.material_lut,m.key,&VoxelMaterialDef::key);
@@ -56,11 +60,16 @@ detail::Grid meridian(StudioProject& p,Slot slot) {
     auto trim=material({0,"meridian_trim","Meridian trim","metal",{1.f,.63f,.2f},.32f,.5f});
     auto light=material({0,"meridian_light","Polar glass","emissive",{.14f,.94f,1.f},.3f,0,1.15f});
     detail::Grid grid;
+    auto cell=[&](int x,int y,int z,uint8_t id) {
+        auto joint=x<0 ? right : socket;
+        auto t=joint->local_voxel_offset;
+        Vec3i pos{x+t.x-anchor.x,y+t.y-anchor.y,z+t.z-anchor.z};
+        uint8_t bone=slot==Slot::Legs ? (x<0 ? 20 : 16) : joint->parent_bone_id;
+        grid[pos]={id,detail::jitterAt(pos),bone};
+    };
     auto put=[&](int a,int y,int z,uint8_t id) {
-        for (int x:{a,-a-1}) {
-            Vec3i pos{x+delta.x,y+delta.y,z+delta.z};
-            grid[pos]={id,detail::jitterAt(pos),socket->parent_bone_id};
-        }
+        cell(a,y,z,id);
+        cell(-a-1,y,z,id);
     };
     if (slot==Slot::Head) {
         // Faceted vault, split luminous visor and swept temple vanes.
@@ -94,12 +103,12 @@ detail::Grid meridian(StudioProject& p,Slot slot) {
         for (int a=23;a<=32;++a) {
             int t=a-23;
             for (int y=291+3*t;y<=309+2*t;++y)
-                for (int z=-6;z<=-2;++z)
-                    put(a,y,z,z==-2 || y>=307+2*t ? trim : z==-5 ? light : ink);
+                for (int z=-3;z<=-2;++z)
+                    put(a,y,z,z==-2 || y>=307+2*t ? trim : z==-3 ? light : ink);
         }
         // Seat the crown on the vertex of the head.
         for (int y=317;y<=322;++y) put(0,y,0,ink);
-    } else {
+    } else if (slot==Slot::Chest) {
         // A fluted breastplate with a raised compass and graduated feather bars.
         for (int a=0;a<=39;++a) {
             int bottom=188+a/2+std::max(0,a-27);
@@ -113,17 +122,66 @@ detail::Grid meridian(StudioProject& p,Slot slot) {
                 if (edge<=1 || bar==0 || bar==1 || bar==6 || bar==12 || a<1) c=trim;
                 if (r<=15) c=r<=6 ? light : r<=9 || r>=14 ? trim : ink;
                 if (edge==4 && a%6==2) c=light;
-                int relief=r<=6 ? 5 : r<=9 ? 4 : c==trim ? 2 : 0;
+                int relief=r<=6 ? 4 : r<=9 ? 3 : c==trim ? 1 : 0;
                 // Back the inward steps, leaving flat spans one cell thick.
                 bool step=(a+1)%4==0 || (a>=26 && (a-26)%3==2) || (std::abs(y-224)%7==6);
                 for (int i=step ? -1 : 0;i<=relief;++i) put(a,y,z+i,c);
             }
-            if (a>=19 && a<=28) {
+            if (a>=22 && a<=23) {
                 for (int z=-19;z<=22;++z)
-                    put(a,253,z,a==19 || a==28 ? trim : ink);
+                    put(a,253,z,a==22 ? trim : ink);
                 for (int y=222;y<=253;++y)
-                    put(a,y,-19,a==19 || a==28 ? trim : blue);
+                    put(a,y,-19,a==22 ? trim : blue);
             }
+        }
+    } else if (slot==Slot::Hair) {
+        // A bound queue passes through the rear of the helm.
+        for (int z=-30;z<=-17;++z) put(0,302,z,trim);
+        for (int y=257;y<=305;++y) for (int a=0;a<=2;++a)
+            put(a,y,-30,y%10<2 ? trim : (y/3+a)%2 ? ink : blue);
+    } else if (slot==Slot::Arms) {
+        for (int z=10;z<=18;++z) put(45,236,z,ink);
+        for (int x=-10;x<=10;++x)
+            for (int y=222+std::abs(x)/2;y<=245-std::abs(x)/2;++y) {
+                int edge=y-222-std::abs(x)/2;
+                put(45+x,y,18,edge==0 || edge==5 || y==245-std::abs(x)/2 ? trim :
+                    std::abs(x)+std::abs(y-236)<4 ? light : edge<5 ? ink : blue);
+            }
+    } else if (slot==Slot::Legs) {
+        for (int z=5;z<=14;++z) put(22,55,z,ink);
+        for (int x=-7;x<=7;++x) for (int y=29+std::abs(x);y<=77-std::abs(x);++y) {
+            int edge=77-y-std::abs(x);
+            put(22+x,y,14,edge==0 || edge==6 || std::abs(x)==7 ? trim :
+                x==0 && y>40 ? light : edge%9==0 ? ink : blue);
+        }
+    } else if (slot==Slot::Back) {
+        for (int z=-26;z<=-18;++z) put(0,230,z,trim);
+        for (int a=0;a<=75;++a) {
+            int ridge=230+a*2/3;
+            for (int i=0;i<6-a/20;++i) put(a,ridge-i,-26,i==0 ? trim : i==2 ? light : blue);
+            // Taper the flight feathers toward the outer point.
+            if (a>=42 && a%6<4) {
+                int length=26-(a-42)/2-a%6;
+                for (int i=3;i<=length;++i)
+                    put(a,ridge-i,-26,i==length ? trim : a%6==0 ? light : blue);
+            }
+        }
+    } else if (slot==Slot::Offhand) {
+        for (int z=10;z<=25;++z) cell(71,136,z,ink);
+        for (int x=-13;x<=13;++x) for (int y=-22;y<=18;++y) {
+            int edge=std::min({13-std::abs(x),y+22-std::abs(x),18-y-std::abs(x)/2});
+            if (edge<0) continue;
+            int r=2*std::abs(x)+std::abs(y);
+            cell(71+x,136+y,25,edge<2 || r==10 ? trim : r<6 ? light : edge==3 ? ink : blue);
+        }
+    } else if (slot==Slot::MainHand) {
+        for (int z=9;z<=21;++z) cell(-72,136,z,ink);
+        for (int y=120;y<=157;++y) for (int x=-1;x<=1;++x) cell(-72+x,y,21,y%6 ? ink : trim);
+        for (int x=-12;x<=12;++x) for (int y=153;y<=155;++y) cell(-72+x,y,21,trim);
+        for (int y=156;y<=242;++y) {
+            int width=std::min(4,(242-y)/5);
+            for (int x=-width;x<=width;++x)
+                cell(-72+x,y,21,x==0 ? light : std::abs(x)==width ? trim : blue);
         }
     }
     return grid;
@@ -259,10 +317,15 @@ detail::Grid generate(const StudioProject& p, Slot slot, bool alt) {
 
 int StudioCore::Equipped(const StudioProject& p, Slot slot) {
     if (p.grid==GridProfile::Hero) {
-        if ((slot!=Slot::Head && slot!=Slot::Chest) || p.height_voxels!=kHeroHeight ||
+        if (slot>=Slot::Count || p.height_voxels!=kHeroHeight ||
             p.base_source!=BaseAssetSource::ProceduralPlaceholder) return 3;
         auto def=kSlots.at(size_t(slot));
         auto part=p.attached_modular_parts.find(def.socket);
+        if (slot==Slot::Arms) {
+            auto right=p.attached_modular_parts.find("socket_shoulder_r");
+            if (right==p.attached_modular_parts.end() ? part!=p.attached_modular_parts.end() :
+                part==p.attached_modular_parts.end() || part->second!=right->second) return 3;
+        }
         if (part==p.attached_modular_parts.end()) return 0;
         return part->second==heroPart(slot) ? 1 : 3;
     }

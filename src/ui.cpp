@@ -179,7 +179,7 @@ void StudioUI::Controls(const ViewControls& c) {
     auto& def=kSlots.at(c.slot);
     first=def.first;
     second=def.second;
-    anchor=c.slot==int(Slot::Arms) ? "socket_shoulder_l + r" : def.socket;
+    anchor=c.slot==int(Slot::Arms) ? (hero ? "Both shoulders" : "socket_shoulder_l + r") : def.socket;
     equipped=variants.at(c.slot);
     model.DirtyAllVariables();
 }

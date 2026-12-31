@@ -134,6 +134,10 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .range sliderbar:hover { background-color: #83deff; }
 .tips { margin-top: 12dp; line-height: 20dp; }
 .lights { margin-top: 7dp; }
+.meridian .slot { height: 29dp; }
+.meridian .segments { margin: 4dp 0; }
+.meridian .segments > span { width: 50dp; padding-left: 6dp; color: #91b5cc; }
+.meridian .set { margin-top: 6dp; }
 .lights .slot { height: 32dp; }
 .orb { width: 16dp; height: 16dp; border-radius: 8dp; margin-right: 10dp; }
 .env0 { decorator: linear-gradient(135deg, #a3efff, #386de6, #111a3e); }

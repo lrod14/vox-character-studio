@@ -354,12 +354,11 @@ class Workstation {
             else viewport->UpdateMaterial(original);
             ui.Project(project,"Material reverted");
             ui.SelectMaterial(project,materialIndex);
-        } else if (action=="brass" || action=="coral") {
-            auto rgb=action=="brass" ? std::array{1.f,.63f,.2f} : std::array{1.f,.12f,.25f};
-            if (history.SetHeroTrim(project,rgb)) {
+        } else if (action.starts_with("finish")) {
+            if (history.SetHeroFinish(project,HeroFinish(action.at(6)-'0'))) {
                 selectMaterial(materialIndex);
-                refreshSculpt("Meridian trim updated");
-            } else ui.Status("Trim unchanged. Check equipped pieces and available materials.");
+                refreshSculpt("Meridian finish updated");
+            } else ui.Status("Finish unchanged");
         } else if (action.starts_with("slot")) {
             controls.slot = action.at(4)-'0';
             controls.selection = core.Equipped(project,Slot(controls.slot))==2 ? 2 : 1;
@@ -530,11 +529,15 @@ public:
             if (input==L"--meridian" || input==L"--meridian-coral") {
                 dispatch("assembly");
                 dispatch("set");
-                if (input==L"--meridian-coral") dispatch("coral");
+                if (input==L"--meridian-coral") {
+                    dispatch("finish1");
+                    dispatch("finish3");
+                    dispatch("finish5");
+                }
                 controls.focus=-1;
-                camera.target_m.y=257*kHeroVoxelMeters;
-                camera.distance_m=2.55f;
-                camera.yaw_deg=-16;
+                camera.target_m.y=165*kHeroVoxelMeters;
+                camera.distance_m=5.3f;
+                camera.yaw_deg=input==L"--meridian-coral" ? 22.f : -12.f;
                 ui.Controls(controls);
             } else if (input==L"--detail") showDetail();
             else if (!input.empty() && input!=L"--hero") openPath(input);
@@ -650,7 +653,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
-    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - v0.7",nullptr,nullptr);
+    auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - v0.8",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);

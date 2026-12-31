@@ -235,6 +235,8 @@ enum class LayerAction { Visibility, Lock, Clear };
 class StudioCore;
 enum class Slot;
 
+enum class HeroFinish { Gold, Coral, Teal, Violet, Ice, Ember };
+
 class CommandHistory {
     std::vector<std::unique_ptr<IStudioCommand>> done, undone;
     bool dirty=false;
@@ -245,7 +247,7 @@ public:
     static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, SculptTool);
-    bool SetHeroTrim(StudioProject&,std::array<float,3> rgb);
+    bool SetHeroFinish(StudioProject&,HeroFinish);
     bool AddHeroSample(StudioProject&);
     bool EditLayer(StudioProject&, size_t index, LayerAction);
     bool EditMaterial(StudioProject&,const VoxelMaterialDef&);

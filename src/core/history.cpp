@@ -73,14 +73,25 @@ bool CommandHistory::EditMaterial(StudioProject& p,const VoxelMaterialDef& value
     return true;
 }
 
-bool CommandHistory::SetHeroTrim(StudioProject& p,std::array<float,3> rgb) {
-    auto it=std::ranges::find(p.material_lut,"meridian_trim",&VoxelMaterialDef::key);
+bool CommandHistory::SetHeroFinish(StudioProject& p,HeroFinish finish) {
+    const char* key="meridian_trim";
+    std::array<float,3> rgb;
+    switch (finish) {
+        case HeroFinish::Gold: rgb={1,.63f,.2f}; break;
+        case HeroFinish::Coral: rgb={1,.12f,.25f}; break;
+        case HeroFinish::Teal: key="meridian_blue"; rgb={.055f,.36f,.46f}; break;
+        case HeroFinish::Violet: key="meridian_blue"; rgb={.36f,.16f,.62f}; break;
+        case HeroFinish::Ice: key="meridian_light"; rgb={.14f,.94f,1}; break;
+        case HeroFinish::Ember: key="meridian_light"; rgb={1,.33f,.04f}; break;
+        default: return false;
+    }
+    auto it=std::ranges::find(p.material_lut,key,&VoxelMaterialDef::key);
     if (p.grid!=GridProfile::Hero || it==p.material_lut.end() || it->albedo_rgb==rgb) return false;
     auto value=*it;
     value.albedo_rgb=rgb;
     auto armor=[](const VoxelLayer& l) {
         return l.kind==VoxelLayerKind::ModularOutfit &&
-               (l.name=="Studio Headwear" || l.name=="Studio Chest");
+               std::ranges::any_of(kSlots,[&](auto& s){ return l.name==std::string("Studio ")+s.label; });
     };
     bool shared=false, worn=false;
     for (auto& l:p.layers) for (auto& b:l.bricks)
@@ -91,19 +102,19 @@ bool CommandHistory::SetHeroTrim(StudioProject& p,std::array<float,3> rgb) {
     if (!worn) return false;
     if (!shared) return EditMaterial(p,value);
 
-    // A brush may have sampled the trim onto the body. Separate the kit
+    // A brush may have sampled the kit onto the body. Separate the kit
     // material without touching any painted cell or changing its color.
     int id=255;
     while (id && std::ranges::find(p.material_lut,id,&VoxelMaterialDef::id)!=p.material_lut.end()) --id;
     if (!id) return false;
     auto next=p;
-    next.material_lut[it-p.material_lut.begin()].key="sampled_trim_"+std::to_string(it->id);
+    next.material_lut[it-p.material_lut.begin()].key="sampled_kit_"+std::to_string(it->id);
     value.id=uint8_t(id);
     next.material_lut.push_back(value);
     for (auto& l:next.layers) if (armor(l))
         for (auto& b:l.bricks) for (auto& v:b.voxels)
             if (v.material_id==it->id) v.material_id=value.id;
-    Commit(p,std::make_unique<ProjectEdit>(std::move(next),"Separate armor trim"));
+    Commit(p,std::make_unique<ProjectEdit>(std::move(next),"Separate kit material"));
     return true;
 }
 
@@ -112,7 +123,6 @@ bool CommandHistory::Equip(StudioCore& core,StudioProject& p,Slot slot,int varia
     bool changed=false;
     for (int i=0;i<int(Slot::Count);++i) {
         if (!wholeSet && Slot(i)!=slot) continue;
-        if (wholeSet && p.grid==GridProfile::Hero && Slot(i)!=Slot::Head && Slot(i)!=Slot::Chest) continue;
         if (core.Equipped(next,Slot(i))==variant && variant>=0 && variant<=2) continue;
         if (!core.Equip(next,Slot(i),variant)) return false;
         changed=true;
