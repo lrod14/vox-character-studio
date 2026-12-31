@@ -38,7 +38,12 @@ struct EquipmentLibrary {
         std::error_code ec;
         for (std::filesystem::directory_iterator it(folder,ec),end; !ec && it!=end; it.increment(ec)) {
             auto file=it->path();
-            if (_wcsicmp(file.extension().c_str(),L".json") || !it->is_regular_file(ec)) continue;
+            if (_wcsicmp(file.extension().c_str(),L".json")) continue;
+            std::error_code entryError;
+            if (!it->is_regular_file(entryError)) {
+                if (entryError) ++skipped;
+                continue;
+            }
             try {
                 auto piece=read(core,file);
                 items.push_back({file,piece.asset_name,StudioCore::PieceSlot(piece)});

@@ -13,7 +13,7 @@
 - **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
 - **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
 - **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in v0.8.7. v0.8.8 measured 82/114 ms. Row 8 measured 65/124 ms on Hero/chest.
-- **Prior freeze** — Gemini Helium reviewed ef013cc. Gated XYZ and asymmetric offsets on 0.8.9, tightened schema and mask checks, expanded gap and corrupt-save regressions.
+- **Freeze** — Gemini Helium reviewed 5c40029. Keep previews on failed turns, isolate directory entry errors, clarify schema and share the capture fixture. Preserve 0.8.9 XYZ and asymmetric placement gates.
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
 - **Fit** — Preview and equip require face-connected exterior air. A face-sized opening vents a hollow shell. Neighbor overlap is advisory. Shared-depth saves keep their old layout.
 - **Library** — Isolated fixtures only. Synchronous folder reads, four thumbnails per page. Native pickers and physical input unverified.

@@ -1,6 +1,6 @@
 #pragma once
 #include <string>
-#include <cmath>
+#include <algorithm>
 
 namespace fixtures {
 inline std::string weaponVox() {

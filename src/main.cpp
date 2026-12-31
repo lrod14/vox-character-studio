@@ -1,5 +1,5 @@
 #include "ui.hpp"
-#include "../tests/weapon_fixture.hpp"
+#include "capture_weapon.hpp"
 #include "stroke_path.hpp"
 #include "windows.hpp"
 #include <windows.h>
@@ -544,7 +544,7 @@ class Workstation {
                 thumbnails->invalidate();
             }
         } catch (const std::exception& e) {
-            clearCandidate();
+            if (action!="libturn" && action!="libin" && action!="libout") clearCandidate();
             lib.notice=e.what();
         }
         ui.RefreshLibrary();
@@ -1185,19 +1185,42 @@ class Workstation {
         verify(!candidate && !author && history.Dirty());
         lib.query="helm";
         dispatch("libsearch");
+        libraryAction("libvox",root/"bad.json");
+        verify(!candidate && !lib.notice.empty() && !author && history.Dirty());
         libraryAction("libvox",file);
         verify(candidate && lib.importing && core.PieceSlot(*candidate)==Slot::MainHand);
+        dispatch("libout");
+        fs::remove(file);
         dispatch("libturn");
-        verify(lib.turns==1 && lib.dimensions.starts_with("17.0 x 681.4 x 187.4"));
+        verify(candidate && !lib.notice.empty() && lib.turns==0 && candidate->offsets[0].z==5);
+        std::ofstream(file,std::ios::binary)<<fixtures::weaponVox();
+        dispatch("libturn");
+        verify(candidate && candidate->offsets[0].z==5 && lib.turns==1 && lib.dimensions.starts_with("17.0 x 681.4 x 187.4"));
         dispatch("libaccept");
         verify(author && history.Dirty() && author->history.Dirty() && project.asset_name=="Beacon");
-        ui.assetText="Tide blade";
-        dispatch("assetname");
-        verify(project.asset_name=="Tide blade");
+        dispatch("details");
+        context->Update();
+        auto name=context->GetDocument(0)->GetElementById("assetname");
+        name->Focus();
+        type(window,'X');
+        key(window,GLFW_KEY_ESCAPE,0,GLFW_PRESS,0);
+        verify(pending.empty() && ui.assetText=="Beacon");
+        context->Update();
+        name->Focus();
+        type(window,'Z');
+        key(window,GLFW_KEY_ENTER,0,GLFW_PRESS,0);
+        verify(pending=="assetname");
+        dispatch(std::exchange(pending,{}));
+        auto renamed=project.asset_name;
+        verify(renamed.size()==7 && renamed.find('Z')!=std::string::npos);
         dispatch("undo");
         verify(project.asset_name=="Beacon");
         dispatch("redo");
-        verify(project.asset_name=="Tide blade");
+        verify(project.asset_name==renamed);
+        auto saved=desktop::utf8(root/"saved.json");
+        StudioProject restored;
+        verify(core.SaveProjectJson(project,saved) && core.LoadProjectJson(saved,restored));
+        verify(restored.asset_name==renamed && BuildLodPreview(restored,LodTier{}).cells==BuildLodPreview(project,LodTier{}).cells);
         history.MarkSaved();
         dispatch("cancelpiece");
         verify(!author && history.Dirty() && !project.equipmentStorage());
@@ -1212,8 +1235,8 @@ class Workstation {
             verify(candidate && candidate->offsets[0].z==20 && lib.fit.find("/ 0 clips")!=std::string::npos);
         }
         else dispatch("libpick0");
-        verify(candidate && lib.cards.size()==(weapon ? 3 : 2));
-        logFile<<"Isolated helmet search, slot filter, preview rollback, native weapon rotation, rename undo/redo and Hero restoration passed.\n";
+        verify(candidate && lib.cards.size()==(weapon ? 4 : 2));
+        logFile<<"Isolated helmet search, slot filter, preview rollback, failed and successful weapon rotation, rename input, undo/redo, reload and Hero restoration passed.\n";
     }
 
     void checkLayerInput() {

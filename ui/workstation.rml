@@ -168,7 +168,7 @@
         <div class="rule"/>
         <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
         <div class="row palette">
-            <div class="chip" data-for="swatch : swatches" data-style-background-color="swatch"><span/></div>
+            <div class="chip" data-for="swatch : swatches" data-if="it_index &lt; materials" data-style-background-color="swatch"><span/></div>
             <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
         </div>
         <div class="muted tips" data-if="hero">Save Hero as JSON. Use Equipment library for native VOX. WOLC v1 requires Classic.</div>

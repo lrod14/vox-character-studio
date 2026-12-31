@@ -1,5 +1,5 @@
 #include "voxel_character_studio.hpp"
-#include "weapon_fixture.hpp"
+#include "../src/capture_weapon.hpp"
 #include "../src/stroke_path.hpp"
 #include <algorithm>
 #include <nlohmann/json.hpp>

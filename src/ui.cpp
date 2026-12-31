@@ -199,6 +199,8 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
         auto channel = [](float c) { return int(std::round(255 * std::clamp(c,0.f,1.f))); };
         swatches.push_back(std::format("#{:02x}{:02x}{:02x}",channel(rgb[0]),channel(rgb[1]),channel(rgb[2])));
     }
+    // Keep bound chip indices valid across draft-to-Hero palette changes.
+    swatches.resize(6,"#000000");
     status = std::move(message);
     model.DirtyAllVariables();
 }
