@@ -109,7 +109,7 @@
         <div class="pair row"><span>Rig</span><b>24 joints</b></div>
         <div class="pair row"><span>Sockets</span><b>{{sockets}}</b></div>
         <div class="rule"/>
-        <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{gearcount}} / 125,000</b></div>
+        <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{gearcount}} / 300,000</b></div>
         <div class="pair row"><span data-if="!craft">Body</span><span data-if="craft">Piece</span><div class="row"><b>{{count}}</b><span class="dim"> / {{budget}}</span></div></div>
         <div class="track"><div class="fill" data-style-width="percent"/></div>
         <div class="rule"/>
@@ -202,7 +202,7 @@
             <button data-event-click="action('rear')"><span>Back</span></button>
         </div>
         <div class="pair row"><span>Body</span><b>{{bodycount}} / 125,000</b></div>
-        <div class="pair row"><span>Piece</span><b>{{count}} / 125,000</b></div>
+        <div class="pair row"><span>Piece</span><b>{{count}} / 300,000</b></div>
         <div class="pair row"><span>Clipping</span><b class="rigstate" data-class-alert="clips > 0">{{clips}} cells</b></div>
         <button class="primary" data-if="clips == 0" data-event-click="action('wear')"><span>Equip on Hero</span></button>
         <div class="muted" data-if="clips > 0">Resolve red overlaps to equip.</div>
@@ -248,7 +248,7 @@
                 <div class="rule"/>
                 <div class="pair row"><span>Joint coverage</span><b>{{joints}} / 24</b></div>
                 <div class="pair row"><span>Visible cells</span><b>{{visiblecells}}</b></div>
-                <div class="pair row" data-if="hero"><span>Equipment</span><b>{{gearcount}} / 125,000</b></div>
+                <div class="pair row" data-if="hero"><span>Equipment</span><b>{{gearcount}} / 300,000</b></div>
                 <div class="pair row"><span>Body cells</span><b>{{count}} / {{budget}}</b></div>
                 <div class="rule"/>
                 <div class="pair row"><span>Bridge cells</span><b data-class-alert="bridges > 0">{{bridges}}</b></div>

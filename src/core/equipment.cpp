@@ -226,7 +226,7 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         for (auto& [pos,v]:cells)
             require(!rows[{pos.x,pos.y}].contains(pos.z),"Resolve the red clipping cells before equipping.");
         if (!Equip(next,Slot::Chest,0)) return false;
-        require(next.equipmentCells()+cells.size()<=kEquipmentBudget,"Equipment exceeds 125,000 cells.");
+        require(next.equipmentCells()+cells.size()<=kEquipmentBudget,"Equipment exceeds 300,000 cells.");
         require(std::ranges::find(next.layers,"Studio Chest",&VoxelLayer::name)==next.layers.end(),"Chest layer conflict.");
         std::array<uint8_t,256> ids{};
         for (auto& [pos,v]:cells) {

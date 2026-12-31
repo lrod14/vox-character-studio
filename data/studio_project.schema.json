@@ -35,7 +35,38 @@
       } }
     }
   },
+  "allOf": [{
+    "if": { "properties": { "schema_version": { "const": "0.8.0" } } },
+    "then": {
+      "if": { "properties": { "asset_category": { "const": "modular_part" } } },
+      "then": {
+        "if": { "properties": { "equipment_budget_max": { "const": 300000 } } },
+        "then": { "$ref": "#/$defs/pieceLimits" },
+        "else": { "$ref": "#/$defs/heroLimits" }
+      },
+      "else": {
+        "if": { "properties": { "equipment_budget_max": { "const": 125000 } } },
+        "then": { "$ref": "#/$defs/legacyCombinedLimits" }
+      }
+    },
+    "else": { "$ref": "#/$defs/heroLimits" }
+  }],
   "$defs": {
+    "heroLimits": { "properties": { "rig_integrity": { "properties": {
+      "total_shell_voxels": { "maximum": 125000 },
+      "joint_bridge_count": { "maximum": 125000 },
+      "orphan_voxel_count": { "maximum": 125000 }
+    } } } },
+    "legacyCombinedLimits": { "properties": { "rig_integrity": { "properties": {
+      "total_shell_voxels": { "maximum": 250000 },
+      "joint_bridge_count": { "maximum": 250000 },
+      "orphan_voxel_count": { "maximum": 250000 }
+    } } } },
+    "pieceLimits": { "properties": { "rig_integrity": { "properties": {
+      "total_shell_voxels": { "maximum": 300000 },
+      "joint_bridge_count": { "maximum": 300000 },
+      "orphan_voxel_count": { "maximum": 300000 }
+    } } } },
     "unit": { "type": "number", "minimum": 0, "maximum": 1 },
     "material": {
       "type": "object",
@@ -134,7 +165,7 @@
       }
     },
     "grid_profile": { "const": "hero" },
-    "equipment_budget_max": { "const": 125000 },
+    "equipment_budget_max": { "enum": [125000, 300000] },
     "chest_fit": {
       "type": "array", "minItems": 3, "maxItems": 3,
       "prefixItems": [
@@ -254,10 +285,10 @@
       "description": "Optional advisory snapshot. Studio recomputes rig integrity from the current geometry before export.",
       "type": "object",
       "properties": {
-        "total_shell_voxels": { "type": "integer", "minimum": 0, "maximum": 125000 },
+        "total_shell_voxels": { "type": "integer", "minimum": 0, "maximum": 425000 },
         "valid_joints": { "type": "integer", "minimum": 0, "maximum": 24 },
-        "joint_bridge_count": { "type": "integer", "minimum": 0, "maximum": 125000 },
-        "orphan_voxel_count": { "type": "integer", "minimum": 0, "maximum": 125000 }
+        "joint_bridge_count": { "type": "integer", "minimum": 0, "maximum": 425000 },
+        "orphan_voxel_count": { "type": "integer", "minimum": 0, "maximum": 425000 }
       }
     }
   }

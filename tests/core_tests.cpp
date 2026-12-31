@@ -271,6 +271,52 @@ int main() try {
         {
             auto fresh=core.CreateHeroProject();
             auto plain=core.CreateChest(fresh,2,0);
+            {
+                auto large=plain;
+                auto& bricks=large.layers.front().bricks;
+                bricks.clear();
+                static_assert(kEquipmentBudget==300000 && kHeroBudget==125000);
+                for (int n=0; n<300000; n+=512) {
+                    auto& b=bricks.emplace_back();
+                    int k=n/512;
+                    b.brick_coord={k%12-6,21+k/12%10,5+k/120};
+                    b.occupied_count=uint16_t(std::min(512,300000-n));
+                    for (int j=0;j<b.occupied_count;++j) b.voxels[j]={1,0,4};
+                }
+                large.integrity.total_shell_voxels=300000;
+                StudioProject restored;
+                check(core.SaveProjectJson(large,target) && core.LoadProjectJson(target,restored) &&
+                      restored.bodyCells()==300000 && restored.shellBudget()==300000,"300k equipment save");
+                auto pieceReport=core.ValidateRig(restored);
+                check(pieceReport.equipment_voxels==300000 && pieceReport.IsRigValid(),"Standalone equipment rig");
+                auto combined=fresh;
+                check(core.Equip(combined,Slot::Head,1) && !core.AttachChest(combined,restored) &&
+                      core.Equipped(combined,Slot::Head)==1 && core.Equipped(combined,Slot::Chest)==0 &&
+                      core.Equip(combined,Slot::Head,0),"Reject combined overflow without replacing existing gear");
+                check(core.AttachChest(combined,restored) && core.SaveProjectJson(combined,target) &&
+                      core.LoadProjectJson(target,restored) && restored.equipmentCells()==300000 &&
+                      restored.bodyCells()==fresh.bodyCells(),"300k equipped on Hero");
+                auto fullReport=core.ValidateRig(restored);
+                check(fullReport.equipment_voxels==300000 && fullReport.IsRigValid(),"Combined equipment rig");
+                auto snapshot=nlohmann::json::parse(std::ifstream(target));
+                snapshot["rig_integrity"]={{"total_shell_voxels",fullReport.total_shell_voxels}};
+                std::ofstream(target)<<snapshot;
+                check(core.LoadProjectJson(target,restored),"Combined rig snapshot");
+                snapshot["equipment_budget_max"]=125000;
+                snapshot.erase("rig_integrity");
+                std::ofstream(target)<<snapshot;
+                check(!core.LoadProjectJson(target,restored),"Reject overfilled legacy equipment");
+                auto& last=bricks.back();
+                last.voxels[last.occupied_count++]={1,0,4};
+                ++large.integrity.total_shell_voxels;
+                check(!core.SaveProjectJson(large,target),"Reject 300001 equipment cells");
+                check(core.SaveProjectJson(plain,target),"Save legacy fixture");
+                auto legacy=nlohmann::json::parse(std::ifstream(target));
+                legacy["equipment_budget_max"]=125000;
+                std::ofstream(target)<<legacy;
+                check(core.LoadProjectJson(target,restored) && restored.layers[0].bricks==plain.layers[0].bricks,
+                      "Read early 125k equipment");
+            }
             check(plain.layers.front().bricks!=core.CreateChest(hero,2,0).layers.front().bricks,"Fit follows sculpt");
             for (auto* base:{&fresh,&hero}) {
                 auto body=*base;

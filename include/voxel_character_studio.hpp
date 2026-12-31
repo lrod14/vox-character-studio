@@ -21,7 +21,7 @@ constexpr uint32_t kMaxCharacterShellVoxels = 20000;
 constexpr uint16_t kHeroHeight = 317;
 constexpr float kHeroVoxelMeters = .005678f;
 constexpr uint32_t kHeroBudget = 125000;
-constexpr uint32_t kEquipmentBudget = 125000;
+constexpr uint32_t kEquipmentBudget = 300000;
 enum class GridProfile { Classic, Hero };
 constexpr uint32_t kStandardRigJointCount = 24;
 constexpr uint8_t kBrickDimension = 8; // 8x8x8 sparse brickmap
@@ -164,6 +164,7 @@ struct RigIntegrityReport {
     uint32_t total_shell_voxels = 0;
     uint32_t equipment_voxels = 0;
     uint32_t valid_joints = kStandardRigJointCount;
+    uint32_t required_joints = kStandardRigJointCount;
     uint32_t joint_bridge_count = 0;
     uint32_t orphan_voxel_count = 0;
     bool allow_floating_voxels = false;
@@ -180,7 +181,7 @@ struct RigIntegrityReport {
         return total_shell_voxels > 0 &&
                equipment_voxels <= kEquipmentBudget &&
                total_shell_voxels - equipment_voxels <= (grid==GridProfile::Hero ? kHeroBudget : kMaxCharacterShellVoxels) &&
-               valid_joints == kStandardRigJointCount &&
+               valid_joints == required_joints &&
                joint_bridge_count == 0 &&
                (allow_floating_voxels || orphan_voxel_count == 0);
     }
@@ -219,7 +220,8 @@ struct StudioProject {
     }
     uint32_t bodyCells() const { return integrity.total_shell_voxels-equipmentCells(); }
     float voxelMeters() const { return grid==GridProfile::Hero ? kHeroVoxelMeters : kBaseVoxelSizeMeters; }
-    uint32_t shellBudget() const { return grid==GridProfile::Hero ? kHeroBudget : kMaxCharacterShellVoxels; }
+    uint32_t shellBudget() const { return isPiece() ? kEquipmentBudget : bodyBudget(); }
+    uint32_t bodyBudget() const { return grid==GridProfile::Hero ? kHeroBudget : kMaxCharacterShellVoxels; }
 };
 
 struct LodPreview {

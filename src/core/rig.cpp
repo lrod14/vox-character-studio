@@ -53,7 +53,7 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
         }
         for (auto& brick:layer.bricks) {
             report.total_shell_voxels+=brick.occupied_count;
-            if (p.grid==GridProfile::Hero && layer.kind==VoxelLayerKind::ModularOutfit)
+            if (p.isPiece() || (p.grid==GridProfile::Hero && layer.kind==VoxelLayerKind::ModularOutfit))
                 report.equipment_voxels+=brick.occupied_count;
             if (!layer.visible) continue;
             auto c=brick.brick_coord;
@@ -77,6 +77,10 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
     for (auto& s:p.sockets)
         if (s.socket_id=="socket_back" && s.parent_bone_id==23 && joints[4]) joints.set(23);
     report.valid_joints=uint32_t(joints.count());
+    if (p.isPiece()) {
+        report.required_joints=1;
+        if (!joints[4]) report.valid_joints=0;
+    }
 
     // Authored step caps are intentional. Inspect only new rigid spans.
     for (auto pos:sculpt) if (auto name=bridge(pos,grid.at(pos).bone_id,grid,p.height_voxels)) {

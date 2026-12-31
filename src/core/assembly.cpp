@@ -375,6 +375,7 @@ bool StudioCore::Equip(StudioProject& project, Slot slot, int variant) {
             StudioProject kit;
             // Retain enclosed emissive and translucent cells, including edited materials.
             kit.grid=p.grid;
+            kit.asset_category="modular_part";
             kit.material_lut=p.material_lut;
             for (auto& m:palette)
                 if (!hero && std::ranges::find(kit.material_lut,m.id,&VoxelMaterialDef::id)==kit.material_lut.end())

@@ -53,7 +53,7 @@ Json encode(const StudioProject& p) {
     Json result = {{"schema_version",p.schema_version}, {"asset_name",p.asset_name},
         {"asset_category",p.asset_category}, {"coordinate_system",coordinates},
         {"meters_per_voxel",p.grid==GridProfile::Hero ? .005678 : .025},
-        {"voxel_scale_cm",p.grid==GridProfile::Hero ? .5678 : 2.5}, {"voxel_budget_max",p.shellBudget()},
+        {"voxel_scale_cm",p.grid==GridProfile::Hero ? .5678 : 2.5}, {"voxel_budget_max",p.bodyBudget()},
         {"base_source",sources.at(size_t(p.base_source))}, {"height_voxels",p.height_voxels},
         {"allow_floating_voxels",p.allow_floating_voxels}, {"modular_attachments",p.attached_modular_parts},
         {"layers",Json::array()}, {"materials",Json::array()}, {"sockets",Json::array()}};
@@ -88,9 +88,9 @@ Json encode(const StudioProject& p) {
             for (int i = 0; i < 512; ++i) {
                 auto v = b.voxels[i];
                 if (!v.material_id) continue;
-                auto& budget=l.kind==VoxelLayerKind::VoxelPaint ? overrides :
-                    p.grid==GridProfile::Hero && l.kind==VoxelLayerKind::ModularOutfit ? equipment : count;
-                require(++budget <= p.shellBudget(), "Voxel budget exceeded.");
+                bool gear=p.grid==GridProfile::Hero && l.kind==VoxelLayerKind::ModularOutfit;
+                auto& budget=l.kind==VoxelLayerKind::VoxelPaint ? overrides : gear ? equipment : count;
+                require(++budget <= (gear ? kEquipmentBudget : p.shellBudget()), "Voxel budget exceeded.");
                 cells.push_back({i,v.material_id,v.color_jitter,v.bone_id,v.flags});
             }
             layer["bricks"].push_back({{"coord",{c.x,c.y,c.z}}, {"cells",std::move(cells)}});
@@ -106,7 +106,10 @@ StudioProject decode(const Json& data) {
     data.at("schema_version").get_to(p.schema_version);
     require(data.at("coordinate_system")==coordinates,"Incompatible coordinates.");
     if (p.schema_version=="0.7.0" || p.schema_version=="0.8.0") {
-        if (p.schema_version=="0.8.0") require(data.at("equipment_budget_max")==kEquipmentBudget,"Invalid equipment budget.");
+        if (p.schema_version=="0.8.0") {
+            auto& cap=data.at("equipment_budget_max");
+            require(cap==125000 || cap==kEquipmentBudget,"Invalid equipment budget.");
+        }
         p.integrity.grid=p.grid=GridProfile::Hero;
         require(data.at("grid_profile")=="hero" && data.at("meters_per_voxel")==.005678 &&
                 data.at("voxel_scale_cm")==.5678 && data.at("voxel_budget_max")==kHeroBudget,
@@ -137,11 +140,14 @@ StudioProject decode(const Json& data) {
 
     require(data.at("materials").is_array() && data.at("sockets").is_array() &&
             data.at("layers").is_array(),"Expected inline project arrays.");
+    // Early 0.8 files declared 125k for equipment. Honor their declared limit on read.
+    const auto gearLimit=p.schema_version=="0.8.0" ? data.at("equipment_budget_max").get<uint32_t>() : 0u;
+    const auto projectLimit=p.isPiece() && gearLimit ? gearLimit : p.bodyBudget()+gearLimit;
     if (data.contains("rig_integrity")) {
         const auto& rig=data.at("rig_integrity");
         require(rig.is_object(),"Invalid optional rig summary.");
         for (auto field:{"total_shell_voxels","joint_bridge_count","orphan_voxel_count","valid_joints"})
-            if (rig.contains(field)) number(rig.at(field),0,std::string_view(field)=="valid_joints" ? 24 : p.shellBudget());
+            if (rig.contains(field)) number(rig.at(field),0,std::string_view(field)=="valid_joints" ? 24 : projectLimit);
     }
     std::set<int> ids;
     for (auto& m : data.at("materials")) {
@@ -177,7 +183,7 @@ StudioProject decode(const Json& data) {
         if (l.contains("cuts")) {
             auto& cuts = l.at("cuts");
             require(layer.kind == VoxelLayerKind::CustomSculpt && cuts.is_array() &&
-                    cuts.size() <= p.shellBudget(), "Invalid sculpt mask.");
+                    cuts.size() <= p.bodyBudget(), "Invalid sculpt mask.");
             for (auto& c : cuts) {
                 auto coord = [](auto& v) { return number(v,-8000000,8000007); };
                 require(c.is_array() && c.size()==3 &&
@@ -200,9 +206,9 @@ StudioProject decode(const Json& data) {
                 require(ids.contains(material), "Unknown voxel material.");
                 auto a = brick.brick_coord;
                 require(seen.insert({8*a.x+i%8,8*a.y+i/8%8,8*a.z+i/64}).second, "Duplicate voxel in layer.");
-                auto& count=layer.kind==VoxelLayerKind::VoxelPaint ? overrides :
-                    p.schema_version=="0.8.0" && layer.kind==VoxelLayerKind::ModularOutfit ? equipment : body;
-                require(++count <= p.shellBudget(), "Voxel budget exceeded.");
+                bool gear=p.schema_version=="0.8.0" && layer.kind==VoxelLayerKind::ModularOutfit;
+                auto& count=layer.kind==VoxelLayerKind::VoxelPaint ? overrides : gear ? equipment : body;
+                require(++count <= (gear || (p.isPiece() && gearLimit) ? gearLimit : p.bodyBudget()), "Voxel budget exceeded.");
                 brick.voxels[i] = {uint8_t(material), uint8_t(number(entry.at(2),0,255)),
                     uint8_t(number(entry.at(3),0,23)), uint8_t(number(entry.at(4),0,255))};
                 ++brick.occupied_count;

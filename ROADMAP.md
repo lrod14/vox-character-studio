@@ -21,7 +21,7 @@ Hero becomes the default for new projects. Sculpt and paint at native scale, und
 
 ## v0.8 Equipment workspace
 
-Craft reusable pieces independently from the Hero. Start with chest fitting, sculpting, painting, independent saves and optional equip. Extend to multi-slot crafting, assembly, a library and per-piece materials. The 125,000-cell limit covers the body. All equipped pieces share a separate 125,000-cell allowance.
+Craft reusable pieces independently from the Hero. Start with chest fitting, sculpting, painting, independent saves and optional equip. In v0.8.1 extend to multi-slot crafting, assembly, a library and per-piece materials. The 125,000-cell limit covers the body. All equipped pieces share a separate 300,000-cell allowance.
 
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.

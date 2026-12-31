@@ -267,6 +267,8 @@ class Workstation {
     }
 
     void endCraft(bool equip) {
+        if (equip && history.Dirty() && !desktop::confirmDiscard(window,
+            L"Equip these edits without saving a separate piece file?")) return;
         if (equip && !author->history.WearChest(core,author->project,project))
             return ui.Status(core.LastError());
         if (!equip && history.Dirty() && !desktop::confirmDiscard(window,L"Discard unsaved piece edits and return to Hero?")) return;
