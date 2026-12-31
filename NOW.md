@@ -1,10 +1,10 @@
-﻿# NOW · v0.8.8 Rig and equipment inspection
+# NOW ? v0.8.9 Fit refinement
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
-- **Base** — feat/v0.8.7-layers-selection at bd1f0af, PR #18.
-- **Goal** — Inspect rigid bindings, bridges and loose cells before and after equip.
-- **Done when** — Locate elbow spans and loose cells, preview lighting and four LODs without editing.
-- **Branch** — feat/v0.8.8-rig-inspection · [#19](https://github.com/lrod14/vox-character-studio/pull/19)
-- **Skip** — PM queues row 8 fit refinement. Runtime stays separate.
+- **Base** ? feat/v0.8.8-rig-inspection at ebcad24, PR #19.
+- **Goal** ? Check rest-pose fit through gaps and move paired armor independently.
+- **Done when** ? Sealed interiors block, arches pass, XYZ edits survive undo and both JSON paths.
+- **Branch** ? feat/v0.8.9-fit-refinement ? draft against #19
+- **Skip** ? PM queues row 9 library and reuse. No posed collision or runtime changes.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
@@ -16,5 +16,3 @@
 - **Freeze** — Gemini Helium reviewed e738ae5. Fixed legacy hair mounts, custom outfit connectivity, preview routing, focus and redundant Locate uploads.
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
 - **Hidden OpenGL captures** — [Draft](docs/inspect.png), [worn](docs/inspect-worn.png) and [LOD 2](docs/inspect-view.png). Both rig checks located 98 elbow bridge cells and one loose tip.
-- **Verification** — Clean x64 Release and CTest passed. Draft and worn warnings survived reload. Preview checks covered paint, hidden layers, selection, palette and history. Painted 300k outfit reopened.
-- **Handoff** — PM queues row 8 fit refinement on #19. Keep open gaps separate from enclosed hollows and preserve independent shoulder transforms with undo.
