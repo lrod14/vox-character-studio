@@ -77,7 +77,9 @@ void packShell(StudioProject& project, const Grid& solid, bool jointCaps) {
                     exposed = it == solid.end() || (jointCaps && it->second.bone_id != v.bone_id);
                 }
         if (!exposed) continue;
-        require(++project.integrity.total_shell_voxels <= kMaxCharacterShellVoxels,
+        require(++project.integrity.total_shell_voxels <= project.shellBudget(),
+                project.isPiece() ? "Equipment exceeds its 300,000-cell limit." :
+                project.grid==GridProfile::Hero ? "Hero shell exceeds 125,000 voxels." :
                 "This model exceeds the 20,000 shell voxel limit.");
         // Signed right shift in C++20 rounds toward minus infinity.
         Vec3i coord{p.x >> 3, p.y >> 3, p.z >> 3};

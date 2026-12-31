@@ -21,6 +21,7 @@ constexpr uint32_t kMaxCharacterShellVoxels = 20000;
 constexpr uint16_t kHeroHeight = 317;
 constexpr float kHeroVoxelMeters = .005678f;
 constexpr uint32_t kHeroBudget = 125000;
+constexpr uint32_t kEquipmentBudget = 300000;
 enum class GridProfile { Classic, Hero };
 constexpr uint32_t kStandardRigJointCount = 24;
 constexpr uint8_t kBrickDimension = 8; // 8x8x8 sparse brickmap
@@ -161,7 +162,9 @@ struct SculptBrushState {
 
 struct RigIntegrityReport {
     uint32_t total_shell_voxels = 0;
+    uint32_t equipment_voxels = 0;
     uint32_t valid_joints = kStandardRigJointCount;
+    uint32_t required_joints = kStandardRigJointCount;
     uint32_t joint_bridge_count = 0;
     uint32_t orphan_voxel_count = 0;
     bool allow_floating_voxels = false;
@@ -176,8 +179,9 @@ struct RigIntegrityReport {
     bool IsValidForExport() const { return grid==GridProfile::Classic && IsRigValid(); }
     bool IsRigValid() const {
         return total_shell_voxels > 0 &&
-               total_shell_voxels <= (grid==GridProfile::Hero ? kHeroBudget : kMaxCharacterShellVoxels) &&
-               valid_joints == kStandardRigJointCount &&
+               equipment_voxels <= kEquipmentBudget &&
+               total_shell_voxels - equipment_voxels <= (grid==GridProfile::Hero ? kHeroBudget : kMaxCharacterShellVoxels) &&
+               valid_joints == required_joints &&
                joint_bridge_count == 0 &&
                (allow_floating_voxels || orphan_voxel_count == 0);
     }
@@ -205,8 +209,19 @@ struct StudioProject {
     std::vector<VoxelLayer> layers;
     RigIntegrityReport integrity;
     GridProfile grid = GridProfile::Classic;
+    int clearance=2, widthAdjustment=0, depthOffset=0;
+    bool isPiece() const { return grid==GridProfile::Hero && asset_category=="modular_part"; }
+    uint32_t equipmentCells() const {
+        uint32_t count=0;
+        if (grid==GridProfile::Hero) for (auto& l:layers)
+            if (l.kind==VoxelLayerKind::ModularOutfit)
+                for (auto& b:l.bricks) count+=b.occupied_count;
+        return count;
+    }
+    uint32_t bodyCells() const { return integrity.total_shell_voxels-equipmentCells(); }
     float voxelMeters() const { return grid==GridProfile::Hero ? kHeroVoxelMeters : kBaseVoxelSizeMeters; }
-    uint32_t shellBudget() const { return grid==GridProfile::Hero ? kHeroBudget : kMaxCharacterShellVoxels; }
+    uint32_t shellBudget() const { return isPiece() ? kEquipmentBudget : bodyBudget(); }
+    uint32_t bodyBudget() const { return grid==GridProfile::Hero ? kHeroBudget : kMaxCharacterShellVoxels; }
 };
 
 struct LodPreview {
@@ -235,6 +250,8 @@ enum class LayerAction { Visibility, Lock, Clear };
 class StudioCore;
 enum class Slot;
 
+enum class HeroFinish { Gold, Coral, Teal, Violet, Ice, Ember };
+
 class CommandHistory {
     std::vector<std::unique_ptr<IStudioCommand>> done, undone;
     bool dirty=false;
@@ -245,6 +262,9 @@ public:
     static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, SculptTool);
+    bool SetHeroFinish(StudioProject&,HeroFinish);
+    void ReplaceDraft(StudioProject&,StudioProject);
+    bool WearChest(StudioCore&,StudioProject&,const StudioProject&);
     bool AddHeroSample(StudioProject&);
     bool EditLayer(StudioProject&, size_t index, LayerAction);
     bool EditMaterial(StudioProject&,const VoxelMaterialDef&);
@@ -283,6 +303,10 @@ enum class HeadItem { None, Crown, Circlet, Unsupported };
 class StudioCore {
 public:
     // 0 is empty, 1 and 2 select the catalog variants, 3 indicates unavailable.
+    StudioProject CreateChest(const StudioProject&,int clearance,int width,bool blank=false);
+    bool MoveChest(StudioProject&,int delta,const StudioProject* alignTo=nullptr);
+    bool FitChest(const StudioProject& hero,const StudioProject& piece,StudioProject& result,bool ghost,int& clips);
+    bool AttachChest(StudioProject&,const StudioProject&);
     static RigIntegrityReport ValidateRig(const StudioProject&);
     static int Equipped(const StudioProject&, Slot);
     bool Equip(StudioProject&, Slot, int variant);

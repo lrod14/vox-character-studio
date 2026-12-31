@@ -175,6 +175,54 @@ int main() try {
         ++report.total_shell_voxels;
         check(!report.IsRigValid(),"Hero over budget");
         auto target=(temp/"hero.json").string();
+        {
+            auto kit=hero;
+            CommandHistory changes;
+            bool ok=changes.Equip(core,kit,Slot::Head,1,true);
+            auto rig=core.ValidateRig(kit);
+            std::cout<<"Meridian "<<rig.total_shell_voxels<<" cells, "<<rig.orphan_voxel_count<<" orphans "<<core.LastError()<<"\n";
+            check(ok && rig.IsRigValid() && rig.total_shell_voxels<=kHeroBudget,"Hero kit rig");
+            for (auto& l:kit.layers) if (l.kind==VoxelLayerKind::ModularOutfit)
+                for (auto& b:l.bricks) for (auto v:b.voxels)
+                    if (v.material_id) {
+                        auto def=std::ranges::find_if(kSlots,[&](auto& s){return l.name==std::string("Studio ")+s.label;});
+                        check(def!=kSlots.end() && (l.name=="Studio Legs" ? v.bone_id==16 || v.bone_id==20 :
+                              v.bone_id==def->bone || (l.name=="Studio Arms" && v.bone_id==12)),"Rigid kit");
+                    }
+            for (int i=0;i<int(Slot::Count);++i) {
+                auto single=hero;
+                check(core.Equipped(kit,Slot(i))==1 && core.Equip(single,Slot(i),1),"Hero catalog");
+                auto report=core.ValidateRig(single);
+                std::cout<<kSlots[i].label<<" "<<report.total_shell_voxels<<" cells, "<<report.orphan_voxel_count<<" orphans\n";
+                check(report.IsRigValid() && core.Equip(single,Slot(i),0) &&
+                      single.attached_modular_parts.empty(),"Independent Hero slot");
+            }
+            auto nearLimit=hero;
+            VoxelLayer filled{"Reserved equipment",VoxelLayerKind::ModularOutfit};
+            int remaining=kEquipmentBudget-int(kit.equipmentCells())+1;
+            while (remaining>0) {
+                SparseBrick8x8x8 b;
+                b.occupied_count=uint16_t(std::min(remaining,512));
+                filled.bricks.push_back(b);
+                nearLimit.integrity.total_shell_voxels+=b.occupied_count;
+                remaining-=b.occupied_count;
+            }
+            nearLimit.layers.push_back(std::move(filled));
+            CommandHistory rejected;
+            check(!rejected.Equip(core,nearLimit,Slot::Head,1,true) && !rejected.UndoCount() &&
+                  nearLimit.layers.size()==hero.layers.size()+1 && nearLimit.attached_modular_parts.empty() &&
+                  nearLimit.material_lut==hero.material_lut,"Reject over-budget set atomically");
+            auto trim=std::ranges::find(kit.material_lut,"meridian_trim",&VoxelMaterialDef::key);
+            check(trim!=kit.material_lut.end(),"Trim palette");
+            auto saved=*trim;
+            auto& paint=kit.layers.at(5);
+            paint.bricks.push_back(kit.layers.front().bricks.front());
+            for (auto& v:paint.bricks.back().voxels) if (v.material_id) v.material_id=saved.id;
+            auto before=paint.bricks;
+            check(changes.SetHeroFinish(kit,HeroFinish::Coral) && kit.layers.at(5).bricks==before &&
+                  std::ranges::find(kit.material_lut,saved.id,&VoxelMaterialDef::id)->albedo_rgb==saved.albedo_rgb &&
+                  changes.Undo(kit) && changes.Redo(kit),"Trim leaves sampled paint alone");
+        }
         check(!core.ExportLayerJson(hero,0,0,target) &&
               !core.ExportPair(hero,(temp/"hero.wolchar").string()) &&
               !fs::exists(target) && !fs::exists(temp/"hero.wolchar"),"Hero cannot write Classic files");
@@ -193,6 +241,133 @@ int main() try {
               reopened.layers.at(4).bricks==hero.layers.at(4).bricks &&
               reopened.layers.at(5).bricks==hero.layers.at(5).bricks &&
               BuildLodPreview(reopened,LodTier::Lod0_2_5cm).cells==edited,"Hero JSON round trip");
+        {
+            auto kit=hero;
+            CommandHistory changes;
+            check(changes.Equip(core,kit,Slot::Chest,1) && core.ValidateRig(kit).IsRigValid() &&
+                  changes.Equip(core,kit,Slot::Head,1,true) && changes.SetHeroFinish(kit,HeroFinish::Coral) &&
+                  changes.SetHeroFinish(kit,HeroFinish::Violet) && changes.SetHeroFinish(kit,HeroFinish::Ember) &&
+                  core.ValidateRig(kit).IsRigValid(),
+                  "Equip over raised and painted crest");
+            std::cout<<"Meridian over painted crest "<<kit.integrity.total_shell_voxels<<" cells.\n";
+            StudioProject loaded;
+            check(core.SaveProjectJson(kit,target) && core.LoadProjectJson(target,loaded) &&
+                  loaded.material_lut==kit.material_lut && loaded.attached_modular_parts==kit.attached_modular_parts &&
+                  BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==BuildLodPreview(kit,LodTier::Lod0_2_5cm).cells,
+                  "Reopen trimmed armor");
+            CommandHistory remove;
+            for (int i=0;i<int(Slot::Count);++i) {
+                auto slot=Slot(i);
+                auto other=slot==Slot::Chest ? Slot::Head : Slot::Chest;
+                check(remove.Equip(core,loaded,slot,0) && core.Equipped(loaded,other)==1 &&
+                      core.Equipped(loaded,slot)==0 && core.ValidateRig(loaded).IsRigValid() &&
+                      remove.Undo(loaded) && remove.Redo(loaded) && remove.Undo(loaded),"Independent removal");
+            }
+            check(remove.Equip(core,loaded,Slot::Head,0,true) &&
+                  BuildLodPreview(loaded,LodTier::Lod0_2_5cm).cells==edited &&
+                  loaded.layers.at(4).bricks==hero.layers.at(4).bricks &&
+                  loaded.layers.at(5).bricks==hero.layers.at(5).bricks,"Reveal intact sculpt and paint");
+        }
+        {
+            auto fresh=core.CreateHeroProject();
+            auto plain=core.CreateChest(fresh,2,0);
+            {
+                auto large=plain;
+                auto& bricks=large.layers.front().bricks;
+                bricks.clear();
+                static_assert(kEquipmentBudget==300000 && kHeroBudget==125000);
+                for (int n=0; n<300000; n+=512) {
+                    auto& b=bricks.emplace_back();
+                    int k=n/512;
+                    b.brick_coord={k%12-6,21+k/12%10,5+k/120};
+                    b.occupied_count=uint16_t(std::min(512,300000-n));
+                    for (int j=0;j<b.occupied_count;++j) b.voxels[j]={1,0,4};
+                }
+                large.integrity.total_shell_voxels=300000;
+                StudioProject restored;
+                check(core.SaveProjectJson(large,target) && core.LoadProjectJson(target,restored) &&
+                      restored.bodyCells()==300000 && restored.shellBudget()==300000,"300k equipment save");
+                auto pieceReport=core.ValidateRig(restored);
+                check(pieceReport.equipment_voxels==300000 && pieceReport.IsRigValid(),"Standalone equipment rig");
+                auto combined=fresh;
+                check(core.Equip(combined,Slot::Head,1) && !core.AttachChest(combined,restored) &&
+                      core.Equipped(combined,Slot::Head)==1 && core.Equipped(combined,Slot::Chest)==0 &&
+                      core.Equip(combined,Slot::Head,0),"Reject combined overflow without replacing existing gear");
+                check(core.AttachChest(combined,restored) && core.SaveProjectJson(combined,target) &&
+                      core.LoadProjectJson(target,restored) && restored.equipmentCells()==300000 &&
+                      restored.bodyCells()==fresh.bodyCells(),"300k equipped on Hero");
+                auto fullReport=core.ValidateRig(restored);
+                check(fullReport.equipment_voxels==300000 && fullReport.IsRigValid(),"Combined equipment rig");
+                auto snapshot=nlohmann::json::parse(std::ifstream(target));
+                snapshot["rig_integrity"]={{"total_shell_voxels",fullReport.total_shell_voxels}};
+                std::ofstream(target)<<snapshot;
+                check(core.LoadProjectJson(target,restored),"Combined rig snapshot");
+                snapshot["equipment_budget_max"]=125000;
+                snapshot.erase("rig_integrity");
+                std::ofstream(target)<<snapshot;
+                check(!core.LoadProjectJson(target,restored),"Reject overfilled legacy equipment");
+                auto& last=bricks.back();
+                last.voxels[last.occupied_count++]={1,0,4};
+                ++large.integrity.total_shell_voxels;
+                check(!core.SaveProjectJson(large,target),"Reject 300001 equipment cells");
+                check(core.SaveProjectJson(plain,target),"Save legacy fixture");
+                auto legacy=nlohmann::json::parse(std::ifstream(target));
+                legacy["equipment_budget_max"]=125000;
+                std::ofstream(target)<<legacy;
+                check(core.LoadProjectJson(target,restored) && restored.layers[0].bricks==plain.layers[0].bricks,
+                      "Read early 125k equipment");
+            }
+            check(plain.layers.front().bricks!=core.CreateChest(hero,2,0).layers.front().bricks,"Fit follows sculpt");
+            for (auto* base:{&fresh,&hero}) {
+                auto body=*base;
+                auto piece=core.CreateChest(body,2,0);
+                StudioProject preview,loaded;
+                int clips=-1;
+                check(core.FitChest(body,piece,preview,true,clips),"Chest fit preview");
+                std::cout<<"Chest cells "<<piece.bodyCells()<<" clips "<<clips<<"\n";
+                check(!clips && core.SaveProjectJson(piece,target) && core.LoadProjectJson(target,loaded) && loaded.isPiece(),"Piece file");
+                CommandHistory equip;
+                check(equip.WearChest(core,body,loaded),"Wear chest");
+                auto r=core.ValidateRig(body);
+                std::cout<<"Equipped "<<r.total_shell_voxels<<" orphans "<<r.orphan_voxel_count<<"\n";
+                check(r.IsRigValid() && r.total_shell_voxels>kHeroBudget && body.bodyCells()==base->bodyCells(),"Separate budgets");
+                check(core.SaveProjectJson(body,target) && core.LoadProjectJson(target,loaded) &&
+                      loaded.equipmentCells()==body.equipmentCells(),"Combined save");
+                auto reuse=fresh;
+                check(core.AttachChest(reuse,piece) && core.Equip(reuse,Slot::Chest,0) &&
+                      reuse.material_lut==fresh.material_lut,"Reuse on another Hero and release piece palette");
+                auto anchor=std::ranges::find(reuse.sockets,"socket_chest",&NamedSocket::socket_id);
+                ++anchor->local_voxel_offset.z;
+                auto rebased=piece;
+                check(core.MoveChest(rebased,0,&reuse) && rebased.sockets.front().local_voxel_offset==anchor->local_voxel_offset &&
+                      core.FitChest(reuse,rebased,preview,true,clips),"Align reused piece to shifted chest socket");
+                check(!clips && core.AttachChest(reuse,rebased),"Clearance tolerates a one-cell depth shift");
+                check(core.MoveChest(rebased,-1) && rebased.layers[0].bricks==piece.layers[0].bricks &&
+                      core.AttachChest(reuse,rebased),"Compensate for socket offset before attaching");
+                auto shifted=piece;
+                auto resized=core.CreateChest(body,3,-2);
+                check(resized.layers.front().bricks!=piece.layers.front().bricks &&
+                      core.FitChest(body,resized,preview,true,clips) && !clips,"Adjustable dimensions");
+                check(core.MoveChest(shifted,6) && core.FitChest(body,shifted,preview,false,clips) && clips>0 &&
+                      !equip.WearChest(core,body,shifted) && equip.UndoCount()==1,"Reject clipped fit atomically");
+                auto blank=core.CreateChest(body,2,0,true);
+                auto seed=BuildLodPreview(blank,LodTier::Lod0_2_5cm).cells.begin()->first;
+                CellHit seedHit{seed,{seed.x,seed.y,seed.z+1}};
+                CommandHistory draft;
+                SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,true};
+                paint.active_material_id=2;
+                check(draft.Apply(blank,seedHit,paint) &&
+                      draft.Apply(blank,seedHit,{SculptTool::AddBrush,1,BrushShape::Cube,true}) &&
+                      blank.bodyCells()==4 && draft.Undo(blank) && draft.Redo(blank) &&
+                      draft.Apply(blank,seedHit,{SculptTool::SubtractChisel,1,BrushShape::Cube,true}) &&
+                      blank.bodyCells()==2,"Isolated mirrored chest editing");
+                check(draft.Undo(blank) && core.SaveProjectJson(blank,target) && core.LoadProjectJson(target,loaded) &&
+                      loaded.layers[1].bricks==blank.layers[1].bricks && loaded.layers[0].bricks==blank.layers[0].bricks,
+                      "Independent sculpt and paint round trip");
+                check(equip.Undo(body) && !body.equipmentCells() && equip.Redo(body) &&
+                      equip.Equip(core,body,Slot::Chest,0) && !body.equipmentCells(),"Remove and reuse");
+            }
+        }
         auto invalid=nlohmann::json::parse(std::ifstream(target));
         invalid["meters_per_voxel"]=.025;
         std::ofstream(target)<<invalid;

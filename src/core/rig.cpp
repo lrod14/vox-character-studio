@@ -41,6 +41,9 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
     report.allow_floating_voxels=p.allow_floating_voxels;
     detail::Grid grid;
     std::set<Vec3i> sculpt;
+    std::optional<Vec3i> chestRoot;
+    auto chest=p.attached_modular_parts.find("socket_chest");
+    bool crafted=p.grid==GridProfile::Hero && chest!=p.attached_modular_parts.end() && chest->second=="crafted_chest";
     std::bitset<kStandardRigJointCount> joints;
     for (auto& layer:p.layers) {
         if (layer.kind==VoxelLayerKind::VoxelPaint) continue;
@@ -50,6 +53,8 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
         }
         for (auto& brick:layer.bricks) {
             report.total_shell_voxels+=brick.occupied_count;
+            if (p.isPiece() || (p.grid==GridProfile::Hero && layer.kind==VoxelLayerKind::ModularOutfit))
+                report.equipment_voxels+=brick.occupied_count;
             if (!layer.visible) continue;
             auto c=brick.brick_coord;
             for (int i=0;i<512;++i) {
@@ -57,6 +62,8 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
                 if (!v.material_id || v.bone_id>=kStandardRigJointCount) continue;
                 Vec3i pos{8*c.x+i%8,8*c.y+i/8%8,8*c.z+i/64};
                 grid[pos]=v;
+                if (crafted && !chestRoot && layer.kind==VoxelLayerKind::ModularOutfit &&
+                    layer.name=="Studio Chest" && v.bone_id==4) chestRoot=pos;
                 if (layer.kind==VoxelLayerKind::CustomSculpt) sculpt.insert(pos);
                 else sculpt.erase(pos);
             }
@@ -70,6 +77,10 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
     for (auto& s:p.sockets)
         if (s.socket_id=="socket_back" && s.parent_bone_id==23 && joints[4]) joints.set(23);
     report.valid_joints=uint32_t(joints.count());
+    if (p.isPiece()) {
+        report.required_joints=1;
+        if (!joints[4]) report.valid_joints=0;
+    }
 
     // Authored step caps are intentional. Inspect only new rigid spans.
     for (auto pos:sculpt) if (auto name=bridge(pos,grid.at(pos).bone_id,grid,p.height_voxels)) {
@@ -96,6 +107,8 @@ RigIntegrityReport StudioCore::ValidateRig(const StudioProject& p) {
     }
     std::vector<Vec3i> pending{root->first};
     grid.erase(root);
+    // A fitted shell is joined to the rig by its socket across an air gap.
+    if (chestRoot && grid.erase(*chestRoot)) pending.push_back(*chestRoot);
     while (!pending.empty()) {
         auto pos=pending.back();
         pending.pop_back();
