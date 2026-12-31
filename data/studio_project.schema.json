@@ -38,7 +38,12 @@
   "allOf": [{
     "if": { "properties": { "schema_version": { "const": "0.8.7" } } },
     "then": { "required": ["active_sculpt", "selection"] },
-    "else": { "properties": { "layers": { "items": { "properties": { "piece_source": false } } } } }
+    "else": { "properties": { "active_sculpt": false, "selection": false,
+      "layers": { "items": { "properties": { "piece_source": false } } } } }
+  }, {
+    "if": { "properties": { "asset_category": { "not": { "const": "modular_part" } } } },
+    "then": { "properties": { "selection": { "maxItems": 125000 },
+      "layers": { "items": { "properties": { "cuts": { "maxItems": 125000 } } } } } }
   }, {
     "if": { "properties": {
       "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3", "0.8.7"] },

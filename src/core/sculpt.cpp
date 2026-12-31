@@ -243,8 +243,16 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
                 if (paint && (previous.material_id ? previous : current.voxel).material_id==brush.active_material_id)
                     continue;
                 seen.insert(cell);
-                // Remove an existing override before repainting or cutting its supporting cell.
-                if (previous.material_id)
+                // In a layered stack the same coordinate may still have another
+                // support, even while it is hidden or cut. Keep its paint.
+                bool retainPaint=false;
+                if (previous.material_id && !paint && !erase && p.grid==GridProfile::Hero) {
+                    retainPaint=std::ranges::any_of(p.layers,[&](auto& other){
+                        return &other!=&*l && other.kind!=VoxelLayerKind::VoxelPaint &&
+                               other.kind!=VoxelLayerKind::ModularOutfit && cellAt(other,cell).material_id;
+                    });
+                }
+                if (previous.material_id && !retainPaint)
                     stroke.edits.emplace_back(overlay-p.layers.begin(),cell,previous,false,false);
                 if (erase) continue;
                 if (paint) {

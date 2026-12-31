@@ -22,6 +22,12 @@ NamedSocket anchor(const StudioProject& p,Slot slot,bool right=false) {
     return *it;
 }
 
+uint8_t binding(Slot slot,Vec3i c) {
+    if (slot==Slot::Arms) return c.x<0 ? 12 : 8;
+    if (slot==Slot::Legs) return c.x<0 ? 20 : 16;
+    return kSlots.at(size_t(slot)).bone;
+}
+
 Vec3i translate(Vec3i pos,uint8_t bone,Slot slot,const StudioProject& from,const StudioProject& to) {
     bool right=slot==Slot::Arms && bone==12;
     auto a=anchor(from,slot,right).local_voxel_offset;
@@ -216,7 +222,7 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
         bool sculpt=layer.kind==VoxelLayerKind::CustomSculpt;
         require(sculpt || &layer==&piece.layers.back(),"Expected sculpt layers followed by paint.");
         if (layer.visible) for (auto c:layer.cuts) {
-            auto bone=slot==Slot::Arms && c.x<0 ? 12 : kSlots[size_t(slot)].bone;
+            auto bone=binding(slot,c);
             result.erase(translate(c,uint8_t(bone),slot,piece,hero));
         }
         for (auto& b:layer.bricks) for (int i=0;i<512;++i) {
@@ -287,10 +293,7 @@ CellVolume StudioCore::PieceVolume(Slot slot,int side) {
 
 bool StudioCore::PieceCell(Slot slot,Vec3i pos,uint8_t bone) {
     if (!PieceVolume(slot).contains(pos)) return false;
-    int x=pos.x;
-    if (slot==Slot::Arms) return bone==(x<0 ? 12 : 8);
-    if (slot==Slot::Legs) return bone==(x<0 ? 20 : 16);
-    return bone==kSlots.at(size_t(slot)).bone;
+    return bone==binding(slot,pos);
 }
 
 StudioProject StudioCore::ExtractSelection(const StudioProject& hero,Slot slot) {
@@ -322,12 +325,14 @@ StudioProject StudioCore::ExtractSelection(const StudioProject& hero,Slot slot) 
             else piece.material_lut.push_back(m);
         }
         v.material_id=id;
-        v.bone_id=slot==Slot::Arms && c.x<0 ? 12 : slot==Slot::Legs ? (c.x<0 ? 20 : 16) : kSlots.at(size_t(slot)).bone;
+        v.bone_id=binding(slot,c);
         return v;
     };
     for (auto c:hero.selection) {
+        require(PieceVolume(slot).contains(c),"Selection outside slot bounds. Choose a different socket.");
         auto it=cells.find(c);
-        require(it!=cells.end(),"Select only visible body or sculpt cells.");
+        if (it==cells.end()) throw std::runtime_error("No visible body or sculpt at "+std::to_string(c.x)+", "+
+                                                     std::to_string(c.y)+", "+std::to_string(c.z));
         sculpt[c]=local(it->second,c);
         if (overrides.contains(c)) finish[c]=local(overrides.at(c),c);
     }
@@ -497,7 +502,7 @@ bool StudioCore::MoveChest(StudioProject& piece,int delta,const StudioProject* a
         auto moveMask=[&](std::set<Vec3i>& mask) {
             std::set<Vec3i> moved;
             for (auto c:mask) {
-                auto bone=slot==Slot::Arms && c.x<0 ? 12 : kSlots[size_t(slot)].bone;
+                auto bone=binding(slot,c);
                 c.z+=delta;
                 auto dst=translate(c,uint8_t(bone),slot,piece,next);
                 require(PieceVolume(slot).contains(dst) && moved.insert(dst).second,"Mask outside slot.");

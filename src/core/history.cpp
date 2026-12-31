@@ -65,11 +65,15 @@ bool CommandHistory::Select(StudioProject& p,std::set<Vec3i> cells) {
 
 bool CommandHistory::SelectLayer(StudioProject& p,size_t i) {
     if (i>=p.layers.size()) return false;
+    if (!p.layers[i].visible || p.layers[i].kind==VoxelLayerKind::ModularOutfit) return false;
     std::set<Vec3i> cells;
     for (auto& b:p.layers[i].bricks) for (int j=0;j<512;++j) if (b.voxels[j].material_id) {
         auto [x,y,z]=b.brick_coord;
         cells.insert({8*x+j%8,8*y+j/8%8,8*z+j/64});
     }
+    // A cut higher in the stack removes the coordinate from the visible mask.
+    for (size_t j=i+1;j<p.layers.size();++j) if (p.layers[j].visible)
+        for (auto c:p.layers[j].cuts) cells.erase(c);
     return !cells.empty() && Select(p,std::move(cells));
 }
 
@@ -89,7 +93,8 @@ bool CommandHistory::Stack(StudioProject& p,size_t i,StackAction op,std::string 
             do name="Sculpt "+std::to_string(suffix++);
             while (std::ranges::find(p.layers,name,&VoxelLayer::name)!=p.layers.end());
         }
-        if (name.size()>128 || name.find_first_not_of(' ')==std::string::npos ||
+        auto characters=std::ranges::count_if(name,[](unsigned char c){return (c&0xc0)!=0x80;});
+        if (characters>32 || name.size()>128 || name.find_first_not_of(' ')==std::string::npos ||
             name.starts_with("Studio ") || std::ranges::any_of(name,[](unsigned char c){return c<32;}) ||
             std::ranges::find(p.layers,name,&VoxelLayer::name)!=p.layers.end()) return false;
     }

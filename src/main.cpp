@@ -427,6 +427,11 @@ class Workstation {
             auto op=action=="stacknew" ? Create : action=="stackcopy" ? Duplicate :
                     action=="stackname" ? Rename : action=="stackup" ? Raise :
                     action=="stackdown" ? Lower : Delete;
+            if (op==Delete && author && project.layers.at(controls.layer).kind==VoxelLayerKind::CustomSculpt) {
+                uint32_t cells=0;
+                for (auto& b:project.layers.at(controls.layer).bricks) cells+=b.occupied_count;
+                if (cells>=project.bodyCells()) return ui.Status("Keep at least one sculpt cell in the draft");
+            }
             if (op==Delete && !captureMode && !desktop::confirmDiscard(window,L"Delete this sculpt layer? Undo restores it.")) return;
             if (!history.Stack(project,controls.layer,op,op==Rename ? ui.layerText : ""))
                 return ui.Status("Check sculpt layer, lock, unique name, order or cell budget");
@@ -437,7 +442,7 @@ class Workstation {
         if (action=="masklayer" || action=="maskclear") {
             if (action=="maskclear" ? history.Select(project,{}) : history.SelectLayer(project,controls.layer))
                 return refreshSculpt(project.selection.empty() ? "Mask cleared" : "Cyan cells selected / Shift + click to toggle");
-            return ui.Status("Selection unchanged / choose a populated layer");
+            return ui.Status("Selection unchanged / choose a visible body or sculpt layer");
         }
         if (action=="extract" && !author) {
             try {
@@ -901,6 +906,31 @@ class Workstation {
         if (path || history.UndoCount()!=count+1 || expected!=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells)
             throw std::runtime_error("Line callback result differs from straight drag.");
         logFile<<"Simulated focus cancellation, Alt orbit and line release passed.\n";
+    }
+
+    void checkLayerInput() {
+        auto name=context->GetDocument(0)->GetElementById("layername");
+        auto key=glfwSetKeyCallback(window,nullptr);
+        glfwSetKeyCallback(window,key);
+        auto type=glfwSetCharCallback(window,nullptr);
+        glfwSetCharCallback(window,type);
+        auto index=project.sculptIndex();
+        auto before=project.layers.at(index).name;
+        name->Focus();
+        type(window,'X');
+        key(window,GLFW_KEY_ESCAPE,0,GLFW_PRESS,0);
+        if (!pending.empty() || ui.layerText!=before) throw std::runtime_error("Layer rename cancel failed");
+        context->Update();
+        name->Focus();
+        type(window,'Z');
+        key(window,GLFW_KEY_ENTER,0,GLFW_PRESS,0);
+        if (pending!="stackname") throw std::runtime_error("Layer Enter failed");
+        dispatch(std::exchange(pending,{}));
+        if (project.layers.at(index).name.find('Z')==std::string::npos)
+            throw std::runtime_error("Layer text binding failed");
+        dispatch("undo");
+        if (project.layers.at(index).name!=before) throw std::runtime_error("Layer rename undo failed");
+        logFile<<"Layer rename Enter, Escape and undo passed.\n";
     }
 
     void checkMaterialInput() {
@@ -1393,6 +1423,7 @@ public:
             ui.PositionRuler(viewport->Measure(),dp,height);
             ui.History(history);
             context->Update();
+            if (captureMode && !warmed && !frames && input==L"--layers-input") checkLayerInput();
             if (captureMode && !warmed && !frames && input==L"--craft2-material-input") checkMaterialInput();
             renderer.BeginFrame();
             context->Render();

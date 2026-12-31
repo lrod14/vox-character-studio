@@ -12,4 +12,9 @@
 - **Unverified** — Native refit dialog interaction. Prior hidden capture simulated No.
 - **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
 - **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
-- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms this run.
+- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in this row.
+- **Hidden OpenGL captures** - [374 selected horn cells](docs/layers.png) and [extracted headwear in Craft](docs/layers-piece.png).
+- **Release** - Clean x64 Release and CTest passed. Layer order, masks, paint, sockets and legacy reads covered. Painted 300k outfit with source saved in 1.20 s at 17,696,228 bytes and reopened.
+- **Freeze** - Gemini Helium reviewed 50df7c6. Follow-up tightened schema limits, visibility, storage counts and last-cell feedback. Hidden layer Enter/Escape and undo passed.
+- **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
+- **Handoff** - PM queues row 7 inspection on #18. Preserve draft-only picking, source storage accounting, masks and rigid side binding.

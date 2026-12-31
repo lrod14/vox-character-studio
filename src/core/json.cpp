@@ -343,7 +343,7 @@ StudioProject decode(const Json& data,bool nested=false) {
                                  "Expected sculpt layers and a paint overlay.");
     }
     p.integrity.total_shell_voxels=body+equipment;
-    require(p.equipmentStorage()<=gearLimit || p.grid==GridProfile::Classic,"Equipment source budget exceeded.");
+    require(!gearLimit || p.equipmentStorage()<=gearLimit,"Equipment source budget exceeded.");
     require(body > 0, "This project has no embedded voxel data.");
     return p;
 }

@@ -328,15 +328,34 @@ int main() try {
             check(edits.Apply(model,tip,color) && model.layers.back().bricks.size()==1 &&
                   !edits.Apply(model,top,color),"Mask checks both mirror targets");
             check(edits.SelectLayer(model,horns) && model.selection.size()==2,"Select horns");
+            bool rejected=false;
+            try { core.ExtractSelection(model,Slot::Chest); }
+            catch (const std::runtime_error&) { rejected=true; }
+            check(rejected && model.selection.size()==2,"Reject horns outside chest volume");
             auto piece=core.ExtractSelection(model,Slot::Head);
+            auto legs=core.ExtractSelection(model,Slot::Legs);
+            auto legCells=BuildLodPreview(legs,LodTier(0)).cells;
+            check(legCells.at({-1,317,0}).bone_id==20 && legCells.at({0,317,0}).bone_id==16,
+                  "Paired extraction uses rigid side bindings");
+            legs.selection=model.selection;
+            legs.layers[0].cuts=legs.selection;
+            check(core.MoveChest(legs,1) && legs.selection==legs.layers[0].cuts &&
+                  legs.selection.contains({-1,317,1}) && legs.selection.contains({0,317,1}),"Translate both leg masks");
             check(piece.bodyCells()==2 && core.PieceSlot(piece)==Slot::Head &&
                   !piece.layers.back().bricks.empty() && model.selection.size()==2 &&
                   core.SaveProjectJson(piece,target),"Non-destructive headwear extraction");
             StudioProject loaded;
             auto reuse=hero;
             check(core.LoadProjectJson(target,loaded) && core.AttachChest(reuse,loaded),"Reuse extracted piece");
-            check(edits.Stack(model,horns,StackAction::Duplicate,"Second") &&
-                  edits.Stack(model,horns+1,StackAction::Lower) && model.layers[horns].name=="Second" &&
+            check(edits.Stack(model,horns,StackAction::Duplicate,"Second"),"Duplicate sculpt");
+            auto unpainted=Vec3i{-1,317,0};
+            auto original=BuildLodPreview(model,LodTier(0)).cells.at(unpainted).material_id;
+            for (auto& b:model.layers[horns+1].bricks) for (auto& v:b.voxels)
+                if (v.material_id) v.material_id=original==1 ? 2 : 1;
+            check(edits.Apply(model,tip,SculptTool::SubtractChisel) && !model.layers.back().bricks.empty() &&
+                  edits.Undo(model),"Cut duplicate preserves underlying paint");
+            check(edits.Stack(model,horns+1,StackAction::Lower) && model.layers[horns].name=="Second" &&
+                  BuildLodPreview(model,LodTier(0)).cells.at(unpainted).material_id==original &&
                   edits.Undo(model) && model.layers[horns].name=="Horns" && edits.Redo(model) &&
                   edits.Undo(model),"Reorder, undo and redo overlapping layers");
             check(edits.Stack(model,horns+1,StackAction::Rename,"Backup") &&
@@ -344,6 +363,7 @@ int main() try {
                   edits.Stack(model,horns,StackAction::Activate) &&
                   core.SaveProjectJson(model,target) && core.LoadProjectJson(target,loaded) &&
                   loaded.sculptIndex()==horns && loaded.layers[horns+1].name=="Backup" &&
+                  BuildLodPreview(loaded,LodTier(0)).cells.at(unpainted).material_id!=original &&
                   model.selection==loaded.selection && loaded.layers.back().bricks==model.layers.back().bricks,
                   "Reopen active sculpt, priority, mask and paint");
             check(edits.Stack(model,horns,StackAction::Delete) && !model.layers.back().bricks.empty() &&
@@ -353,6 +373,10 @@ int main() try {
             check(!edits.Stack(full,horns,StackAction::Duplicate) && full.layers.size()==model.layers.size(),
                   "Atomic layer budget");
             CommandHistory draft;
+            auto guard=piece;
+            check(draft.Stack(guard,0,StackAction::Create) && !draft.Stack(guard,0,StackAction::Delete) &&
+                  draft.Stack(guard,1,StackAction::Delete) && guard.bodyCells()==2,"Keep last populated Craft layer");
+            draft={};
             check(draft.Stack(piece,0,StackAction::Duplicate,"Spare") &&
                   draft.EditLayer(piece,1,LayerAction::Visibility) && draft.SelectLayer(piece,0) &&
                   core.SaveProjectJson(piece,target) && core.LoadProjectJson(target,loaded),"Layered piece JSON");
@@ -364,6 +388,7 @@ int main() try {
                   !reopened.layers[1].visible && reopened.layers[1].name=="Spare" &&
                   reopened.layers.back().bricks==piece.layers.back().bricks &&
                   core.MoveChest(reopened,1) && reopened.selection.contains({0,317,1}),"Edit and move layered gear");
+            fs::remove(target);
             std::cout<<"Horns, selection, overlap, extraction and layered outfit passed.\n";
         }
         {
@@ -724,7 +749,8 @@ int main() try {
                       core.Equip(combined,Slot::Head,0),"Reject combined overflow without replacing existing gear");
                 restored.layers.back().bricks=restored.layers.front().bricks;
                 for (auto& b:restored.layers.back().bricks) for (auto& v:b.voxels) if (v.material_id) v.material_id=4;
-                check(core.AttachChest(combined,restored),"Attach 300k painted cells");
+                restored.selection.insert({-48,168,40});
+                check(core.AttachChest(combined,restored),"Attach 300k painted cells with editable source");
                 auto start=std::chrono::steady_clock::now();
                 check(core.SaveProjectJson(combined,target),"Save maximum painted outfit");
                 std::cout<<"Painted 300k save "<<fs::file_size(target)<<" bytes in "
@@ -741,7 +767,7 @@ int main() try {
                 std::ranges::sort(painted.layers.front().bricks,{},&SparseBrick8x8x8::brick_coord);
                 auto expected=bricks;
                 std::ranges::sort(expected,{},&SparseBrick8x8x8::brick_coord);
-                check(painted.layers.front().bricks==expected &&
+                check(painted.selection.contains({-48,168,40}) && painted.layers.front().bricks==expected &&
                       painted.layers.back().bricks.size()==bricks.size(),"Maximum painted outfit editable");
                 auto fullReport=core.ValidateRig(restored);
                 check(fullReport.equipment_voxels==300000 && fullReport.IsRigValid(),"Combined equipment rig");

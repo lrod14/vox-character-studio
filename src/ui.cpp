@@ -138,6 +138,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
         for (auto& b:l.bricks) count+=b.occupied_count;
         layers.push_back({(hero && layers.size()==p.sculptIndex() ? "> " : "")+l.name,int(layers.size()),l.visible,l.locked});
         auto stat=std::to_string(count)+(l.kind==VoxelLayerKind::VoxelPaint ? " painted" : " voxels");
+        if (l.source) stat=std::to_string(l.source->bodyCells())+" stored";
         if (!l.cuts.empty()) stat+=" / "+std::to_string(l.cuts.size())+" cuts";
         layerStats.push_back(stat);
     }
