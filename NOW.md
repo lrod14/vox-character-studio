@@ -1,9 +1,9 @@
-﻿# NOW · v0.8.3 Preserve equipment edits
+# NOW · v0.8.3 Preserve equipment edits
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
 - **Base** — PR #12 closed and merged at 16205d4 after approved fit inspection and freeze QA.
 - **Goal** — Preserve sculpt and paint across Equip, outfit reload and Edit.
 - **Done when** — Erasing paint reveals base on both sides, legacy files open and destructive refits can be cancelled.
-- **Branch / PR** — feat/v0.8.3-preserve-equipment-edits · draft
+- **Branch / PR** — feat/v0.8.3-preserve-equipment-edits · [PR #13](https://github.com/lrod14/vox-character-studio/pull/13)
 - **Skip for now** — Row 3 onward, runtime export and engine integration.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
@@ -11,3 +11,5 @@
 - **Prior QA** — Rig accounting, JSON limits, overlap order and draft switching fixed. Unused palette entries still count toward 255 shared material IDs.
 - **Release** — CTest passed with asymmetric arm paint, erase, undo, legacy fallback, fit, Classic and failed-save recovery. A fully painted 300,000-cell piece on Hero saved in 9,388,716 bytes.
 - **Hidden OpenGL capture** — [Running build after simulated No](docs/equipment-preserved.png). Both painted sides, selected side, fit, palette and undo count survived four declined rebuilds. Native dialog interaction remains untested.
+- **Freeze QA** — Gemini Helium found no blocker at 71b222f. Follow-up Release CTest and hidden capture passed after moving confirmation ahead of generation and adding shifted socket, compact JSON, hidden material and 32-ID cap checks.
+- **PM handoff** — Row 3 continuous strokes is next. No merge or next implementation started.

@@ -379,6 +379,32 @@ int main() try {
                           BuildLodPreview(opened,LodTier::Lod0_2_5cm).cells==original,"Erase both painted sides");
                     auto old=nlohmann::json::parse(std::ifstream(target));
                     check(old["schema_version"]=="0.8.3","Editable outfit version");
+                    // A material used once on the surface can also be hidden under paint.
+                    auto unique=paired;
+                    auto& arm=*std::ranges::find_if(unique.layers,[](auto& l){return !l.piecePaint.empty();});
+                    arm.piecePaint.at(pos).baseMaterial=arm.palette[3];
+                    auto paletteSize=arm.palette.size();
+                    check(core.MaterialAt(unique,pos,true)>=0 && arm.palette.size()==paletteSize+1 &&
+                          arm.piecePaint.at(pos).baseMaterial==arm.palette[3],"Isolation preserves hidden sculpt material");
+                    auto full=seed;
+                    while (full.material_lut.size()<32) {
+                        auto extra=full.material_lut.front();
+                        extra.id=uint8_t(full.material_lut.size()+1);
+                        full.material_lut.push_back(extra);
+                    }
+                    auto capped=outfit;
+                    check(core.AttachChest(capped,full),"Equip full palette");
+                    auto& cappedArm=*std::ranges::find_if(capped.layers,[](auto& l){return !l.piecePaint.empty();});
+                    cappedArm.piecePaint.at(pos).baseMaterial=cappedArm.palette[3];
+                    auto size=capped.material_lut.size();
+                    check(core.MaterialAt(capped,pos,true)<0 && capped.material_lut.size()==size &&
+                          cappedArm.palette.size()==32,"Reject 33rd worn material atomically");
+                    auto corrupt=paired;
+                    auto worn=std::ranges::find_if(corrupt.layers,[](auto& l){return !l.piecePaint.empty();});
+                    worn->piecePaint.begin()->second.baseMaterial=0;
+                    check(!core.SaveProjectJson(corrupt,target) && core.LoadProjectJson(target,saved) &&
+                          core.EditEquipped(saved,slot).layers.back().bricks==beforeRefit.layers.back().bricks,
+                          "Invalid underlying palette reference preserves good save");
                     old["schema_version"]="0.8.0";
                     std::ofstream(target)<<old;
                     check(!core.LoadProjectJson(target,saved),"Legacy version rejects extended cells");
@@ -399,6 +425,12 @@ int main() try {
                     auto shifted=outfit;
                     auto right=std::ranges::find(shifted.sockets,"socket_shoulder_r",&NamedSocket::socket_id);
                     right->local_voxel_offset.z+=4;
+                    auto shiftedSeed=seed;
+                    check(core.MoveChest(shiftedSeed,0,&shifted) && core.AttachChest(shifted,seed),"Attach asymmetric paint to shifted sockets");
+                    auto moved=core.EditEquipped(shifted,slot);
+                    check(moved.layers[1].bricks==shiftedSeed.layers[1].bricks &&
+                          BuildLodPreview(moved,LodTier::Lod0_2_5cm).cells==
+                          BuildLodPreview(shiftedSeed,LodTier::Lod0_2_5cm).cells,"Right paint tracks its socket");
                     auto aligned=draft;
                     check(core.MoveChest(aligned,0,&shifted) &&
                           aligned.layers[0].bricks==core.CreatePiece(shifted,slot,3,1).layers[0].bricks,
@@ -483,6 +515,11 @@ int main() try {
                 check(core.SaveProjectJson(combined,target),"Save maximum painted outfit");
                 std::cout<<"Painted 300k save "<<fs::file_size(target)<<" bytes in "
                          <<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<" s\n";
+                std::ifstream compact(target);
+                std::string firstLine;
+                std::getline(compact,firstLine);
+                compact.close();
+                check(firstLine.size()+1==fs::file_size(target),"Large painted outfit uses compact JSON");
                 check(fs::file_size(target)<=64*1024*1024 &&
                       core.LoadProjectJson(target,restored) && restored.equipmentCells()==300000 &&
                       restored.bodyCells()==fresh.bodyCells(),"300k equipped on Hero");

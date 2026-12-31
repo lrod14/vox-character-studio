@@ -375,12 +375,13 @@ class Workstation {
                     } else {
                         int gap=project.clearance+(action.starts_with("gap") ? d : 0);
                         int width=project.widthAdjustment+(action.starts_with("width") ? d : 0);
-                        next=core.CreatePiece(author->project,Slot(controls.slot),gap,width,action=="blank");
-                        next.material_lut=project.material_lut;
+                        if (gap<0 || gap>8 || width< -8 || width>8) return ui.Status("Invalid equipment dimensions.");
                         bool paired=Slot(controls.slot)==Slot::Arms || Slot(controls.slot)==Slot::Legs;
                         if (captureMode ? !captureAcceptRebuild : !desktop::confirmDiscard(window,paired ?
                             L"Rebuild BOTH sides? This replaces sculpt and paint on both sides and resets depth, even when editing one side." :
                             L"Rebuild this piece? This replaces sculpt and paint and resets depth.")) return;
+                        next=core.CreatePiece(author->project,Slot(controls.slot),gap,width,action=="blank");
+                        next.material_lut=project.material_lut;
                     }
                     history.ReplaceDraft(project,std::move(next));
                     refreshSculpt(move ? "Depth adjusted" : "Shell replaced / Undo restores previous edits");

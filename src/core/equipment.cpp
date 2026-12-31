@@ -191,7 +191,7 @@ StudioProject pieceTemplate(const StudioProject& hero,Slot slot,int clearance,in
     return p;
 }
 
-Grid aligned(const StudioProject& hero,const StudioProject& piece,VoxelLayer* worn=nullptr) {
+Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i,PiecePaint>* paint=nullptr) {
     auto slot=StudioCore::PieceSlot(piece);
     for (bool right:{false,true}) {
         if (right && slot!=Slot::Arms) break;
@@ -218,7 +218,7 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,VoxelLayer* wo
         } else {
             auto base=result.find(pos);
             require(base!=result.end() && base->second.bone_id==v.bone_id,"Paint needs a matching rigid sculpt cell.");
-            if (worn) worn->piecePaint.emplace(pos,PiecePaint{base->second.material_id,v.color_jitter,v.bone_id,v.flags});
+            if (paint) paint->emplace(pos,PiecePaint{base->second.material_id,v.color_jitter,v.bone_id,v.flags});
             base->second.material_id=v.material_id;
         }
     }
@@ -468,7 +468,7 @@ bool StudioCore::FitChest(const StudioProject& hero,const StudioProject& piece,S
 bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
     try {
         auto next=hero;
-        VoxelLayer source;
+        std::map<Vec3i,PiecePaint> source;
         auto cells=aligned(hero,piece,&source);
         require(!cells.empty(),"Sculpt a piece first.");
         auto rows=measure(bodyOnly(hero),false);
@@ -484,7 +484,7 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         require(std::ranges::find(next.layers,std::string("Studio ")+def.label,&VoxelLayer::name)==next.layers.end(),"Equipment layer conflict.");
         std::array<uint8_t,256> ids{};
         auto layer=packed(cells,slot,true);
-        layer.piecePaint=std::move(source.piecePaint);
+        layer.piecePaint=std::move(source);
         layer.fit={piece.clearance,piece.widthAdjustment,piece.depthOffset};
         for (auto m:piece.material_lut) {
             int n=255;
