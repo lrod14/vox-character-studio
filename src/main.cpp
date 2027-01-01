@@ -323,7 +323,7 @@ class Workstation {
         refreshSculpt(equip ? "Piece equipped / Undo restores previous outfit" : "Hero restored");
     }
 
-    void dispatch(std::string action) {
+    void dispatch(std::string action,bool captureAcceptRebuild=false) {
         if (action=="library") {
             auto path=desktop::chooseFile(window,false,false,false,true);
             if (path.empty()) return;
@@ -375,6 +375,11 @@ class Workstation {
                     } else {
                         int gap=project.clearance+(action.starts_with("gap") ? d : 0);
                         int width=project.widthAdjustment+(action.starts_with("width") ? d : 0);
+                        if (gap<0 || gap>8 || width< -8 || width>8) return ui.Status("Invalid equipment dimensions.");
+                        bool paired=Slot(controls.slot)==Slot::Arms || Slot(controls.slot)==Slot::Legs;
+                        if (captureMode ? !captureAcceptRebuild : !desktop::confirmDiscard(window,paired ?
+                            L"Rebuild BOTH sides? This replaces sculpt and paint on both sides and resets depth, even when editing one side." :
+                            L"Rebuild this piece? This replaces sculpt and paint and resets depth.")) return;
                         next=core.CreatePiece(author->project,Slot(controls.slot),gap,width,action=="blank");
                         next.material_lut=project.material_lut;
                     }
@@ -711,7 +716,28 @@ public:
                         throw std::runtime_error("Side filter survived a direct draft switch.");
                 }
                 if (option.find(L"isolated")!=std::wstring::npos) dispatch("guide");
-                if (option.find(L"blank")!=std::wstring::npos) dispatch("blank");
+                if (option.find(L"blank")!=std::wstring::npos) dispatch("blank",true);
+                if (captureMode && option==L"--craft3-decline") {
+                    auto shell=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+                    SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,false};
+                    for (int side:{-1,1}) {
+                        auto [pos,v]=*std::ranges::find_if(shell,[&](auto& c){return (c.first.x<0 ? -1 : 1)==side;});
+                        paint.active_material_id=v.material_id==4 ? 2 : 4;
+                        if (!history.Apply(project,{pos,{pos.x,pos.y,pos.z+1}},paint))
+                            throw std::runtime_error("Paired paint fixture failed.");
+                    }
+                    dispatch("leftpiece");
+                    dispatch("depthup");
+                    auto before=project;
+                    auto count=history.UndoCount();
+                    for (auto action:{"refit","blank","gapup","widthdown"}) dispatch(action);
+                    if (project.layers[0].bricks!=before.layers[0].bricks || project.layers[1].bricks!=before.layers[1].bricks ||
+                        project.material_lut!=before.material_lut || project.depthOffset!=before.depthOffset ||
+                        project.clearance!=before.clearance || project.widthAdjustment!=before.widthAdjustment ||
+                        controls.equipmentSide!=1 || count!=history.UndoCount())
+                        throw std::runtime_error("Declined rebuild modified paired edits.");
+                    refreshSculpt("Rebuild cancelled / Both sides preserved");
+                }
                 if (option.find(L"clip")!=std::wstring::npos) for (int i=0;i<6;++i) dispatch("depthup");
                 if (option.find(L"cancel")!=std::wstring::npos) {
                     dispatch("cancelpiece");

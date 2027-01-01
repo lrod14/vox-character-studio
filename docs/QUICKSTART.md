@@ -11,10 +11,10 @@ Run [Studio-Fit.cmd](../Studio-Fit.cmd) to edit the chest in a full outfit. Teal
 ## Make a reusable armor piece
 
 1. Select **Equipment**, choose a slot and select **New fitted draft**. To change a worn piece, use **Edit**.
-2. Check **Front**, **Side** and **Back** with **Ghost Hero + gear** on. Adjust **Clearance** and **Width** before detailing. Both rebuild the shell, including both sides of paired gear. Undo restores the previous draft. **Depth offset** moves the existing piece.
+2. Check **Front**, **Side** and **Back** with **Ghost Hero + gear** on. Adjust **Clearance** and **Width** before detailing. **Clearance**, **Width**, **Fitted shell** and **Blank seed** ask before replacing sculpt and paint and resetting depth. This affects both sides even with a side selected. Choose **No** to keep the draft or use Undo after confirming. **Depth offset** moves the existing piece.
 3. Sculpt and paint at LOD 0. Hold **Alt** while dragging to orbit without drawing. Switch off **Ghost Hero + gear** to inspect the piece alone. For paired gear choose a side to edit independently.
 4. **Save piece** writes a reusable JSON file. **Equipment library** opens the file picker, starting in Documents/Voxel Character Studio/Equipment by default. Choose **Return without equipping** to leave the outfit unchanged.
-5. To wear the draft, resolve red body clipping and check the projected outfit count. Select **Equip on Hero** or **Replace on Hero**, then **Save project**. Keep the separate piece file if you want the original sculpt and paint layers. The outfit stores the composed finish.
+5. To wear the draft, resolve red body clipping and check the projected outfit count. Select **Equip on Hero** or **Replace on Hero**, then **Save project**. Reopen the outfit, choose the slot and select **Edit**. Erase paint to reveal the sculpt material. New outfits use JSON 0.8.3. Older composed outfits open with the visible finish as sculpt and an empty paint layer. Save a separate piece for reuse across Heroes.
 
 The Hero body has a 125,000-cell limit. All worn items together share another 300,000 cells. Replacing a piece subtracts the previous piece from the projected count. A piece has up to 32 material IDs. The whole project shares 255, including unused palette entries.
 

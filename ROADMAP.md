@@ -25,6 +25,8 @@ Craft reusable pieces independently from the Hero. Start with chest fitting, scu
 
 In v0.8.2, inspect a Hero draft against visible worn gear. Shared cells are advisory. Body clipping still blocks equip. See the [feature review and implementation plan](docs/FEATURE-REVIEW.md).
 
+In v0.8.3, preserve equipment paint through outfit edits and confirm destructive shell rebuilds.
+
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
 2. Reach four-LOD and export parity with an explicit scale-aware runtime format.

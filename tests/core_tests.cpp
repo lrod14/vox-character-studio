@@ -348,6 +348,73 @@ int main() try {
                     check(edits.Apply(seed,hit,brush) && seed.layers.back().bricks.size()==2,"Mirror paired paint");
                 }
                 if (slot==Slot::Arms) {
+                    auto paired=outfit;
+                    auto unpainted=seed;
+                    unpainted.layers.back().bricks.clear();
+                    auto original=BuildLodPreview(unpainted,LodTier::Lod0_2_5cm).cells;
+                    brush.symmetry_x=false;
+                    brush.active_material_id=4;
+                    check(edits.Apply(seed,hit,brush),"Independent right arm paint");
+                    auto base=BuildLodPreview(seed,LodTier::Lod0_2_5cm).cells;
+                    CommandHistory wear;
+                    check(wear.WearChest(core,paired,seed) && wear.Undo(paired) && wear.Redo(paired) &&
+                          core.SaveProjectJson(paired,target) && core.LoadProjectJson(target,saved),"Paired paint through equip and reload");
+                    auto opened=core.EditEquipped(saved,slot);
+                    check(opened.layers.back().bricks.size()==2 &&
+                          BuildLodPreview(opened,LodTier::Lod0_2_5cm).cells==base,"Restore asymmetric finishes");
+                    auto beforeRefit=opened;
+                    CommandHistory restore;
+                    restore.ReplaceDraft(opened,core.CreatePiece(saved,slot,4,2));
+                    check(restore.Undo(opened) && opened.clearance==seed.clearance &&
+                          opened.layers.back().bricks==beforeRefit.layers.back().bricks &&
+                          opened.layers.front().bricks==beforeRefit.layers.front().bricks,"Undo paired refit");
+                    brush.active_tool=SculptTool::Erase;
+                    check(restore.Apply(opened,hit,brush) && restore.Undo(opened) &&
+                          BuildLodPreview(opened,LodTier::Lod0_2_5cm).cells==base && restore.Redo(opened),"Undo paint erasure");
+                    auto one=BuildLodPreview(opened,LodTier::Lod0_2_5cm).cells;
+                    base[pos]=original.at(pos);
+                    check(one==base,"Erase only one side, exposing original sculpt");
+                    brush.symmetry_x=true;
+                    check(restore.Apply(opened,hit,brush) &&
+                          BuildLodPreview(opened,LodTier::Lod0_2_5cm).cells==original,"Erase both painted sides");
+                    auto old=nlohmann::json::parse(std::ifstream(target));
+                    check(old["schema_version"]=="0.8.3","Editable outfit version");
+                    // A material used once on the surface can also be hidden under paint.
+                    auto unique=paired;
+                    auto& arm=*std::ranges::find_if(unique.layers,[](auto& l){return !l.piecePaint.empty();});
+                    arm.piecePaint.at(pos).baseMaterial=arm.palette[3];
+                    auto paletteSize=arm.palette.size();
+                    check(core.MaterialAt(unique,pos,true)>=0 && arm.palette.size()==paletteSize+1 &&
+                          arm.piecePaint.at(pos).baseMaterial==arm.palette[3],"Isolation preserves hidden sculpt material");
+                    auto full=seed;
+                    while (full.material_lut.size()<32) {
+                        auto extra=full.material_lut.front();
+                        extra.id=uint8_t(full.material_lut.size()+1);
+                        full.material_lut.push_back(extra);
+                    }
+                    auto capped=outfit;
+                    check(core.AttachChest(capped,full),"Equip full palette");
+                    auto& cappedArm=*std::ranges::find_if(capped.layers,[](auto& l){return !l.piecePaint.empty();});
+                    cappedArm.piecePaint.at(pos).baseMaterial=cappedArm.palette[3];
+                    auto size=capped.material_lut.size();
+                    check(core.MaterialAt(capped,pos,true)<0 && capped.material_lut.size()==size &&
+                          cappedArm.palette.size()==32,"Reject 33rd worn material atomically");
+                    auto corrupt=paired;
+                    auto worn=std::ranges::find_if(corrupt.layers,[](auto& l){return !l.piecePaint.empty();});
+                    worn->piecePaint.begin()->second.baseMaterial=0;
+                    check(!core.SaveProjectJson(corrupt,target) && core.LoadProjectJson(target,saved) &&
+                          core.EditEquipped(saved,slot).layers.back().bricks==beforeRefit.layers.back().bricks,
+                          "Invalid underlying palette reference preserves good save");
+                    old["schema_version"]="0.8.0";
+                    std::ofstream(target)<<old;
+                    check(!core.LoadProjectJson(target,saved),"Legacy version rejects extended cells");
+                    for (auto& l:old["layers"]) for (auto& b:l["bricks"]) for (auto& c:b["cells"])
+                        if (c.size()==9) c.erase(c.begin()+5,c.end());
+                    std::ofstream(target)<<old;
+                    check(core.LoadProjectJson(target,saved),"Legacy composed outfit");
+                    opened=core.EditEquipped(saved,slot);
+                    check(opened.layers.back().bricks.empty() && BuildLodPreview(opened,LodTier::Lod0_2_5cm).cells==
+                          BuildLodPreview(seed,LodTier::Lod0_2_5cm).cells,"Legacy finish becomes sculpt");
                     auto arms=draft;
                     std::reverse(arms.sockets.begin(),arms.sockets.end());
                     check(core.PieceSlot(arms)==slot && core.ValidateRig(arms).IsRigValid(),"Unordered shoulders");
@@ -358,6 +425,12 @@ int main() try {
                     auto shifted=outfit;
                     auto right=std::ranges::find(shifted.sockets,"socket_shoulder_r",&NamedSocket::socket_id);
                     right->local_voxel_offset.z+=4;
+                    auto shiftedSeed=seed;
+                    check(core.MoveChest(shiftedSeed,0,&shifted) && core.AttachChest(shifted,seed),"Attach asymmetric paint to shifted sockets");
+                    auto moved=core.EditEquipped(shifted,slot);
+                    check(moved.layers[1].bricks==shiftedSeed.layers[1].bricks &&
+                          BuildLodPreview(moved,LodTier::Lod0_2_5cm).cells==
+                          BuildLodPreview(shiftedSeed,LodTier::Lod0_2_5cm).cells,"Right paint tracks its socket");
                     auto aligned=draft;
                     check(core.MoveChest(aligned,0,&shifted) &&
                           aligned.layers[0].bricks==core.CreatePiece(shifted,slot,3,1).layers[0].bricks,
@@ -424,15 +497,38 @@ int main() try {
                 StudioProject restored;
                 check(core.SaveProjectJson(large,target) && core.LoadProjectJson(target,restored) &&
                       restored.bodyCells()==300000 && restored.shellBudget()==300000,"300k equipment save");
+                auto oversized=plain;
+                oversized.material_lut.front().display_name.assign(64*1024*1024,'X');
+                check(!core.SaveProjectJson(oversized,target) && core.LastError().find("64 MiB")!=std::string::npos &&
+                      core.LoadProjectJson(target,restored) && restored.bodyCells()==300000,"Oversize save preserves previous file");
+                oversized={};
                 auto pieceReport=core.ValidateRig(restored);
                 check(pieceReport.equipment_voxels==300000 && pieceReport.IsRigValid(),"Standalone equipment rig");
                 auto combined=fresh;
                 check(core.Equip(combined,Slot::Head,1) && !core.AttachChest(combined,restored) &&
                       core.Equipped(combined,Slot::Head)==1 && core.Equipped(combined,Slot::Chest)==0 &&
                       core.Equip(combined,Slot::Head,0),"Reject combined overflow without replacing existing gear");
-                check(core.AttachChest(combined,restored) && core.SaveProjectJson(combined,target) &&
+                restored.layers.back().bricks=restored.layers.front().bricks;
+                for (auto& b:restored.layers.back().bricks) for (auto& v:b.voxels) if (v.material_id) v.material_id=4;
+                check(core.AttachChest(combined,restored),"Attach 300k painted cells");
+                auto start=std::chrono::steady_clock::now();
+                check(core.SaveProjectJson(combined,target),"Save maximum painted outfit");
+                std::cout<<"Painted 300k save "<<fs::file_size(target)<<" bytes in "
+                         <<std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()<<" s\n";
+                std::ifstream compact(target);
+                std::string firstLine;
+                std::getline(compact,firstLine);
+                compact.close();
+                check(firstLine.size()+1==fs::file_size(target),"Large painted outfit uses compact JSON");
+                check(fs::file_size(target)<=64*1024*1024 &&
                       core.LoadProjectJson(target,restored) && restored.equipmentCells()==300000 &&
                       restored.bodyCells()==fresh.bodyCells(),"300k equipped on Hero");
+                auto painted=core.EditEquipped(restored,Slot::Chest);
+                std::ranges::sort(painted.layers.front().bricks,{},&SparseBrick8x8x8::brick_coord);
+                auto expected=bricks;
+                std::ranges::sort(expected,{},&SparseBrick8x8x8::brick_coord);
+                check(painted.layers.front().bricks==expected &&
+                      painted.layers.back().bricks.size()==bricks.size(),"Maximum painted outfit editable");
                 auto fullReport=core.ValidateRig(restored);
                 check(fullReport.equipment_voxels==300000 && fullReport.IsRigValid(),"Combined equipment rig");
                 auto snapshot=nlohmann::json::parse(std::ifstream(target));

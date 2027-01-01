@@ -191,7 +191,7 @@ StudioProject pieceTemplate(const StudioProject& hero,Slot slot,int clearance,in
     return p;
 }
 
-Grid aligned(const StudioProject& hero,const StudioProject& piece) {
+Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i,PiecePaint>* paint=nullptr) {
     auto slot=StudioCore::PieceSlot(piece);
     for (bool right:{false,true}) {
         if (right && slot!=Slot::Arms) break;
@@ -208,8 +208,20 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece) {
     require(piece.layers[0].cuts.empty() && piece.layers[1].visible && !piece.layers[1].locked,
             "Expected visible piece paint and an unmasked shell.");
     Grid result;
-    for (auto& [pos,v]:BuildLodPreview(piece,LodTier::Lod0_2_5cm).cells)
-        result[translate(pos,v.bone_id,slot,piece,hero)]=v;
+    for (auto& layer:piece.layers) for (auto& b:layer.bricks) for (int i=0;i<512;++i) {
+        auto v=b.voxels[i];
+        if (!v.material_id) continue;
+        auto [x,y,z]=b.brick_coord;
+        auto pos=translate({8*x+i%8,8*y+i/8%8,8*z+i/64},v.bone_id,slot,piece,hero);
+        if (layer.kind==VoxelLayerKind::CustomSculpt) {
+            require(result.emplace(pos,v).second,"Socket placement overlaps another sculpt cell.");
+        } else {
+            auto base=result.find(pos);
+            require(base!=result.end() && base->second.bone_id==v.bone_id,"Paint needs a matching rigid sculpt cell.");
+            if (paint) paint->emplace(pos,PiecePaint{base->second.material_id,v.color_jitter,v.bone_id,v.flags});
+            base->second.material_id=v.material_id;
+        }
+    }
     require(result.size()<=kEquipmentBudget,"Piece exceeds equipment capacity.");
     return result;
 }
@@ -260,7 +272,21 @@ StudioProject StudioCore::EditEquipped(const StudioProject& hero,Slot slot) {
         else p.material_lut.push_back(copy);
     }
     p.layers.front().bricks=it->bricks;
-    for (auto& b:p.layers.front().bricks) for (auto& v:b.voxels) v.material_id=local[v.material_id];
+    Grid paint;
+    for (auto& b:p.layers.front().bricks) for (int i=0;i<512;++i) {
+        auto& v=b.voxels[i];
+        if (!v.material_id) continue;
+        auto [x,y,z]=b.brick_coord;
+        Vec3i pos{8*x+i%8,8*y+i/8%8,8*z+i/64};
+        if (auto found=it->piecePaint.find(pos);found!=it->piecePaint.end()) {
+            auto source=found->second;
+            paint[pos]={local[v.material_id],source.jitter,source.bone,source.flags};
+            v.material_id=source.baseMaterial;
+        }
+        require(local[v.material_id],"Missing sculpt material.");
+        v.material_id=local[v.material_id];
+    }
+    p.layers.back().bricks=packed(paint,slot).bricks;
     p.integrity.total_shell_voxels=0;
     for (auto& b:it->bricks) p.integrity.total_shell_voxels+=b.occupied_count;
     return p;
@@ -442,7 +468,8 @@ bool StudioCore::FitChest(const StudioProject& hero,const StudioProject& piece,S
 bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
     try {
         auto next=hero;
-        auto cells=aligned(hero,piece);
+        std::map<Vec3i,PiecePaint> source;
+        auto cells=aligned(hero,piece,&source);
         require(!cells.empty(),"Sculpt a piece first.");
         auto rows=measure(bodyOnly(hero),false);
         for (auto& [pos,v]:cells)
@@ -457,6 +484,7 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         require(std::ranges::find(next.layers,std::string("Studio ")+def.label,&VoxelLayer::name)==next.layers.end(),"Equipment layer conflict.");
         std::array<uint8_t,256> ids{};
         auto layer=packed(cells,slot,true);
+        layer.piecePaint=std::move(source);
         layer.fit={piece.clearance,piece.widthAdjustment,piece.depthOffset};
         for (auto m:piece.material_lut) {
             int n=255;
@@ -471,6 +499,10 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         for (auto& b:layer.bricks) for (auto& v:b.voxels) if (v.material_id) {
             require(ids[v.material_id],"Unknown piece material.");
             v.material_id=ids[v.material_id];
+        }
+        for (auto& [pos,paint]:layer.piecePaint) {
+            require(ids[paint.baseMaterial],"Unknown underlying sculpt material.");
+            paint.baseMaterial=ids[paint.baseMaterial];
         }
         next.layers.insert(next.layers.begin()+index,std::move(layer));
         if (slot==Slot::Hair && std::ranges::find(next.sockets,def.socket,&NamedSocket::socket_id)==next.sockets.end())

@@ -37,8 +37,10 @@ void removePartLayer(StudioProject& p, std::vector<VoxelLayer>::iterator layer) 
         for (auto v:b.voxels) orphan[v.material_id]=true;
     }
     p.layers.erase(layer);
-    for (auto& remaining:p.layers) for (auto& b:remaining.bricks)
-        for (auto v:b.voxels) orphan[v.material_id]=false;
+    for (auto& remaining:p.layers) {
+        for (auto id:remaining.palette) orphan[id]=false;
+        for (auto& b:remaining.bricks) for (auto v:b.voxels) orphan[v.material_id]=false;
+    }
     std::erase_if(p.material_lut,[&](const auto& m) {
         return orphan[m.id] && m.key=="voxel_"+std::to_string(m.id);
     });
@@ -195,6 +197,8 @@ int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
                 int references=0;
                 for (auto& l:p.layers) for (auto& brick:l.bricks)
                     for (auto cellValue:brick.voxels) references+=cellValue.material_id==it->id;
+                for (auto& l:p.layers) for (auto& [pos,source]:l.piecePaint)
+                    references+=source.baseMaterial==it->id;
                 if (references==1) return int(it-p.material_lut.begin());
             }
             std::array<bool,256> used{};
@@ -204,6 +208,13 @@ int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
             if (id<=11) {
                 last_error="No free material IDs outside the built-in palette.";
                 return -1;
+            }
+            if (!paint && !layer.palette.empty()) {
+                if (layer.palette.size()>=32) {
+                    last_error="This equipment piece already has 32 materials.";
+                    return -1;
+                }
+                layer.palette.push_back(uint8_t(id));
             }
             auto copy=*it;
             copy.id=uint8_t(id);
