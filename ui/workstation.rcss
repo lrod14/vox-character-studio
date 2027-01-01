@@ -1,3 +1,21 @@
+.desktop, .browser { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.browser { pointer-events: auto; background-color: #06112418; }
+.browser .panel { top: 5%; padding: 18dp; background-color: #101827fa; }
+.browser .shelf { left: 2%; width: 328dp; }
+.browser .review { right: 2%; width: 242dp; line-height: 22dp; }
+.review .set.primary { color: #071a30; }
+.review .alert { max-height: 68dp; overflow: auto; }
+.caption div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.review .muted { margin-top: 14dp; }
+.review .set { margin-top: 12dp; }
+.shelf .naming input { width: 180dp; }
+.shelf .row { margin-bottom: 6dp; }
+.shelf .sources { margin: 14dp 0 0; justify-content: space-between; }
+.shelf .card { width: 100%; box-sizing: border-box; padding: 4dp; height: 92dp; margin-top: 6dp; background-color: #182941; justify-content: flex-start; }
+.shelf .card:hover { background-color: #295173; }
+.card img { width: 82dp; height: 82dp; background-color: #0c1627; border-radius: 6dp; }
+.caption { margin-left: 10dp; width: 218dp; overflow: hidden; font-size: 12dp; line-height: 21dp; font-weight: normal; }
+.cardname { font-size: 15dp; font-weight: bold; color: #94dcff; }
 body {
     font-family: Studio;
     font-size: 14dp;

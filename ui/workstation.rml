@@ -4,6 +4,7 @@
     <link type="text/rcss" href="workstation.rcss"/>
 </head>
 <body data-model="studio">
+    <div data-if="!browsing" class="desktop">
     <div class="header row">
         <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
         <div class="brand">Voxel Character Studio</div>
@@ -149,6 +150,10 @@
         </div>
         <div data-if="panel == 1">
         <div class="name">{{title}}</div>
+        <div class="row naming" data-if="craft">
+            <input id="assetname" type="text" maxlength="64" data-value="assettext"/>
+            <button data-event-click="action('assetname')"><span>Rename</span></button>
+        </div>
         <div class="muted">{{source}}</div>
         <div class="rule"/>
         <div class="pair row"><span>Height</span><b>{{meters}}</b></div>
@@ -163,10 +168,10 @@
         <div class="rule"/>
         <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
         <div class="row palette">
-            <div class="chip" data-for="swatch : swatches" data-style-background-color="swatch"><span/></div>
+            <div class="chip" data-for="swatch : swatches" data-if="it_index &lt; materials" data-style-background-color="swatch"><span/></div>
             <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
         </div>
-        <div class="muted tips" data-if="hero">Save Hero as JSON. .vox import and WOLC v1 export use Classic.</div>
+        <div class="muted tips" data-if="hero">Save Hero as JSON. Use Equipment library for native VOX. WOLC v1 requires Classic.</div>
         </div>
         <div class="meridian" data-if="panel == 0 &amp;&amp; hero">
             <b>Hero assembly</b>
@@ -410,6 +415,45 @@
         <div class="dot"/><span>{{status}}</span><div class="spring"/>
         <div class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</div><div class="vr"/>
         <div>LOD {{lod}} · {{spacing}}</div><div class="vr"/><div>{{framestats}}</div>
+    </div>
+    </div>
+    <div class="browser" data-if="browsing">
+        <div class="shelf panel">
+            <div class="row"><div class="brand">Equipment library</div><div class="spring"/><button data-event-click="action('libclose')"><span>Close</span></button></div>
+            <div class="row naming"><input id="query" type="text" maxlength="64" data-value="query"/><button data-event-click="action('libsearch')"><span>Search</span></button><button data-event-click="action('libclear')"><span>Clear</span></button></div>
+            <div class="row"><button data-event-click="action('libprevslot')"><span>&lt;</span></button><b>{{filterlabel}}</b><button data-event-click="action('libnextslot')"><span>&gt;</span></button><div class="spring"/><button data-event-click="action('librefresh')"><span>Refresh</span></button></div>
+            <div class="row"><span class="dim">{{summary}}</span><div class="spring"/><button data-event-click="action('libprev')"><span>Prev</span></button><button data-event-click="action('libnext')"><span>Next</span></button></div>
+            <button class="card" data-for="item : cards" data-event-click="action('libpick',it_index)">
+                <img data-attr-src="item.image"/>
+                <div class="caption"><div class="cardname">{{item.name}}</div><div class="dim">{{item.filename}}</div><div>{{item.metadata}}</div></div>
+            </button>
+            <div class="muted" data-if="cards.size == 0">No matches. Browse a saved piece or import a VOX model.</div>
+            <div class="row sources"><button data-event-click="action('libfile')"><span>Browse JSON</span></button><button class="primary" data-event-click="action('libvox')"><span>Import VOX</span></button></div>
+        </div>
+        <div class="review panel">
+            <div class="muted">{{importing ? 'NATIVE VOX' : 'HERO PREVIEW'}}</div>
+            <div class="name">{{piecetitle}}</div>
+            <div class="rule"/>
+            <div class="muted">Target socket</div>
+            <div>{{mount}}</div>
+            <div data-if="!selectedpiece">Choose a piece to check fit or import VOX at this socket. Change the target in Assembly.</div>
+            <div data-if="selectedpiece">
+                <div class="muted">Width x height x depth</div><div>{{dimensions}}</div>
+                <div class="muted">Native grid</div><div>1 cell = 5.678 mm</div>
+                <div>{{orientation}}</div>
+                <div data-if="importing">
+                    <button class="set" data-event-click="action('libturn')"><span>Rotate VOX +90&#176;</span></button>
+                    <div class="row"><button data-event-click="action('libin')"><span>-5</span></button><span>{{depthlabel}}</span><button data-event-click="action('libout')"><span>+5</span></button></div>
+                </div>
+                <div class="rule"/>
+                <div>{{fitmessage}}</div>
+                <div class="muted">Cyan socket / red body clips</div>
+                <div class="row"><button data-event-click="action('libfront')"><span>Front</span></button><button data-event-click="action('libside')"><span>Side</span></button><button data-event-click="action('librear')"><span>Rear</span></button></div>
+                <button class="set primary" data-event-click="action('libaccept')"><span>{{importing ? 'Confirm import' : 'Open in Craft'}}</span></button>
+                <button class="set" data-event-click="action('libcancel')"><span>Cancel preview</span></button>
+            </div>
+            <div class="alert">{{notice}}</div>
+        </div>
     </div>
 </body>
 </rml>

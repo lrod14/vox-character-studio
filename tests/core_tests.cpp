@@ -1,4 +1,5 @@
 #include "voxel_character_studio.hpp"
+#include "../src/capture_weapon.hpp"
 #include "../src/stroke_path.hpp"
 #include <algorithm>
 #include <nlohmann/json.hpp>
@@ -56,6 +57,51 @@ std::string fixture(int root=0,int rotation=4) {
                   chunk("RGBA",colors) + nodes +
                   chunk("MATL",word(2)+word(1)+str("_rough")+str("0.2"));
     return "VOX " + word(150) + "MAIN" + word(0) + word(int(chunks.size())) + chunks;
+}
+
+void libraryTests(StudioCore& core,const fs::path& temp) {
+    auto hero=core.CreateHeroProject();
+    auto file=(temp/"Beacon.vox").string(), json=(temp/"weapon.json").string();
+    std::ofstream(file,std::ios::binary)<<fixture();
+    auto p=core.ImportPieceVox(hero,Slot::MainHand,file);
+    auto pivot=RigPivot(14,317), offset=p.sockets.front().local_voxel_offset;
+    auto grid=unpack(p);
+    Vec3i a{pivot.x+offset.x-1,pivot.y+offset.y-5,pivot.z+offset.z+1};
+    check(grid.at(a).bone_id==14 && grid.at({a.x+2,a.y+39,a.z-3}).bone_id==14 &&
+          p.material_lut[1].roughness==.2f,"Native axes, socket, color and rigid hand");
+    std::ofstream(file,std::ios::binary)<<fixtures::weaponVox();
+    p=core.ImportPieceVox(hero,Slot::MainHand,file);
+    check(p.asset_name=="Beacon" && p.voxelMeters()==kHeroVoxelMeters,"Native weapon name and scale");
+    check(core.MovePiece(p,{-2,3,20}),core.LastError());
+    auto expected=unpack(p);
+    StudioProject loaded;
+    check(core.SaveProjectJson(p,json) && core.LoadProjectJson(json,loaded) && unpack(loaded)==expected,
+          "Weapon placement survives reload");
+    CommandHistory history;
+    check(history.WearChest(core,hero,loaded),core.LastError());
+    check(core.SaveProjectJson(hero,json) && core.LoadProjectJson(json,loaded),core.LastError());
+    auto edit=core.EditEquipped(loaded,Slot::MainHand);
+    check(edit.offsets==p.offsets && unpack(edit)==expected && edit.asset_name=="Beacon","Named outfit edit baked once");
+    check(history.Undo(hero) && !hero.equipmentStorage() && history.Redo(hero),"Weapon equip undo");
+    auto reject=[&](std::string bytes) {
+        std::ofstream(file,std::ios::binary)<<bytes;
+        bool failed=false;
+        try { p=core.ImportPieceVox(hero,Slot::MainHand,file); }
+        catch (const std::exception&) { failed=true; }
+        check(failed && unpack(p)==expected && unpack(core.EditEquipped(hero,Slot::MainHand))==expected,
+              "Rejected VOX changed draft or worn item");
+    };
+    reject(fixture().substr(0,78));
+    for (int count:{33,300001}) {
+        std::string data;
+        for (int i=0;i<count;++i)
+            data+=std::string{char(i%100),char(i/100%100),char(i/10000),char(count==33 ? i+1 : 1)};
+        auto chunks=chunk("SIZE",word(100)+word(100)+word(100))+chunk("XYZI",word(count)+data);
+        reject("VOX "+word(150)+"MAIN"+word(0)+word(int(chunks.size()))+chunks);
+    }
+    fs::remove(file);
+    fs::remove(json);
+    std::cout<<"Native VOX weapon, placement, named outfit, undo and invalid import rollback passed.\n";
 }
 
 void bodyFitTests(StudioCore& core) {
@@ -475,6 +521,7 @@ int main() try {
 
     auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(temp);
+    libraryTests(core,temp);
     bodyFitTests(core);
     placementTests(core,temp);
     inspectionTests(core,temp);

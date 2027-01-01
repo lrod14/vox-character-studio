@@ -39,6 +39,8 @@ In v0.8.8, inspect rigid bindings, sockets, joint bounds, elbow bridges and loos
 
 In v0.8.9, distinguish exterior passages from sealed rest-pose interiors. Move and reset socket placement on X, Y and Z, independently for paired armor. Keep overlapping gear advisory and preserve offsets across draft and outfit saves.
 
+In v0.8.10, name and browse reusable equipment, compare geometry thumbnails and preview fit. Confirm native Hero VOX orientation, dimensions and socket placement before opening a draft. See the [library workflow](docs/QUICKSTART.md#find-and-preview-a-saved-piece).
+
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
 2. Reach four-LOD and export parity with an explicit scale-aware runtime format.

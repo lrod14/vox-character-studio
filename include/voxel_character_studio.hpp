@@ -313,6 +313,7 @@ class CommandHistory {
     void Commit(StudioProject&,std::unique_ptr<IStudioCommand>);
 public:
     bool Dirty() const { return dirty; }
+    void MarkUnsaved() { dirty=true; }
     void MarkSaved() { dirty=false; }
     static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
     static std::vector<Vec3i> PreviewStroke(const StudioProject&,std::span<const CellHit>,
@@ -410,6 +411,7 @@ public:
     bool SetHeadItem(StudioProject& project, HeadItem item);
     StudioProject CreateHeroProject();
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
+    StudioProject ImportPieceVox(const StudioProject&,Slot,const std::string&,int yawTurns=0);
     bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);
     bool ExportLayerJson(const StudioProject&, size_t index, size_t socket, const std::string& path) const;
     bool ExportPair(const StudioProject&, const std::string& wolchar_path) const;

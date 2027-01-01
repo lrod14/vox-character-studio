@@ -23,8 +23,23 @@ In Craft choose **View** for five lighting setups, bloom, edges and **LOD 0-3** 
 1. Select **Equipment**, choose a slot and select **New fitted draft**. To change a worn piece, use **Edit**.
 2. Check **Front**, **Side** and **Back** with **Ghost Hero + gear** on. Adjust **Clearance** and **Width** before detailing. **Clearance**, **Width**, **Fitted shell** and **Blank seed** ask before replacing sculpt and paint and resetting XYZ placement. This affects both sides even with a side selected. Choose **No** to keep the draft or use Undo after confirming.
 3. Sculpt and paint at LOD 0. Hold **Alt** while dragging to orbit without drawing. Switch off **Ghost Hero + gear** to inspect the piece alone. For paired gear choose a side to edit independently.
-4. **Save piece** writes a reusable JSON file. **Equipment library** opens the file picker, starting in Documents/Voxel Character Studio/Equipment by default. Choose **Return without equipping** to leave the outfit unchanged.
-5. To wear the draft, resolve red body clipping and check the projected outfit count. Select **Equip on Hero** or **Replace on Hero**, then **Save project**. Reopen the outfit, choose the slot and select **Edit**. Erase paint to reveal the sculpt material. XYZ or independent side placement uses JSON 0.8.9, which older builds cannot open. Without these offsets, layered outfits use 0.8.7 and simple outfits use 0.8.3. Older composed outfits open with the visible finish as sculpt and an empty paint layer. Save a separate piece for reuse across Heroes.
+4. **Info → Rename** sets the piece name (up to 64 UTF-8 bytes). Press Enter to apply or Escape to cancel. **Save piece** writes reusable JSON. Save under Documents/Voxel Character Studio/Equipment to appear in the library. Choose **Return without equipping** to leave the outfit unchanged.
+5. To wear the draft, resolve red body clipping and check the projected outfit count. Select **Equip on Hero** or **Replace on Hero**, then **Save project**. Reopen the outfit, choose the slot and select **Edit**. Erase paint to reveal the sculpt material. XYZ or independent side placement uses JSON 0.8.9, which older builds cannot open. Without these offsets, layered outfits and outfits wearing custom-named pieces use 0.8.7. Simple outfits use 0.8.3. A standalone piece with only a name change can still use 0.8.0. Older composed outfits open with the visible finish as sculpt and an empty paint layer. Save a separate piece for reuse across Heroes.
+
+### Find and preview a saved piece
+
+In Hero **Equipment**, open **Equipment library**. The arrows cycle through all slots and individual slots. Enter an asset name or filename and press Enter or **Search**. **Clear** resets both filters. Compare the visible geometry, colors, filenames and counts on the cards. Use **Prev** and **Next** for additional pages. **Refresh** rescans the folder. **Browse JSON** previews a piece from another folder.
+
+Select a card to see the piece against the current Hero with its actual saved placement. **Open in Craft** loads the previewed draft. **Cancel preview** returns to browsing. **Close** leaves the Hero unchanged. The library reads the top level of the folder synchronously, so large collections may take time to open.
+
+### Import a weapon at Hero scale
+
+1. Choose **Main hand** in Assembly, then **Equipment library → Import VOX**. The Assembly slot sets the import target. The library filter only changes the list.
+2. Studio converts the first visible pose from Z-up to Y-up (X, Z, −Y). Every source cell occupies one 5.678 mm Hero cell. Check the occupied width, height and depth in millimeters. The main hand grips an upright weapon one eighth of the way up from its base. Other slots center the model at the rest socket. Paired shoulders center across X = 0.
+3. Check the cyan **socket_hand_main** marker, inspect Front, Side and Rear, rotate in 90° steps around Y and adjust Z in five-cell steps. **Confirm import** starts an unsaved Craft draft. Fine-tune XYZ in Fit. Red body clips block equip. Closing the preview discards the import.
+4. Save the piece or equip it and save the outfit. Keep the model within the slot bounds, 32 used colors and the remaining shared equipment and palette limits. **Ctrl+I** and VOX drag/drop retain the Classic import workflow.
+
+[Hidden running OpenGL capture of two helmets](library.png) and [native weapon preview](library-weapon.png).
 
 ### Adjust placement without rebuilding
 
