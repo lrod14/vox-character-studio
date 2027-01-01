@@ -104,10 +104,16 @@ class Viewport final : public WorkstationViewport {
     bool subtract{};
     int width = 1, height = 1;
     std::array<std::optional<CellVolume>,kStandardRigJointCount> boneBounds;
-    std::vector<Vec3i> joints,sockets;
+    struct PoseDisplay {
+        std::vector<Vec3i> joints,sockets;
+        std::array<glm::vec4,kStandardRigJointCount> rigid{};
+    };
+    PoseDisplay primary,combat;
+    const PoseDisplay& display() const {
+        return posed && state.pose==ViewportPose::Combat ? combat : primary;
+    }
     float nativeSize{};
     bool piece{},posed{};
-    std::array<glm::vec4,kStandardRigJointCount> rigid{};
     float cellSize=kBaseVoxelSizeMeters;
     float bodyHeight = 1.75f, frameHeight = 1.75f;
     StudioViewportState state;
@@ -145,7 +151,7 @@ class Viewport final : public WorkstationViewport {
         glUseProgram(id);
         matrix(id,"viewProj",transform);
         glProgramUniform1i(id,glGetUniformLocation(id,"posed"),posed);
-        if (posed) glProgramUniform4fv(id,glGetUniformLocation(id,"rigid[0]"),GLsizei(rigid.size()),glm::value_ptr(rigid[0]));
+        if (posed) glProgramUniform4fv(id,glGetUniformLocation(id,"rigid[0]"),GLsizei(display().rigid.size()),glm::value_ptr(display().rigid[0]));
         glProgramUniform1f(id,glGetUniformLocation(id,"voxelSize"),frameHeight/70);
         glProgramUniform1f(id,glGetUniformLocation(id,"characterSize"),cellSize);
         glBindVertexArray(vao);
@@ -240,7 +246,7 @@ public:
     }
     void SetCamera(const CameraOrbitState& c) override { orbit = c; updateCamera(); }
     void SetViewportState(const StudioViewportState& s) override {
-        bool changed = s.environment != state.environment ||
+        bool changed = (posed && s.pose!=state.pose) || s.environment != state.environment ||
                        s.lightYawDegrees != state.lightYawDegrees || s.lightLift != state.lightLift;
         state = s;
         if (changed) updateShadow();
@@ -351,25 +357,31 @@ public:
         nativeSize=p.voxelMeters();
         piece=p.isPiece();
         boneBounds={};
-        joints.clear();
-        sockets.clear();
         posed=p.grid==GridProfile::Hero && !piece && (stance==ViewportPose::Walk || stance==ViewportPose::Combat);
+        state.pose=stance;
         if (posed) AddInspectionCaps(preview);
-        auto pose=posed ? InspectHeroPose(preview,stance) : HeroPose{};
-        auto marker=[&](uint8_t i,Vec3i offset) {
-            auto [x,y,z]=RigPivot(i,p.height_voxels);
-            if (!posed) return Vec3i{x+offset.x,y+offset.y,z+offset.z};
-            auto point=pose[i].Apply({float(x+offset.x),float(y+offset.y),float(z+offset.z)});
-            return Vec3i{int(std::round(point.x)),int(std::round(point.y)),int(std::round(point.z))};
+        // Walk and Combat share the same capped geometry. Cache both sets
+        // of grounded transforms and markers until the next voxel upload.
+        auto prepare=[&](PoseDisplay& out,const HeroPose& pose) {
+            out.joints.clear();
+            out.sockets.clear();
+            auto marker=[&](uint8_t i,Vec3i offset) {
+                auto [x,y,z]=RigPivot(i,p.height_voxels);
+                if (!posed) return Vec3i{x+offset.x,y+offset.y,z+offset.z};
+                auto point=pose[i].Apply({float(x+offset.x),float(y+offset.y),float(z+offset.z)});
+                return Vec3i{int(std::round(point.x)),int(std::round(point.y)),int(std::round(point.z))};
+            };
+            for (uint8_t i=0;i<kStandardRigJointCount;++i) {
+                out.joints.push_back(marker(i,{}));
+                auto& t=pose[i];
+                out.rigid[i]={t.cosine,t.sine,t.translation.y*nativeSize,t.translation.z*nativeSize};
+            }
+            for (auto& s:p.sockets) if (s.parent_bone_id<out.joints.size()) {
+                out.sockets.push_back(marker(s.parent_bone_id,s.local_voxel_offset));
+            }
         };
-        for (uint8_t i=0;i<kStandardRigJointCount;++i) {
-            joints.push_back(marker(i,{}));
-            auto& t=pose[i];
-            rigid[i]={t.cosine,t.sine,t.translation.y*nativeSize,t.translation.z*nativeSize};
-        }
-        for (auto& s:p.sockets) if (s.parent_bone_id<joints.size()) {
-            sockets.push_back(marker(s.parent_bone_id,s.local_voxel_offset));
-        }
+        prepare(primary,posed ? InspectHeroPose(preview,ViewportPose::Walk) : HeroPose{});
+        if (posed) prepare(combat,InspectHeroPose(preview,ViewportPose::Combat));
         bodyHeight=p.height_voxels*p.voxelMeters();
         frameHeight=preview.framing_height_m;
         std::map<Vec3i, int> index;
@@ -535,8 +547,8 @@ public:
                 for (auto [x,y,z]:points)
                     box({{x-radius,y-radius,z-radius},{x+radius,y+radius,z+radius}},tint);
             };
-            if (state.show_rig_joints) markers(joints,nativeSize<.01f ? 2 : 1,{1,.7f,.12f});
-            if (state.show_sockets) markers(sockets,nativeSize<.01f ? 4 : 2,{.05f,1,1});
+            if (state.show_rig_joints) markers(display().joints,nativeSize<.01f ? 2 : 1,{1,.7f,.12f});
+            if (state.show_sockets) markers(display().sockets,nativeSize<.01f ? 4 : 2,{.05f,1,1});
         }
         glBindTextureUnit(0,0);
         glBindVertexArray(0);

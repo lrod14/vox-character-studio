@@ -667,10 +667,11 @@ class Workstation {
         }
         if (poseAction) {
             if (!controls.rigOpen || author || project.grid!=GridProfile::Hero) return;
+            bool wasPosed=controls.pose!=0;
             controls.pose=action.at(4)-'0';
             requestFit();
             marker.reset();
-            upload(false);
+            if (wasPosed!=(controls.pose!=0)) upload(false);
             ui.Controls(controls);
             return ui.Status("Read only / Gear check is advisory");
         }
