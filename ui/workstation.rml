@@ -336,7 +336,8 @@
                     <button data-class-chosen="pose == 2" data-event-click="action('pose2')"><span>Walk</span></button>
                     <button data-class-chosen="pose == 4" data-event-click="action('pose4')"><span>Combat</span></button>
                 </div>
-                <div class="muted">Visual inspection only / No collision test</div>
+                <div class="muted">Gear vs body / LOD 0 advisory</div>
+                <div>{{posefit}}</div>
             </div>
             <div class="pair row"><b>Rig integrity</b><span class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</span></div>
             <div class="row segments">

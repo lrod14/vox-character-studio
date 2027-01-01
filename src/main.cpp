@@ -50,6 +50,30 @@ struct StudioRenderer : RenderInterface_GL3 {
 class Workstation {
     StudioCore core;
     std::future<RigIntegrityReport> validation;
+    std::future<PoseFit> poseCheck;
+    bool fitRequested=false;
+    void requestFit() {
+        fitRequested=controls.rigOpen && !author && project.grid==GridProfile::Hero;
+        if (fitRequested) ui.ShowFit("Checking gear...");
+    }
+    void pollFit() {
+        if (poseCheck.valid()) {
+            if (poseCheck.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+            PoseFit fit;
+            try { fit=poseCheck.get(); }
+            catch (const std::exception&) { fit.complete=false; }
+            if (!fitRequested && controls.rigOpen && !author && project.grid==GridProfile::Hero) {
+                std::string message=!fit.complete ? "Check incomplete" : !fit.gear ? "No visible gear" :
+                    std::to_string(fit.newClips)+" new shell clips / "+std::to_string(fit.restBlocked)+" blocked at rest";
+                ui.ShowFit(message);
+                if (captureMode) logFile<<"Pose fit "<<controls.pose<<" / "<<message<<std::endl;
+            }
+        }
+        if (fitRequested) {
+            fitRequested=false;
+            poseCheck=std::async(std::launch::async,InspectHeroFit,project,ViewportPose(controls.pose));
+        }
+    }
     bool rigDirty=false;
     std::optional<RigIntegrityReport> report;
     std::optional<Vec3i> marker;
@@ -85,6 +109,7 @@ class Workstation {
             ui.Controls(controls);
         } else viewport->UploadProjectVoxels(project,LodTier(controls.lod),ViewportPose(controls.pose));
         if (!validate) return;
+        requestFit();
         rigDirty=true;
         report.reset();
         marker.reset();
@@ -643,10 +668,11 @@ class Workstation {
         if (poseAction) {
             if (!controls.rigOpen || author || project.grid!=GridProfile::Hero) return;
             controls.pose=action.at(4)-'0';
+            requestFit();
             marker.reset();
             upload(false);
             ui.Controls(controls);
-            return ui.Status("Read only / Rest-pose checks only");
+            return ui.Status("Read only / Gear check is advisory");
         }
         if (controls.pose && (action=="focuscell" || action=="bounds" || action.starts_with("find")))
             return ui.Status("Choose Neutral for rest bounds and cell locations");
@@ -858,6 +884,7 @@ class Workstation {
             if (author && (action=="viewport" || action=="layers") && controls.lod) dispatch("lod0");
             marker.reset();
             controls.rigOpen=action=="rig";
+            requestFit();
             if (!controls.rigOpen && controls.pose) {
                 controls.pose=0;
                 upload(false);
@@ -2012,6 +2039,7 @@ public:
                 if (!hit || hit->adjacent.z!=80) throw std::runtime_error("Expected chest front face.");
             }
             pollRig();
+            pollFit();
             if (path || !hit || controls.spin) hover.reset();
             if (path) {
                 if (previewDirty) previewStroke(path->hits);

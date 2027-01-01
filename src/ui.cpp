@@ -88,6 +88,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("framestats", &frameStats);
     data.Bind("runtime",&runtime);
     data.Bind("pose",&controls.pose);
+    data.Bind("posefit",&poseFit);
     data.Bind("lod",&controls.lod);
     data.Bind("hero",&hero);
     data.Bind("projected",&controls.projected);
