@@ -94,6 +94,7 @@ struct LibraryIndex : LibraryPage {
                 auto piece=EquipmentLibrary::read(core,file);
                 items.push_back({file,piece.asset_name,StudioCore::PieceSlot(piece)});
             } catch (const std::exception&) { ++skipped; }
+            if (stop.stop_requested()) return; // Avoid another directory read after cancellation.
         }
         if (folder.empty() || (ec && ec!=std::errc::no_such_file_or_directory)) notice="Library inaccessible. Browse JSON instead.";
         if (stop.stop_requested()) return;

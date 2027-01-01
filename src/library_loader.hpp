@@ -1,5 +1,6 @@
 #pragma once
 #include "library.hpp"
+#include <windows.h>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -36,14 +37,17 @@ public:
         current.request_stop();
         pending.reset();
         ready.reset();
+        // Only for abandoned scans or picks. Page changes still share the scan.
+        // Best effort for blocked Windows reads. The worker always joins normally.
+        CancelSynchronousIo(worker.native_handle());
     }
     std::optional<Result> poll() {
         std::lock_guard lock(mutex);
         return std::exchange(ready,{});
     }
     ~LibraryLoader() {
-        cancelRequest();
         scan.request_stop();
+        cancelRequest();
     }
 
 private:
@@ -92,6 +96,7 @@ private:
                     index.notice.clear();
                     if (indexed!=request.scan) {
                         auto folder=request.folder.empty() ? desktop::equipmentFolder() : request.folder;
+                        if (request.scan.stop_requested()) continue;
                         index.scan(core,folder,request.scan);
                         folderNotice=index.notice;
                         indexed=request.scan;
