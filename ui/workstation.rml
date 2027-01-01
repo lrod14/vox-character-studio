@@ -11,22 +11,23 @@
         <button class="grid" data-if="!hero" data-event-click="action('grid')"><span>Hero Grid</span></button>
         <button class="grid" data-if="hero &amp;&amp; !craft" data-event-click="action('grid')"><span>Classic</span></button>
         <div class="vr"/>
-        <button class="grid" data-if="hero &amp;&amp; !craft" data-event-click="action('craft')"><span>Equipment</span></button>
+        <button class="grid" data-if="hero &amp;&amp; !craft &amp;&amp; !runtime" data-event-click="action('craft')"><span>Equipment</span></button>
         <button class="grid" data-if="craft" data-event-click="action('cancelpiece')"><span>Back to Hero</span></button>
         <button data-if="!craft" data-event-click="action('new')"><i>&#xE710;</i><span>New Hero</span></button>
         <button data-if="!hero" data-event-click="action('newclassic')"><span>New Classic</span></button>
         <button data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
         <button data-if="!hero" data-event-click="action('import')"><i>&#xE7B5;</i><span>Import .vox</span></button>
         <div class="spring"/>
-        <button class="history" data-class-empty="undos == 0" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
-        <button class="history" data-class-empty="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
+        <button class="history" data-if="!runtime" data-class-empty="undos == 0" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
+        <button class="history" data-if="!runtime" data-class-empty="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
         <div class="vr"/>
-        <button data-if="!hero" data-event-click="action('pair')"><span>Export pair</span></button>
-        <button class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span data-if="!craft">Save project</span><span data-if="craft">Save piece</span></button>
+        <button data-if="!craft &amp;&amp; !runtime" data-event-click="action('pair')"><span>Export pair</span></button>
+        <b data-if="runtime">Runtime preview / Open JSON to edit</b>
+        <button data-if="!runtime" class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span data-if="!craft">Save project</span><span data-if="craft">Save piece</span></button>
     </div>
 
     <div class="panel asset">
-        <div class="row segments tabs">
+        <div class="row segments tabs" data-if="!runtime">
             <button data-if="!craft" data-class-chosen="panel == 0" data-event-click="action('assembly')"><span>Assembly</span></button>
             <button data-class-chosen="panel == 3" data-event-click="action('sculpt')"><span>Sculpt</span></button>
             <button data-class-chosen="panel == 2" data-event-click="action('materials')"><span>Materials</span></button>
@@ -171,7 +172,8 @@
             <div class="chip" data-for="swatch : swatches" data-if="it_index &lt; materials" data-style-background-color="swatch"><span/></div>
             <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
         </div>
-        <div class="muted tips" data-if="hero">Save Hero as JSON. Use Equipment library for native VOX. WOLC v1 requires Classic.</div>
+        <div class="muted tips" data-if="runtime">F1 to F4 switch levels. Choose Rig to inspect joints and sockets.</div>
+        <div class="muted tips" data-if="hero &amp;&amp; !runtime &amp;&amp; !craft">Export pair saves editable JSON and Hero WOLC v2. Import native VOX in Equipment.</div>
         </div>
         <div class="meridian" data-if="panel == 0 &amp;&amp; hero">
             <b>Hero assembly</b>
@@ -276,7 +278,7 @@
         <div class="row segments tabs">
             <button data-class-chosen="!layersopen &amp;&amp; !rigopen &amp;&amp; !previewopen" data-event-click="action('viewport')"><span data-if="!craft">Viewport</span><span data-if="craft">Fit</span></button>
             <button data-if="craft" data-class-chosen="previewopen" data-event-click="action('preview')"><span>View</span></button>
-            <button data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
+            <button data-if="!runtime" data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
             <button data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
         </div>
         <div class="stacktools" data-if="layersopen">
@@ -328,6 +330,14 @@
             <button data-if="!hero" class="set" data-event-click="action('exportpart')"><span>Export layer as JSON part</span></button>
         </div>
         <div data-if="rigopen">
+            <div data-if="hero &amp;&amp; !craft">
+                <div class="row segments">
+                    <button data-class-chosen="pose == 0" data-event-click="action('pose0')"><span>Neutral</span></button>
+                    <button data-class-chosen="pose == 2" data-event-click="action('pose2')"><span>Walk</span></button>
+                    <button data-class-chosen="pose == 4" data-event-click="action('pose4')"><span>Combat</span></button>
+                </div>
+                <div class="muted">Visual inspection only / No collision test</div>
+            </div>
             <div class="pair row"><b>Rig integrity</b><span class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</span></div>
             <div class="row segments">
                 <button data-class-chosen="bones" data-event-click="action('bones')"><span>Bones</span></button>
@@ -344,6 +354,7 @@
                 <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{gearcount}} / 300,000</b></div>
                 <div class="pair row"><span>{{craft ? 'Piece' : 'Body'}} cells</span><b>{{count}} / {{budget}}</b></div>
                 <div class="rule"/>
+                <div data-if="!runtime">
                 <div class="pair row"><span>Bridge cells</span><b data-class-alert="bridges > 0">{{bridges}}</b></div>
                 <div class="muted" data-if="bridges == 0">No rigid bridges detected</div>
                 <button class="slot" data-if="bridges > 0" data-event-click="action('findbridge')"><span>{{bridgezone}}</span><div class="spring"/><b>Locate</b></button>
@@ -353,6 +364,8 @@
                 <button class="slot" data-if="orphans > 0" data-event-click="action('findorphan')"><span>First detached cell</span><div class="spring"/><b>Locate</b></button>
                 <div class="rule"/>
                 <div class="muted">Read-only rest pose / LOD 0 checks. Hidden layers count toward storage.</div>
+                </div>
+                <div data-if="runtime" class="muted">Composed cells only. Open JSON for connectivity checks.</div>
                 <button class="set" data-event-click="action('reset')"><span>Reset view</span></button>
             </div>
         </div>

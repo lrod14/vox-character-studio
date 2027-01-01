@@ -198,7 +198,7 @@ struct RigIntegrityReport {
 
     GridProfile grid = GridProfile::Classic;
 
-    bool IsValidForExport() const { return grid==GridProfile::Classic && IsRigValid(); }
+    bool IsValidForExport() const { return IsRigValid(); }
     bool IsRigValid() const {
         return total_shell_voxels > 0 &&
                equipment_voxels <= kEquipmentBudget &&
@@ -218,6 +218,7 @@ struct VoxImportOptions {
 };
 
 struct StudioProject {
+    bool runtimePreview=false;
     std::string schema_version = "0.5.0";
     std::string asset_name = "Untitled_Character";
     std::string asset_category = "full_character"; // full_character, parent_preset, modular_part
@@ -271,6 +272,19 @@ struct LodPreview {
 };
 
 LodPreview BuildLodPreview(const StudioProject&, LodTier);
+
+// Sagittal rigid transforms in native Hero cell units. No authored data changes.
+struct PoseTransform {
+    float cosine=1, sine=0;
+    Vec3f translation{};
+    Vec3f Apply(Vec3f p) const {
+        return {p.x+translation.x,cosine*p.y-sine*p.z+translation.y,
+                sine*p.y+cosine*p.z+translation.z};
+    }
+};
+using HeroPose=std::array<PoseTransform,kStandardRigJointCount>;
+HeroPose InspectHeroPose(const LodPreview&,ViewportPose);
+void AddInspectionCaps(LodPreview&);
 
 // Command Pattern Interface for uniform Undo/Redo across all studio tools
 class IStudioCommand {

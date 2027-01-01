@@ -7,7 +7,7 @@ namespace wol::studio {
 
 struct StudioViewportState {
     ViewportEnvironment environment = ViewportEnvironment::StarrySpace;
-    ViewportPose pose = ViewportPose::IdleBreathing;
+    ViewportPose pose = ViewportPose::TPose;
     LodTier preview_lod = LodTier::Lod0_2_5cm;
     bool animation_playing = false;
     bool show_voxel_edges = false;
@@ -37,7 +37,7 @@ public:
 
     virtual bool Initialize(uint32_t width, uint32_t height) = 0;
     virtual void Resize(uint32_t width, uint32_t height) = 0;
-    virtual void UploadProjectVoxels(const StudioProject& project, LodTier active_lod) = 0;
+    virtual void UploadProjectVoxels(const StudioProject& project, LodTier active_lod, ViewportPose pose=ViewportPose::TPose) = 0;
     virtual void SetViewportState(const StudioViewportState& state) = 0;
     virtual void SetCamera(const CameraOrbitState& camera) = 0;
     virtual void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells,

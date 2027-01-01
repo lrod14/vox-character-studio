@@ -1,4 +1,4 @@
-# WOLC v1 runtime package
+# WOLC runtime packages
 
 **Export pair** (Ctrl + E) writes a new .json and .wolchar with the same stem.
 Use a folder that supports hard links, such as a local NTFS volume. Neither name
@@ -7,12 +7,37 @@ Each file appears complete, but a power loss between the two links can leave
 only the JSON. Keep that file and use a fresh name to retry.
 
 Open the JSON to resume authoring with layers, cuts and equipment assignments.
-Open the WOLC to edit the composed visible shell as a new base. Studio verifies
+Open a Classic WOLC to edit the composed visible shell as a new base. Studio verifies
 all stored levels against the decoded LOD 0 and regenerates previews after edits.
 Old v0.5 JSON with only voxel_scale_cm remains readable. New saves also carry
 meters_per_voxel. Conflicting scales fail to load.
 
-## Wire format
+## Hero v2
+
+Version 2 selects the 317-cell Hero grid. It requires binary32 0.5678 cm
+and 0.005678 m, four levels and the cascade flag. The remaining fields
+follow the v1 layout below. Joint order and parents stay fixed. Absolute
+pivots use integer Hero RigPivot coordinates stored as floats. Rest rotations
+are zero. The ten standard sockets must retain their parent joints. Extra
+mounts such as socket_hair are allowed. Offsets and local rotations survive.
+Hero text must be valid UTF-8 without ASCII control characters.
+
+Only in the v2 LOD 0 record, bit 9 of the u16 index marks visible equipment.
+Bits 0 through 8 address the brick. Bits 10 through 15 are zero. Cuts remove
+ownership, geometry replaces it and paint preserves it. Coarser levels omit
+the bit. It has no effect on material or binding votes. Studio checks 125,000
+body and 300,000 equipment cells independently before composition and again
+on visible LOD 0 at load. All levels are bounded by 425,000 cells. Studio
+limits packages to 32 MiB and Hero LOD 0 to 60,000 bone/brick pairs.
+
+Studio verifies canonical bricks, bindings, bounds, scale, sockets, joint
+coverage and all reductions. The composed shell cannot recover hidden panels
+or establish source connectivity across socket gaps. Studio checks those
+layers before export. Hero runtime previews are read-only. Use the paired
+versioned project JSON for editing. Poses and temporary caps stay out of
+both files. Engine loading and grid conversion remain outside Studio scope.
+
+## Classic v1 wire format
 
 Little-endian scalars, no struct padding. Float means IEEE binary32.
 Text is a u16 byte length followed by UTF-8 bytes without a terminator.

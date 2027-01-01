@@ -86,6 +86,8 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("undos",&undoCount);
     data.Bind("redos",&redoCount);
     data.Bind("framestats", &frameStats);
+    data.Bind("runtime",&runtime);
+    data.Bind("pose",&controls.pose);
     data.Bind("lod",&controls.lod);
     data.Bind("hero",&hero);
     data.Bind("projected",&controls.projected);
@@ -153,6 +155,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
 
 void StudioUI::Project(const StudioProject& p, std::string message) {
     hero=p.grid==GridProfile::Hero;
+    runtime=p.runtimePreview;
     craft=p.isPiece();
     gearCount=int(p.equipmentStorage());
     clearance=p.clearance;
@@ -189,7 +192,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
         worn.push_back(hero && v==1 ? "Equipped" : v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
     }
     Controls(controls);
-    source = hero ? "Hero Grid · Native authoring" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
+    source = runtime ? "Hero WOLC v2 / Read only" : hero ? "Hero Grid · Native authoring" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
              p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
     auto size = p.bodyCells();
     count = std::to_string(size);
@@ -289,7 +292,7 @@ void StudioUI::Status(std::string message) {
 void StudioUI::Rig(const RigIntegrityReport* r) {
     rigBusy=!r;
     rigWarning=r && (!r->IsRigValid() || !r->visible_voxels);
-    rigStatus=rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
+    rigStatus=rigBusy ? "Checking rig" : rigWarning ? "Check rig" : runtime ? "Bindings OK" : "Rig OK";
     if (r) {
         joints=r->valid_joints;
         bridges=r->joint_bridge_count;

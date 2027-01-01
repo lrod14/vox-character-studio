@@ -444,6 +444,10 @@ bool StudioCore::LoadHeroBase(const std::string& path,HeroBase& out) const {
 }
 
 bool StudioCore::SaveProjectJson(const StudioProject& p, const std::string& name) const {
+    if (p.runtimePreview) {
+        last_error="Open the editable JSON to save changes.";
+        return false;
+    }
     last_error.clear();
     try {
         auto json = encode(p);
