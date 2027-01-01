@@ -27,7 +27,7 @@ int indexOf(const auto& names, const Json& key) {
 }
 
 bool equipmentVersion(const StudioProject& p) {
-    return p.schema_version=="0.8.0" || p.schema_version=="0.8.3";
+    return p.schema_version=="0.8.0" || p.schema_version=="0.8.3" || p.schema_version=="0.8.7";
 }
 
 void validateMetadata(const StudioProject& p) {
@@ -103,6 +103,15 @@ Json encode(const StudioProject& p) {
         result["schema_version"]=p.isPiece() ? "0.8.0" : "0.8.3";
         result["equipment_budget_max"]=kEquipmentBudget;
     }
+    if (p.grid==GridProfile::Hero && (p.schema_version=="0.8.7" || !p.selection.empty() ||
+        std::ranges::count(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind)>1 ||
+        std::ranges::any_of(p.layers,[](auto& l){return bool(l.source);}))) {
+        result["schema_version"]="0.8.7";
+        result["equipment_budget_max"]=kEquipmentBudget;
+        result["active_sculpt"]=p.activeSculpt;
+        result["selection"]=Json::array();
+        for (auto c:p.selection) result["selection"].push_back({c.x,c.y,c.z});
+    }
     if (p.isPiece()) result[!p.sockets.empty() && p.sockets.front().socket_id=="socket_chest" ? "chest_fit" : "piece_fit"]={p.clearance,p.widthAdjustment,p.depthOffset};
     if (p.imported_source_path) result["imported_source_path"] = *p.imported_source_path;
     for (auto& m : p.material_lut) {
@@ -122,6 +131,10 @@ Json encode(const StudioProject& p) {
     for (auto& l : p.layers) {
         Json layer = {{"name",l.name}, {"kind",kinds.at(size_t(l.kind))}, {"locked",l.locked},
                       {"visible",l.visible}, {"delta_blob_path",nullptr}, {"bricks",Json::array()}};
+        if (l.source) {
+            require(!p.isPiece() && l.source->isPiece(),"Invalid nested draft.");
+            layer["piece_source"]=encode(*l.source);
+        }
         if (!l.palette.empty()) {
             layer["piece_palette"]=l.palette;
             layer["piece_fit"]=l.fit;
@@ -158,7 +171,7 @@ Json encode(const StudioProject& p) {
     return result;
 }
 
-StudioProject decode(const Json& data) {
+StudioProject decode(const Json& data,bool nested=false) {
     StudioProject p;
     data.at("schema_version").get_to(p.schema_version);
     require(data.at("coordinate_system")==coordinates,"Incompatible coordinates.");
@@ -232,6 +245,17 @@ StudioProject decode(const Json& data) {
         p.sockets.push_back({id, uint8_t(number(s.at("bone"),0,23)),
             {offset(t.at(0)),offset(t.at(1)),offset(t.at(2))},rotation});
     }
+    bool layered=p.schema_version=="0.8.7";
+    if (layered) {
+        p.activeSculpt=number(data.at("active_sculpt"),0,63);
+        auto& selection=data.at("selection");
+        require(selection.is_array() && selection.size()<=p.shellBudget(),"Invalid selection size.");
+        for (auto& c:selection) {
+            auto coord=[](auto& v){return number(v,-8000000,8000007);};
+            require(c.is_array() && c.size()==3 &&
+                    p.selection.insert({coord(c[0]),coord(c[1]),coord(c[2])}).second,"Invalid selection cell.");
+        }
+    }
     uint32_t overrides=0, body=0, equipment=0;
     for (auto& l : data.at("layers")) {
         VoxelLayer layer{l.at("name"), VoxelLayerKind(indexOf(kinds, l.at("kind"))),
@@ -252,11 +276,19 @@ StudioProject decode(const Json& data) {
                 layer.palette.push_back(id);
             }
         }
+        if (l.contains("piece_source")) {
+            require(layered && !nested && !p.isPiece() && !layer.palette.empty(),"Invalid nested piece.");
+            auto draft=decode(l.at("piece_source"),true);
+            auto slot=StudioCore::PieceSlot(draft);
+            require(layer.name==std::string("Studio ")+kSlots.at(size_t(slot)).label &&
+                    layer.palette.size()==draft.material_lut.size(),"Mismatched piece source.");
+            layer.source=std::make_shared<StudioProject>(std::move(draft));
+        }
         std::set<Vec3i> seen;
         if (l.contains("cuts")) {
             auto& cuts = l.at("cuts");
             require(layer.kind == VoxelLayerKind::CustomSculpt && cuts.is_array() &&
-                    cuts.size() <= p.bodyBudget(), "Invalid sculpt mask.");
+                    cuts.size() <= p.shellBudget(), "Invalid sculpt mask.");
             for (auto& c : cuts) {
                 auto coord = [](auto& v) { return number(v,-8000000,8000007); };
                 require(c.is_array() && c.size()==3 &&
@@ -274,7 +306,7 @@ StudioProject decode(const Json& data) {
             brick.brick_coord = {coord(c.at(0)), coord(c.at(1)), coord(c.at(2))};
             for (auto& entry : b.at("cells")) {
                 require(entry.is_array() && (entry.size()==5 ||
-                        (entry.size()==9 && p.schema_version=="0.8.3" && !p.isPiece() && !layer.palette.empty())),
+                        (entry.size()==9 && (layered || p.schema_version=="0.8.3") && !p.isPiece() && !layer.palette.empty())),
                         "Invalid packed cell.");
                 int i = number(entry.at(0),0,511);
                 int material = number(entry.at(1),1,255);
@@ -301,9 +333,17 @@ StudioProject decode(const Json& data) {
             require(brick.occupied_count != 0, "Empty voxel brick.");
             layer.bricks.push_back(std::move(brick));
         }
+        if (layer.source) detail::validatePieceSource(p,layer);
         p.layers.push_back(std::move(layer));
     }
+    if (layered) {
+        auto n=std::ranges::count(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind);
+        require(n<=64 && p.sculptIndex()<p.layers.size(),"Invalid active sculpt layer.");
+        if (p.isPiece()) require(p.layers.size()==n+1 && p.layers.back().kind==VoxelLayerKind::VoxelPaint,
+                                 "Expected sculpt layers and a paint overlay.");
+    }
     p.integrity.total_shell_voxels=body+equipment;
+    require(!gearLimit || p.equipmentStorage()<=gearLimit,"Equipment source budget exceeded.");
     require(body > 0, "This project has no embedded voxel data.");
     return p;
 }

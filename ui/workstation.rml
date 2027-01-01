@@ -233,8 +233,8 @@
         </div>
     </div>
 
-    <div class="panel view forge" data-if="craft">
-        <div class="pair row"><b>Piece fitting</b><span class="muted">5.678 mm</span></div>
+    <div class="panel view forge" data-if="craft &amp;&amp; !layersopen">
+        <div class="pair row"><b>Piece fitting</b><button class="stacklink" data-event-click="action('layers')"><span>Layers</span></button></div>
         <div class="segments row">
             <button data-event-click="action('blank')"><span>Blank seed</span></button>
             <button data-event-click="action('refit')"><span>Fitted shell</span></button>
@@ -264,13 +264,13 @@
         <div class="muted" data-if="clips > 0">Resolve red overlaps to equip.</div>
         <button class="set" data-event-click="action('cancelpiece')"><span>Return without equipping</span></button>
     </div>
-    <div class="panel view" data-if="!craft">
+    <div class="panel view" data-if="!craft || layersopen">
         <div class="row segments tabs">
-            <button data-class-chosen="!layersopen &amp;&amp; !rigopen" data-event-click="action('viewport')"><span>Viewport</span></button>
+            <button data-class-chosen="!layersopen &amp;&amp; !rigopen" data-event-click="action('viewport')"><span data-if="!craft">Viewport</span><span data-if="craft">Piece fitting</span></button>
             <button data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
-            <button data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
+            <button data-if="!craft" data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
         </div>
-        <div data-if="layersopen">
+        <div class="stacktools" data-if="layersopen">
             <div class="pair row"><b>Layer stack</b><div class="spring"/>
                 <button class="mini" data-if="page > 1" data-event-click="action('newer')"><span>&#x2039;</span></button>
                 <span>{{page}} / {{pages}}</span>
@@ -289,13 +289,33 @@
             </div>
             <div class="rule"/>
             <div class="pair row"><b>{{layerstat}}</b><div class="spring"/><button class="clear" data-event-click="action('clear')"><span>Clear</span></button></div>
-            <div class="rule"/>
-            <div class="muted">Attachment socket</div>
-            <div class="row matnav socketnav">
+            <div data-if="hero">
+                <div class="row naming">
+                    <input type="text" id="layername" maxlength="32" data-value="layertext"/>
+                    <button data-event-click="action('stackname')"><span>Rename</span></button>
+                </div>
+                <div class="segments row">
+                    <button data-event-click="action('stacknew')"><span>New</span></button>
+                    <button data-event-click="action('stackcopy')"><span>Duplicate</span></button>
+                    <button class="clear" data-event-click="action('stackdelete')"><span>Delete</span></button>
+                </div>
+                <div class="segments row">
+                    <button data-event-click="action('stackup')"><span>Move up</span></button>
+                    <button data-event-click="action('stackdown')"><span>Move down</span></button>
+                </div>
+                <div class="pair row"><b>Mask / {{maskcount}}</b><span class="muted">Shift + click</span></div>
+                <div class="segments row">
+                    <button data-event-click="action('masklayer')"><span>Select layer</span></button>
+                    <button data-event-click="action('maskclear')"><span>Deselect</span></button>
+                </div>
+            </div>
+            <div class="muted" data-if="!hero">Attachment socket</div>
+            <div class="row matnav socketnav" data-if="!craft">
                 <button data-event-click="action('socketprev')"><span>&#x2039;</span></button>
                 <span class="spring">{{socketname}}</span>
                 <button data-event-click="action('socketnext')"><span>&#x203A;</span></button>
             </div>
+            <button data-if="hero &amp;&amp; !craft" class="set" data-event-click="action('extract')"><span>Extract piece JSON</span></button>
             <button data-if="!hero" class="set" data-event-click="action('exportpart')"><span>Export layer as JSON part</span></button>
         </div>
         <div data-if="rigopen">

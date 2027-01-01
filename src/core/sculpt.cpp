@@ -136,7 +136,7 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
         return abortStroke("Show and unlock the paint layer");
     if (paint && std::ranges::find(p.material_lut,brush.active_material_id,&VoxelMaterialDef::id)==p.material_lut.end())
         return abortStroke("Select an available paint material");
-    auto l=std::ranges::find(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind);
+    auto l=p.layers.begin()+p.sculptIndex();
     if (l==p.layers.end() || ((!paint && !erase) && (!l->visible || l->locked)))
         return abortStroke("Show and unlock the sculpt layer");
     auto editable=[&](Surface s) {
@@ -200,6 +200,7 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
             for (int side=0;side<=(brush.symmetry_x ? 1 : 0);++side) {
                 Vec3i cell=side ? mirror(pos) : pos;
                 if (seen.contains(cell)) continue;
+                if (!p.selected(cell)) { reject(cell,"Outside selection - clear the mask"); continue; }
                 if (cell.y<0) { reject(cell,"Below ground - move up"); continue; }
                 if (slot!=Slot::Count && !StudioCore::PieceVolume(slot,brush.equipmentSide).contains(cell)) {
                     reject(cell,StudioCore::PieceVolume(slot).contains(cell) ? "Switch sides or select Both" :
@@ -207,6 +208,9 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
                     continue;
                 }
                 auto current=surface(p,cell);
+                if (add && std::any_of(l+1,p.layers.end(),[&](auto& above){
+                    return above.visible && above.cuts.contains(cell);
+                })) { reject(cell,"Masked by a higher layer"); continue; }
                 if (add && current.layer) { reject(cell,"Occupied - choose an open face"); continue; }
                 if (!add && !editable(current)) {
                     if (current.layer) reject(cell,"Unlock the surface or reduce brush size");
@@ -239,8 +243,16 @@ Stroke plan(const StudioProject& p, std::span<const CellHit> hits, const SculptB
                 if (paint && (previous.material_id ? previous : current.voxel).material_id==brush.active_material_id)
                     continue;
                 seen.insert(cell);
-                // Remove an existing override before repainting or cutting its supporting cell.
-                if (previous.material_id)
+                // In a layered stack the same coordinate may still have another
+                // support, even while it is hidden or cut. Keep its paint.
+                bool retainPaint=false;
+                if (previous.material_id && !paint && !erase && p.grid==GridProfile::Hero) {
+                    retainPaint=std::ranges::any_of(p.layers,[&](auto& other){
+                        return &other!=&*l && other.kind!=VoxelLayerKind::VoxelPaint &&
+                               other.kind!=VoxelLayerKind::ModularOutfit && cellAt(other,cell).material_id;
+                    });
+                }
+                if (previous.material_id && !retainPaint)
                     stroke.edits.emplace_back(overlay-p.layers.begin(),cell,previous,false,false);
                 if (erase) continue;
                 if (paint) {
@@ -324,13 +336,13 @@ static std::vector<CellHit> fillRegion(const StudioProject& p,CellHit hit,const 
     auto a=hit.position,b=hit.adjacent;
     Vec3i n{b.x-a.x,b.y-a.y,b.z-a.z};
     auto overlay=std::ranges::find(p.layers,VoxelLayerKind::VoxelPaint,&VoxelLayer::kind);
-    auto sculpt=std::ranges::find(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind);
+    auto sculpt=p.layers.begin()+p.sculptIndex();
     if (overlay==p.layers.end() || !overlay->visible || overlay->locked || sculpt==p.layers.end())
         return deny("Show and unlock the paint layer");
     auto allowed=[&](Vec3i c) {
         auto s=surface(p,c);
         auto override=cellAt(*overlay,c);
-        return s.layer && s.layer<=&*sculpt && !s.layer->locked && !(s.voxel.flags&2) &&
+        return p.selected(c) && s.layer && s.layer<=&*sculpt && !s.layer->locked && !(s.voxel.flags&2) &&
                !(override.flags&2) && (!p.isPiece() || !brush.equipmentSide ||
                                      (c.x<0 ? -1 : 1)==brush.equipmentSide);
     };

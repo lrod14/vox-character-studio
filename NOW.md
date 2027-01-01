@@ -1,10 +1,10 @@
-# NOW · v0.8.6 Materials
+﻿# NOW · v0.8.7 Layers and selection
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
-- **Base** — feat/v0.8.5-workspace-controls at 4ed80ce, PR #16.
-- **Goal** — Named, reusable Hero and piece materials with safe cleanup and atomic limits.
-- **Done when** — Paint a fifth accent, round-trip and re-equip without leaks or collateral edits. Reject overflow at 32 per piece and 255 per project.
-- **Branch / PR** — feat/v0.8.6-materials · [#17](https://github.com/lrod14/vox-character-studio/pull/17)
-- **Skip for now** — PM queues row 6 layers and selection. Runtime and engine integration remain separate.
+- **Base** — feat/v0.8.6-materials at b28cb19, PR #17.
+- **Goal** — Active sculpt layers, visible edit masks and socketed piece extraction.
+- **Done when** — Hide horns, undo reorder, extract and reopen with overlap, masks and paint intact.
+- **Branch / PR** — feat/v0.8.7-layers-selection · [#18](https://github.com/lrod14/vox-character-studio/pull/18)
+- **Skip for now** — PM queues row 7 inspection. Runtime and engine integration remain separate.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
@@ -12,8 +12,9 @@
 - **Unverified** — Native refit dialog interaction. Prior hidden capture simulated No.
 - **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
 - **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
-- **Hidden OpenGL captures** — [Fitted accent](docs/materials-piece.png) and [equipped Hero](docs/materials-hero.png).
-- **Release** — Clean x64 Release and CTest passed. Post-review build and CTest passed, including 32/255 overflow, sparse ID reuse, four equip cycles, legacy and current JSON and Classic.
-- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms this run.
-- **Freeze** — Gemini Helium reviewed bb7e14d. Follow-up verified simulated GLFW Enter/Escape, rename and slider history, clarified Clean, aligned piece schema and protected generated keys.
-- **Handoff** — PM queues row 6 layers and selection from #17. Preserve hidden and underlying material references, worn palette ownership and overlap order.
+- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in this row.
+- **Hidden OpenGL captures** - [374 selected horn cells](docs/layers.png) and [extracted headwear in Craft](docs/layers-piece.png).
+- **Release** - Clean x64 Release and CTest passed. Layer order, masks, paint, sockets and legacy reads covered. Painted 300k outfit with source saved in 1.20 s at 17,696,228 bytes and reopened.
+- **Freeze** - Gemini Helium reviewed 50df7c6. Follow-up tightened schema limits, visibility, storage counts and last-cell feedback. Hidden layer Enter/Escape and undo passed.
+- **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
+- **Handoff** - PM queues row 7 inspection on #18. Preserve draft-only picking, source storage accounting, masks and rigid side binding.

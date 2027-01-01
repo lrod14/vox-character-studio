@@ -30,7 +30,7 @@ public:
             auto& l=p.layers[j];
             if (l.kind==VoxelLayerKind::VoxelPaint || l.kind==VoxelLayerKind::ModularOutfit) continue;
             auto& cells=j==index ? removed : remaining;
-            for (auto c:l.cuts) cells.erase(c);
+            // Hidden or cut supports can reappear when visibility changes.
             for (auto& b:l.bricks) for (int i=0;i<512;++i)
                 if (b.voxels[i].material_id) cells.insert(position(b.brick_coord,i));
         }
@@ -103,7 +103,7 @@ bool CommandHistory::EditLayer(StudioProject& p,size_t index,LayerAction action)
             cells+=b.occupied_count;
             for (auto v:b.voxels) if (v.material_id && (v.flags&2)) return false;
         }
-        if (layer.kind!=VoxelLayerKind::VoxelPaint && cells>=p.integrity.total_shell_voxels) return false;
+        if (layer.kind!=VoxelLayerKind::VoxelPaint && cells>=(layer.kind==VoxelLayerKind::ModularOutfit ? p.integrity.total_shell_voxels : p.bodyCells())) return false;
     }
     auto command=std::make_unique<LayerCommand>(index,action);
     if (action==LayerAction::Clear && !command->prepareClear(p)) return false;

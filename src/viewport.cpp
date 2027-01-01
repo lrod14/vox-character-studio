@@ -362,7 +362,9 @@ public:
             visibleMaterials.set(value.material_id);
             if (tier==LodTier::Lod0_2_5cm && EquipmentFit::pickable(p,value.material_id))
                 visibleCells.push_back(pos);
-            write(pos.x,pos.y,pos.z,std::bit_cast<uint32_t>(value)&0x7fffffffu);
+            // Reserve two GPU-only flags for the turntable and selection tint.
+            bool selected=tier==LodTier::Lod0_2_5cm && p.selection.contains(pos) && EquipmentFit::pickable(p,value.material_id);
+            write(pos.x,pos.y,pos.z,(std::bit_cast<uint32_t>(value)&0x3fffffffu)|(selected ? 0x40000000u : 0u));
         }
         nodes.clear();
         order.resize(visibleCells.size());

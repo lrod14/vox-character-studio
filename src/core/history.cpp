@@ -8,6 +8,15 @@ int reservedEnd(const StudioProject& p) {
     return p.isPiece() ? 4 : p.grid==GridProfile::Hero ? 3 : 11;
 }
 
+class MaskEdit final : public IStudioCommand {
+    std::set<Vec3i> other;
+public:
+    explicit MaskEdit(std::set<Vec3i> cells) : other(std::move(cells)) {}
+    const char* GetLabel() const override { return "Selection"; }
+    void Execute(StudioProject& p) override { p.selection.swap(other); }
+    void Undo(StudioProject& p) override { Execute(p); }
+};
+
 class PaletteEdit final : public IStudioCommand {
     std::vector<VoxelMaterialDef> other;
 public:
@@ -46,6 +55,85 @@ void CommandHistory::Commit(StudioProject& p,std::unique_ptr<IStudioCommand> com
     dirty=true;
     undone.clear();
     if (done.size()>128) done.erase(done.begin());
+}
+
+bool CommandHistory::Select(StudioProject& p,std::set<Vec3i> cells) {
+    if (p.grid!=GridProfile::Hero || cells.size()>p.shellBudget() || cells==p.selection) return false;
+    Commit(p,std::make_unique<MaskEdit>(std::move(cells)));
+    return true;
+}
+
+bool CommandHistory::SelectLayer(StudioProject& p,size_t i) {
+    if (i>=p.layers.size()) return false;
+    if (!p.layers[i].visible || p.layers[i].kind==VoxelLayerKind::ModularOutfit) return false;
+    std::set<Vec3i> cells;
+    for (auto& b:p.layers[i].bricks) for (int j=0;j<512;++j) if (b.voxels[j].material_id) {
+        auto [x,y,z]=b.brick_coord;
+        cells.insert({8*x+j%8,8*y+j/8%8,8*z+j/64});
+    }
+    // A cut higher in the stack removes the coordinate from the visible mask.
+    for (size_t j=i+1;j<p.layers.size();++j) if (p.layers[j].visible)
+        for (auto c:p.layers[j].cuts) cells.erase(c);
+    return !cells.empty() && Select(p,std::move(cells));
+}
+
+bool CommandHistory::Stack(StudioProject& p,size_t i,StackAction op,std::string name) {
+    using enum StackAction;
+    if (p.grid!=GridProfile::Hero || i>=p.layers.size()) return false;
+    auto sculpt=VoxelLayerKind::CustomSculpt;
+    if (op==Create) i=p.sculptIndex();
+    if (i>=p.layers.size() || p.layers[i].kind!=sculpt) return false;
+    auto n=std::ranges::count(p.layers,sculpt,&VoxelLayer::kind);
+    if (op==Activate && i==p.sculptIndex()) return false;
+    if (op!=Activate && op!=Create && p.layers[i].locked) return false;
+    if (op==Create || op==Duplicate || op==Rename) {
+        if (op!=Rename && n>=64) return false;
+        if (name.empty() && op!=Rename) {
+            int suffix=1;
+            do name="Sculpt "+std::to_string(suffix++);
+            while (std::ranges::find(p.layers,name,&VoxelLayer::name)!=p.layers.end());
+        }
+        auto characters=std::ranges::count_if(name,[](unsigned char c){return (c&0xc0)!=0x80;});
+        if (characters>32 || name.size()>128 || name.find_first_not_of(' ')==std::string::npos ||
+            name.starts_with("Studio ") || std::ranges::any_of(name,[](unsigned char c){return c<32;}) ||
+            std::ranges::find(p.layers,name,&VoxelLayer::name)!=p.layers.end()) return false;
+    }
+    auto next=p;
+    next.schema_version="0.8.7";
+    auto& layers=next.layers;
+    if (op==Create || op==Duplicate) {
+        VoxelLayer layer;
+        if (op==Duplicate) {
+            uint32_t count=0;
+            for (auto& b:layers[i].bricks) count+=b.occupied_count;
+            if (count+p.bodyCells()>p.shellBudget()) return false;
+            next.integrity.total_shell_voxels+=count;
+            layer=layers[i];
+        }
+        layer.name=std::move(name);
+        ++i;
+        layers.insert(layers.begin()+i,std::move(layer));
+    } else if (op==Rename) layers[i].name=std::move(name);
+    else if (op==Raise || op==Lower) {
+        auto j=op==Raise ? i+1 : i-1;
+        if (j>=layers.size() || layers[j].kind!=sculpt || layers[j].locked) return false;
+        std::swap(layers[i],layers[j]);
+        i=j;
+    } else if (op==Delete) {
+        if (n<=1) return false;
+        CommandHistory staged;
+        if ((!layers[i].bricks.empty() || !layers[i].cuts.empty()) &&
+            !staged.EditLayer(next,i,LayerAction::Clear)) return false;
+        layers.erase(layers.begin()+i);
+        if (i>=layers.size() || layers[i].kind!=sculpt) {
+            i=layers.size();
+            while (i && layers[i-1].kind!=sculpt) --i;
+            --i;
+        }
+    }
+    next.activeSculpt=std::count_if(layers.begin(),layers.begin()+i,[&](auto& l){return l.kind==sculpt;});
+    Commit(p,std::make_unique<ProjectEdit>(std::move(next),"Sculpt layers"));
+    return true;
 }
 
 // The detail launcher starts with a fresh Hero. Stage ordinary one-cell

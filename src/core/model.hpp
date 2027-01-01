@@ -19,6 +19,7 @@ inline void require(bool ok, const char* message) {
 
 LodPreview buildLod(const StudioProject&, LodTier, bool legacyDirect);
 void validateSwatchName(const VoxelMaterialDef&);
+void validatePieceSource(const StudioProject&,const VoxelLayer&);
 void validateMaterial(const VoxelMaterialDef&);
 StudioProject baseProject(uint16_t height);
 std::array<bool,256> referencedMaterials(const StudioProject&);

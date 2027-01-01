@@ -188,6 +188,7 @@ Surface mannequin(float x, float y, float z) {
 
 int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
     last_error.clear();
+    if (unique && !p.selected(pos)) { last_error="Outside selection."; return -1; }
     Vec3i coord{pos.x>>3,pos.y>>3,pos.z>>3};
     int cell=(pos.x&7)+8*(pos.y&7)+64*(pos.z&7);
     PackedVoxel* paint=nullptr;
@@ -207,6 +208,10 @@ int StudioCore::MaterialAt(StudioProject& p, Vec3i pos, bool unique) {
             auto it=std::ranges::find(p.material_lut,v.material_id,&VoxelMaterialDef::id);
             if (it==p.material_lut.end()) break;
             if (!unique) return int(it-p.material_lut.begin());
+            if (layer.source && !paint) {
+                last_error="Edit the layered piece in Craft.";
+                return -1;
+            }
             if (layer.locked || paintLocked || ((v.flags|base.flags)&2)) {
                 last_error="This voxel is locked.";
                 return -1;
