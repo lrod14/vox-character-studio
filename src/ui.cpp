@@ -21,6 +21,11 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("stack",&layers);
     data.Bind("layertext",&layerText);
     data.Bind("maskcount",&maskCount);
+    data.Bind("previewopen",&controls.previewOpen);
+    data.Bind("bones",&controls.bones);
+    data.Bind("pivots",&controls.pivots);
+    data.Bind("mounts",&controls.mounts);
+    data.Bind("bounds",&controls.bounds);
     data.Bind("rigopen",&controls.rigOpen);
     data.Bind("joints",&joints);
     data.Bind("bridges",&bridges);
@@ -119,7 +124,6 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
 void StudioUI::Project(const StudioProject& p, std::string message) {
     hero=p.grid==GridProfile::Hero;
     craft=p.isPiece();
-    if (craft) Rig(nullptr);
     gearCount=int(p.equipmentStorage());
     clearance=p.clearance;
     fitWidth=p.widthAdjustment;
@@ -248,8 +252,8 @@ void StudioUI::Status(std::string message) {
 }
 void StudioUI::Rig(const RigIntegrityReport* r) {
     rigBusy=!r;
-    rigWarning=!craft && r && (!r->IsRigValid() || !r->visible_voxels);
-    rigStatus=craft ? "Equipment" : rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
+    rigWarning=r && (!r->IsRigValid() || !r->visible_voxels);
+    rigStatus=rigBusy ? "Checking rig" : rigWarning ? "Check rig" : "Rig OK";
     if (r) {
         joints=r->valid_joints;
         bridges=r->joint_bridge_count;

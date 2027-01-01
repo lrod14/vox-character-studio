@@ -58,6 +58,59 @@ std::string fixture(int root=0,int rotation=4) {
     return "VOX " + word(150) + "MAIN" + word(0) + word(int(chunks.size())) + chunks;
 }
 
+void inspectionTests(StudioCore& core,const fs::path& temp) {
+    auto hero=core.CreateHeroProject();
+    auto legacy=hero;
+    check(core.Equip(legacy,Slot::Hair,1),"Attach hair");
+    std::erase_if(legacy.sockets,[](auto& s){return s.socket_id=="socket_hair";});
+    legacy.attached_modular_parts["socket_hair"]="custom_hair";
+    check(core.ValidateRig(legacy).IsRigValid(),"Head socket anchors legacy hair with custom ID");
+    VoxelLayer patch{"Custom patch",VoxelLayerKind::ModularOutfit};
+    patch.bricks.push_back(hero.layers.front().bricks.front());
+    legacy.layers.push_back(std::move(patch));
+    check(core.ValidateRig(legacy).IsRigValid(),"Unslotted patch retains body connectivity");
+    auto piece=core.CreatePiece(hero,Slot::Arms,2,0,true);
+    auto seed=unpack(piece).rbegin()->first;
+    CommandHistory history;
+    while (seed.y>190) {
+        Vec3i below{seed.x,seed.y-1,seed.z};
+        check(history.Apply(piece,{seed,below},SculptTool::AddBrush),"Extend elbow plate");
+        seed=below;
+    }
+    Vec3i loose{8,192,48};
+    SparseBrick8x8x8 b{{1,24,6}};
+    b.voxels[0]={1,128,8};
+    b.occupied_count=1;
+    auto& bricks=piece.layers.front().bricks;
+    bricks.insert(bricks.begin(),b);
+    ++piece.integrity.total_shell_voxels;
+    auto inspect=[&](const StudioProject& p) {
+        auto r=core.ValidateRig(p);
+        check(r.joint_bridge_count==2 && r.first_bridge && r.bridge_zone=="Left elbow" &&
+              r.orphan_voxel_count==1 && r.first_orphan==loose,"Locate elbow and loose cell independently");
+    };
+    inspect(piece);
+    std::reverse(bricks.begin(),bricks.end());
+    inspect(piece);
+    auto file=(temp/"inspect.json").string();
+    StudioProject loaded;
+    check(core.SaveProjectJson(piece,file) && core.LoadProjectJson(file,loaded),"Reopen warning draft");
+    inspect(loaded);
+    check(core.AttachChest(hero,loaded),"Attach warning draft");
+    inspect(hero);
+    check(core.SaveProjectJson(hero,file) && core.LoadProjectJson(file,loaded),"Reopen warning outfit");
+    inspect(loaded);
+    inspect(core.EditEquipped(loaded,Slot::Arms));
+    auto& arm=*std::ranges::find(loaded.layers,"Studio Arms",&VoxelLayer::name);
+    auto invalid=loaded;
+    std::erase_if(invalid.sockets,[](auto& s){return s.socket_id=="socket_shoulder_r";});
+    check(core.ValidateRig(invalid).orphan_voxel_count==2,"Right seed requires a real shoulder mount");
+    arm.visible=false;
+    check(core.ValidateRig(loaded).IsRigValid(),"Hidden plate leaves intentional body caps valid");
+    fs::remove(file);
+    std::cout<<"Elbow bridge, detached cell, draft and worn round trips passed.\n";
+}
+
 void materialTests(StudioCore& core,const fs::path& temp) {
     auto presets=LoadMaterialPresets(STUDIO_PRESETS);
     check(presets.size()==24 && presets.front().display_name=="Matte Skin" &&
@@ -273,6 +326,7 @@ int main() try {
 
     auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(temp);
+    inspectionTests(core,temp);
     materialTests(core,temp);
     {
         auto hero=core.CreateHeroProject();
@@ -700,7 +754,7 @@ int main() try {
                   reopenedFit.shared==fit.shared && reopenedFit.bySlot==fit.bySlot,
                   "Reopened outfit preserves unique overlap and per-slot counts");
             auto report=core.ValidateRig(saved);
-            std::cout<<"Outfit rig "<<report.valid_joints<<" joints, "<<report.orphan_voxel_count<<" orphan cells\n";
+            std::cout<<report.bridge_zone<<" "<<report.joint_bridge_count<<" bridges. Outfit rig "<<report.valid_joints<<" joints, "<<report.orphan_voxel_count<<" orphan cells\n";
             check(report.IsRigValid(),"Assembled rigid equipment");
             for (int i=0;i<int(Slot::Count);++i) {
                 auto slot=Slot(i);

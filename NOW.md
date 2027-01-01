@@ -1,10 +1,10 @@
-﻿# NOW · v0.8.7 Layers and selection
+﻿# NOW · v0.8.8 Rig and equipment inspection
 - **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
-- **Base** — feat/v0.8.6-materials at b28cb19, PR #17.
-- **Goal** — Active sculpt layers, visible edit masks and socketed piece extraction.
-- **Done when** — Hide horns, undo reorder, extract and reopen with overlap, masks and paint intact.
-- **Branch / PR** — feat/v0.8.7-layers-selection · [#18](https://github.com/lrod14/vox-character-studio/pull/18)
-- **Skip for now** — PM queues row 7 inspection. Runtime and engine integration remain separate.
+- **Base** — feat/v0.8.7-layers-selection at bd1f0af, PR #18.
+- **Goal** — Inspect rigid bindings, bridges and loose cells before and after equip.
+- **Done when** — Locate elbow spans and loose cells, preview lighting and four LODs without editing.
+- **Branch** — feat/v0.8.8-rig-inspection · [#19](https://github.com/lrod14/vox-character-studio/pull/19)
+- **Skip** — PM queues row 8 fit refinement. Runtime stays separate.
 - **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
 - **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
 - **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
@@ -12,9 +12,9 @@
 - **Unverified** — Native refit dialog interaction. Prior hidden capture simulated No.
 - **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
 - **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
-- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in this row.
-- **Hidden OpenGL captures** - [374 selected horn cells](docs/layers.png) and [extracted headwear in Craft](docs/layers-piece.png).
-- **Release** - Clean x64 Release and CTest passed. Layer order, masks, paint, sockets and legacy reads covered. Painted 300k outfit with source saved in 1.20 s at 17,696,228 bytes and reopened.
-- **Freeze** - Gemini Helium reviewed 50df7c6. Follow-up tightened schema limits, visibility, storage counts and last-cell feedback. Hidden layer Enter/Escape and undo passed.
+- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in v0.8.7. This run measured 82/114 ms during regression checks.
+- **Freeze** — Gemini Helium reviewed e738ae5. Fixed legacy hair mounts, custom outfit connectivity, preview routing, focus and redundant Locate uploads.
 - **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
-- **Handoff** - PM queues row 7 inspection on #18. Preserve draft-only picking, source storage accounting, masks and rigid side binding.
+- **Hidden OpenGL captures** — [Draft](docs/inspect.png), [worn](docs/inspect-worn.png) and [LOD 2](docs/inspect-view.png). Both rig checks located 98 elbow bridge cells and one loose tip.
+- **Verification** — Clean x64 Release and CTest passed. Draft and worn warnings survived reload. Preview checks covered paint, hidden layers, selection, palette and history. Painted 300k outfit reopened.
+- **Handoff** — PM queues row 8 fit refinement on #19. Keep open gaps separate from enclosed hollows and preserve independent shoulder transforms with undo.

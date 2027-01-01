@@ -103,6 +103,10 @@ class Viewport final : public WorkstationViewport {
     std::vector<Vec3i> targets, rejected;
     bool subtract{};
     int width = 1, height = 1;
+    std::array<std::optional<CellVolume>,kStandardRigJointCount> boneBounds;
+    std::vector<Vec3i> joints,sockets;
+    float nativeSize{};
+    bool piece{};
     float cellSize=kBaseVoxelSizeMeters;
     float bodyHeight = 1.75f, frameHeight = 1.75f;
     StudioViewportState state;
@@ -340,6 +344,17 @@ public:
         }
         auto preview=BuildLodPreview(p,tier);
         cellSize=preview.meters_per_voxel;
+        nativeSize=p.voxelMeters();
+        piece=p.isPiece();
+        boneBounds={};
+        joints.clear();
+        sockets.clear();
+        for (uint8_t i=0;i<kStandardRigJointCount;++i) joints.push_back(RigPivot(i,p.height_voxels));
+        for (auto& s:p.sockets) if (s.parent_bone_id<joints.size()) {
+            auto [x,y,z]=joints[s.parent_bone_id];
+            auto offset=s.local_voxel_offset;
+            sockets.push_back({x+offset.x,y+offset.y,z+offset.z});
+        }
         bodyHeight=p.height_voxels*p.voxelMeters();
         frameHeight=preview.framing_height_m;
         std::map<Vec3i, int> index;
@@ -360,6 +375,13 @@ public:
         visibleMaterials.reset();
         for (auto [pos,value]:preview.cells) {
             visibleMaterials.set(value.material_id);
+            if (EquipmentFit::pickable(p,value.material_id) && value.bone_id<boneBounds.size()) {
+                auto& box=boneBounds[value.bone_id];
+                if (!box) box=CellVolume{pos,pos};
+                auto& [a,b]=*box;
+                a={std::min(a.x,pos.x),std::min(a.y,pos.y),std::min(a.z,pos.z)};
+                b={std::max(b.x,pos.x+1),std::max(b.y,pos.y+1),std::max(b.z,pos.z+1)};
+            }
             if (tier==LodTier::Lod0_2_5cm && EquipmentFit::pickable(p,value.material_id))
                 visibleCells.push_back(pos);
             // Reserve two GPU-only flags for the turntable and selection tint.
@@ -438,11 +460,13 @@ public:
         glProgramUniform3fv(surface,glGetUniformLocation(surface,"eye"),1,glm::value_ptr(eye));
         glProgramUniform3fv(surface,glGetUniformLocation(surface,"key"),1,glm::value_ptr(light));
         glProgramUniform1i(surface,glGetUniformLocation(surface,"edges"),state.show_voxel_edges);
+        glProgramUniform1i(surface,glGetUniformLocation(surface,"boneColors"),state.show_bones);
+        glProgramUniform1i(surface,glGetUniformLocation(surface,"piece"),piece);
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         draw(surface,projection*view);
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-        if (state.bloom && (emitters & visibleMaterials).any()) drawBloom();
-        if (!targets.empty() || !rejected.empty() || state.volume) {
+        if (!state.show_bones && state.bloom && (emitters & visibleMaterials).any()) drawBloom();
+        if (!targets.empty() || !rejected.empty() || state.volume || state.show_bounds || state.show_rig_joints || state.show_sockets) {
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_CULL_FACE);
             glUseProgram(wire);
@@ -453,13 +477,15 @@ public:
                 glUniform3fv(glGetUniformLocation(wire,"ink"),1,glm::value_ptr(tint));
                 glUniform3fv(glGetUniformLocation(wire,"extent"),1,glm::value_ptr(extent));
             };
-            if (state.volume) {
-                auto [a,b]=*state.volume;
-                style({.36f,.69f,1.f},{float(b.x-a.x),float(b.y-a.y),float(b.z-a.z)});
+            auto box=[&](CellVolume volume,glm::vec3 tint) {
+                auto [a,b]=volume;
+                style(tint,{float(b.x-a.x),float(b.y-a.y),float(b.z-a.z)});
                 glUniform1i(glGetUniformLocation(wire,"cellCount"),1);
                 glUniform3f(glGetUniformLocation(wire,"cells[0]"),float(a.x),float(a.y),float(a.z));
                 glDrawArraysInstanced(GL_TRIANGLES,0,72,2);
-            }
+            };
+            if (state.show_bounds) for (auto& volume:boneBounds)
+                if (volume) box(*volume,{.83f,.72f,1.f});
             auto boxes=[&](const std::vector<Vec3i>& targets,glm::vec3 tint) {
                 style(tint,glm::vec3(1));
                 constexpr size_t batch=54;
@@ -479,6 +505,15 @@ public:
             };
             boxes(targets,subtract ? glm::vec3(1,.55,.21) : glm::vec3(.16,1,.87));
             boxes(rejected,{1,.12f,.34f});
+            // The physical rig and editing volume stay fixed across LOD changes.
+            glUniform1f(glGetUniformLocation(wire,"characterSize"),nativeSize);
+            if (state.volume) box(*state.volume,{.36f,.69f,1.f});
+            auto markers=[&](const auto& points,int radius,glm::vec3 tint) {
+                for (auto [x,y,z]:points)
+                    box({{x-radius,y-radius,z-radius},{x+radius,y+radius,z+radius}},tint);
+            };
+            if (state.show_rig_joints) markers(joints,nativeSize<.01f ? 2 : 1,{1,.7f,.12f});
+            if (state.show_sockets) markers(sockets,nativeSize<.01f ? 4 : 2,{.05f,1,1});
         }
         glBindTextureUnit(0,0);
         glBindVertexArray(0);

@@ -8,6 +8,16 @@ Run [Studio-Fit.cmd](../Studio-Fit.cmd) to edit the chest in a full outfit. Teal
 
 **Shared gear** counts each pink coordinate once, even when multiple slots share it. The slot list counts each intersection separately. Pink overlaps are allowed. Red body clipping takes priority on screen and blocks equipping. Choose **Inspect conflicts only** to see buried intersections, then **Show full draft** to resume the full view.
 
+## Inspect a draft or worn outfit
+
+Open **Rig** on the right. **Bones** colors the rigid bindings. **Bounds** boxes the visible cells of each binding at the displayed LOD. Gold boxes mark rest joints and cyan boxes mark sockets. Joint heights follow the standard rig. Lateral and depth positions follow the mannequin centerlines. Craft shows the draft sockets. Turn off **Bones** to see materials and bloom.
+
+**Bridge cells** counts cells touching across a flex plane. Extend a shoulder guard past the elbow to check it. **Detached cells** counts loose cells. Try cutting through the stem of a projection. **Locate** focuses the first warning of each type at LOD 0 and exits conflict filtering. Checks use visible LOD 0 geometry even while previewing reduced detail. Craft checks the draft alone. On Hero, each worn piece is checked independently so another piece cannot hold a loose cell in place.
+
+These rest-pose warnings are advisory. Each rigid binding uses its largest face-connected panel as the mount, with ties resolved by proximity to its rest joint. Separate shoulders and shins are intentional. A stepped ankle lip and a held weapon extending above the wrist are allowed. The checks do not simulate motion.
+
+In Craft choose **View** for five lighting setups, bloom, edges and **LOD 0-3** (F1-F4). Rig, Craft View and reduced LODs are read-only. Return to **Fit** in Craft or **Viewport** and F1 on the Hero to edit.
+
 ## Make a reusable armor piece
 
 1. Select **Equipment**, choose a slot and select **New fitted draft**. To change a worn piece, use **Edit**.

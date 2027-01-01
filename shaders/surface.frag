@@ -6,7 +6,7 @@ uniform mat4 lightProj;
 uniform vec3 eye;
 uniform vec3 key;
 uniform float voxelSize;
-uniform bool edges;
+uniform bool edges, boneColors, piece;
 uniform int environment;
 const vec3 ambient[5]=vec3[](vec3(.37,.43,.53),vec3(.61,.67,.74),vec3(.24,.17,.20),vec3(.14,.38,.51),vec3(.31,.19,.46));
 const vec3 direct[5]=vec3[](vec3(.97,.845,.71),vec3(.86,.79,.63),vec3(1.55,.60,.21),vec3(.39,1.12,1.26),vec3(.19,1.12,.87));
@@ -82,7 +82,12 @@ void main() {
         c+=base*m.properties.z;
         coverage=1.-clamp(m.properties.w,0.,1.)*(.92-.32*fresnel);
         c += vec3(.04,.075,.09)*fresnel;
-        if ((packedCell & 0x40000000u) != 0u) c=mix(c,vec3(.015,.85,1.15),.65);
+        if (boneColors && (!piece || (packedCell & 255u)<=32u)) {
+            float bone=float((packedCell>>16)&255u);
+            vec3 tint=.55+.44*cos(6.2831853*(bone*.618034+vec3(0.,.333,.667)));
+            c=tint*(.64+.44*nl*sun)*ao;
+            coverage=1.;
+        } else if ((packedCell & 0x40000000u) != 0u) c=mix(c,vec3(.015,.85,1.15),.65);
         c *= 1.-seam*(edges ? .48 : .058);
     }
     color = vec4(c,coverage);

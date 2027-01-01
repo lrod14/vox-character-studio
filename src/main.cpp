@@ -37,7 +37,7 @@ class Workstation {
     std::optional<Vec3i> marker;
 
     std::optional<CellHit> hover;
-    void upload() {
+    void upload(bool validate=true) {
         hover.reset();
         if (author) {
             StudioProject preview;
@@ -66,6 +66,7 @@ class Workstation {
             viewport->UploadProjectVoxels(preview,LodTier(controls.lod));
             ui.Controls(controls);
         } else viewport->UploadProjectVoxels(project,LodTier(controls.lod));
+        if (!validate) return;
         rigDirty=true;
         report.reset();
         marker.reset();
@@ -73,12 +74,10 @@ class Workstation {
     }
 
     void pollRig() {
-        if (author) return;
         if (validation.valid()) {
             if (validation.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
             auto result=validation.get();
             if (!rigDirty) {
-                project.integrity=result;
                 report=std::move(result);
                 ui.Rig(&*report);
             }
@@ -117,7 +116,14 @@ class Workstation {
     VoxelMaterialDef original;
     std::optional<VoxelMaterialDef> previewMaterial;
 
+    bool inspecting() const { return controls.lod || controls.rigOpen || controls.previewOpen; }
+
     void updateSliders(bool finish) {
+        if (inspecting()) {
+            auto ignored=project.material_lut.at(materialIndex);
+            if (ui.ApplySliders(ignored)) ui.SelectMaterial(project,materialIndex);
+            return;
+        }
         auto value=previewMaterial ? *previewMaterial : project.material_lut.at(materialIndex);
         if (ui.ApplySliders(value)) {
             previewMaterial=value;
@@ -125,8 +131,7 @@ class Workstation {
             ui.Status("Updated "+value.display_name);
         }
         if (finish && previewMaterial) {
-            if (history.EditMaterial(project,*previewMaterial) && controls.lod)
-                viewport->UploadProjectVoxels(project,LodTier(controls.lod));
+            history.EditMaterial(project,*previewMaterial);
             previewMaterial.reset();
         }
     }
@@ -422,6 +427,17 @@ class Workstation {
 
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
         hover.reset();
+        if (action=="preview" && !author) return;
+        if (inspecting()) {
+            static const std::set<std::string> allowed{
+                "lod0","lod1","lod2","lod3","light0","light1","light2","light3","light4",
+                "viewport","preview","layers","rig","bones","mounts","pivots","bounds",
+                "findbridge","findorphan","focuscell","projection","volume","framevolume","axis4","axis5",
+                "axis6","axis7","front","side","rear","reset","body","torso","face","ruler",
+                "spin","edges","bloom","guide","conflicts","cancelpiece"};
+            if (!allowed.contains(action)) return ui.Status(author ?
+                "Read only / choose Fit and LOD 0 to edit" : "Read only / choose Viewport and LOD 0 to edit");
+        }
         if (action.starts_with("stack")) {
             using enum StackAction;
             auto op=action=="stacknew" ? Create : action=="stackcopy" ? Duplicate :
@@ -532,8 +548,7 @@ class Workstation {
             }
             if (action=="front" || action=="side" || action=="rear" || action=="reset" || action=="torso")
                 return pieceView(action=="side" ? 90.f : action=="rear" ? 180.f : 0.f);
-            if (action=="grid" || action=="new" || action=="newclassic" || action=="import" || action=="assembly" ||
-                action.starts_with("lod")) return ui.Status("Return to Hero to change projects or LOD");
+            if (action=="grid" || action=="new" || action=="newclassic" || action=="import" || action=="assembly") return ui.Status("Return to Hero to change projects");
             if (action=="blank" || action=="refit" || action.starts_with("gap") ||
                 action.starts_with("width") || action.starts_with("depth")) {
                 try {
@@ -574,8 +589,8 @@ class Workstation {
         if (action.starts_with("lod")) {
             controls.lod=action.at(3)-'0';
             marker.reset();
-            viewport->UploadProjectVoxels(project,LodTier(controls.lod));
-            ui.Status(controls.lod ? "Preview only - choose LOD 0 to sculpt or pick" : "Authored detail");
+            upload(false);
+            ui.Status(controls.lod ? "Read only / F1 for LOD 0" : "Authored detail");
         } else if (action=="new" || action=="newclassic") {
             bool hero=action=="new";
             if (prepareReplacement(hero ? GridProfile::Hero : GridProfile::Classic))
@@ -601,18 +616,30 @@ class Workstation {
             else desktop::error(window,core.LastError());
         } else if (action=="findbridge" || action=="findorphan") {
             if (!report) return;
-            if (controls.lod) dispatch("lod0");
+            if (controls.lod || (author && controls.conflicts)) {
+                controls.lod=0;
+                controls.conflicts=false;
+                upload(false);
+            }
             marker=action=="findbridge" ? report->first_bridge : report->first_orphan;
             if (!marker) return;
             controls.spin=false;
             controls.focus=-1;
             camera.target_m={(marker->x+.5f)*project.voxelMeters(),(marker->y+.5f)*project.voxelMeters(),
                              (marker->z+.5f)*project.voxelMeters()};
-            camera.distance_m=.95f;
-        } else if (action=="layers" || action=="viewport" || action=="rig") {
+            camera.distance_m=std::min(.95f,project.voxelMeters()*70);
+        } else if (action=="bones") controls.bones=!controls.bones;
+        else if (action=="pivots") controls.pivots=!controls.pivots;
+        else if (action=="bounds") controls.bounds=!controls.bounds;
+        else if (action=="mounts") controls.mounts=!controls.mounts;
+        else if (action=="layers" || action=="viewport" || action=="rig" || action=="preview") {
+            controls.previewOpen=action=="preview";
+            if (author && (action=="viewport" || action=="layers") && controls.lod) dispatch("lod0");
             marker.reset();
             controls.rigOpen=action=="rig";
             controls.layersOpen=action=="layers";
+            ui.Status(inspecting() ? (author ? "Read only / Fit returns to editing" : "Read only / Viewport and F1 to edit") :
+                      "LOD 0 / editing enabled");
             if (controls.layersOpen) selectLayer(controls.layer);
         } else if (action=="older" || action=="newer") {
             selectLayer(controls.layer+(action=="older" ? -6 : 6));
@@ -734,6 +761,76 @@ class Workstation {
         else if (action == "edges") controls.edges = !controls.edges;
         else if (action == "spin") controls.spin = !controls.spin;
         ui.Controls(controls);
+    }
+
+    void checkInspection(const std::wstring& option) {
+        pollRig(); // Leave an older Hero result in flight during the switch.
+        beginCraft(core.CreatePiece(project,Slot::Arms));
+        if (!author) throw std::runtime_error("Missing inspection draft");
+        auto cells=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+        Vec3i tip{0,400,0};
+        for (auto [pos,v]:cells) if (pos.x>0 && pos.y<tip.y) tip=pos;
+        SculptBrushState plate{SculptTool::AddBrush,7,BrushShape::Cube,false};
+        while (tip.y>=190) {
+            if (!history.Apply(project,{tip,{tip.x,tip.y-1,tip.z}},plate))
+                throw std::runtime_error("Cannot extend inspection guard");
+            tip.y-=7;
+        }
+        for (int i=0;i<2;++i) {
+            if (!history.Apply(project,{tip,{tip.x,tip.y-1,tip.z}},SculptTool::AddBrush))
+                throw std::runtime_error("Cannot extend loose tip");
+            --tip.y;
+        }
+        if (!history.Apply(project,{{tip.x,tip.y+1,tip.z},tip},SculptTool::SubtractChisel))
+            throw std::runtime_error("Cannot detach loose tip");
+        SculptBrushState paint{SculptTool::PaintColor,1,BrushShape::Cube,false};
+        paint.active_material_id=3;
+        if (!history.Apply(project,{tip,{tip.x,tip.y-1,tip.z}},paint) ||
+            !history.Stack(project,project.sculptIndex(),StackAction::Duplicate) ||
+            !history.EditLayer(project,project.sculptIndex(),LayerAction::Visibility) ||
+            !history.Select(project,{tip})) throw std::runtime_error("Missing painted layer or selection");
+        refreshSculpt("Left elbow / loose tip");
+        auto original=project;
+        auto undo=history.UndoCount();
+        dispatch("preview");
+        for (auto action:{"lod1","lod3","lod2","light1","edges","bloom","undo","maskclear",
+                          "eye0","stacknew","blank","newmat","wear","revert"}) dispatch(action);
+        if (!author || history.UndoCount()!=undo || history.RedoCount() ||
+            project.material_lut!=original.material_lut || project.selection!=original.selection ||
+            project.layers.size()!=original.layers.size()) throw std::runtime_error("Preview edited draft");
+        for (size_t i=0;i<project.layers.size();++i) {
+            auto& a=original.layers[i]; auto& b=project.layers[i];
+            if (a.visible!=b.visible || a.bricks!=b.bricks || a.cuts!=b.cuts)
+                throw std::runtime_error("Preview changed geometry or paint");
+        }
+        if (option==L"--inspect-view") return ui.Status("Read-only / Daylight at LOD 2");
+        dispatch("viewport");
+        if (option==L"--inspect-worn") {
+            history.MarkSaved();
+            dispatch("wear");
+            if (author) throw std::runtime_error("Could not wear inspection plate");
+        }
+        dispatch("rig");
+        dispatch("lod1");
+        while (!report) {
+            pollRig();
+            if (validation.valid()) validation.wait();
+        }
+        if (report->first_orphan!=tip || report->orphan_voxel_count!=1 ||
+            !report->first_bridge || report->bridge_zone!="Left elbow")
+            throw std::runtime_error("Stale or incorrect rig report");
+        logFile<<"Left elbow "<<report->joint_bridge_count<<" bridge cells, one loose tip. Preview guards passed.\n";
+        if (!author) dispatch("lod0");
+        if (author) {
+            dispatch("bounds");
+            dispatch("findbridge");
+            if (marker!=report->first_bridge) throw std::runtime_error("Missing bridge marker");
+            dispatch("findorphan");
+            if (marker!=tip) throw std::runtime_error("Missing detached marker");
+            camera.distance_m=1.12f;
+            camera.target_m.y+=.13f;
+        }
+        ui.Status("Read-only / left elbow and detached tip");
     }
 
     void showDetail() {
@@ -1019,10 +1116,10 @@ class Workstation {
             if (action == GLFW_PRESS && !a.context->IsMouseInteracting()) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
-            if (a.controls.lod && button==GLFW_MOUSE_BUTTON_LEFT &&
+            if (a.inspecting() && button==GLFW_MOUSE_BUTTON_LEFT &&
                 ((a.controls.panel==3 && !(mods&GLFW_MOD_ALT)) ||
                  (a.controls.panel==2 && (mods&(GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))))) {
-                a.ui.Status("Choose LOD 0 to sculpt or pick a voxel");
+                a.ui.Status("Leave inspection and choose LOD 0 to edit");
                 return;
             }
             if (a.controls.panel==3 && button==GLFW_MOUSE_BUTTON_LEFT && !(mods&GLFW_MOD_ALT)) {
@@ -1154,7 +1251,8 @@ public:
         else {
             replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
             auto option=input.wstring();
-            if (captureMode && option.starts_with(L"--layers")) {
+            if (captureMode && option.starts_with(L"--inspect")) checkInspection(option);
+            else if (captureMode && option.starts_with(L"--layers")) {
                 dispatch("layers");
                 dispatch("stacknew");
                 ui.layerText="Horns";
@@ -1347,6 +1445,7 @@ public:
                 glfwSetWindowShouldClose(window,GLFW_FALSE);
             }
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
+            if (inspecting()) dropped.clear();
             if (!dropped.empty()) {
                 try { openPath(std::exchange(dropped,{})); }
                 catch (const std::exception& e) { desktop::error(window,e.what()); }
@@ -1374,6 +1473,10 @@ public:
             state.show_scale_ruler = controls.ruler;
             state.show_voxel_edges = controls.edges;
             state.bloom = controls.bloom;
+            state.show_rig_joints=controls.rigOpen && controls.pivots;
+            state.show_sockets=controls.rigOpen && controls.mounts;
+            state.show_bones=controls.rigOpen && controls.bones;
+            state.show_bounds=controls.rigOpen && controls.bounds;
             state.volume.reset();
             if (author && showVolume) state.volume=core.PieceVolume(Slot(controls.slot),controls.equipmentSide);
             viewport->SetCamera(camera);
@@ -1396,7 +1499,7 @@ public:
                 dispatch("guide");
             }
             std::optional<CellHit> hit;
-            if (!controls.lod && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
+            if (!inspecting() && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             if (input==L"--craft2-limits" && !capture.empty()) {
                 hit=viewport->PickCell(.5f,.5f);

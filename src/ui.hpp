@@ -11,6 +11,7 @@ struct ViewControls {
     int equipmentSide=0, projected=0;
     bool replacing=false, targetLocked=false, pairedMirror=true;
     int clips=0, bodyCount=0;
+    bool previewOpen=false, bones=true, pivots=true, mounts=true, bounds=false;
     bool layersOpen = false, rigOpen = false;
     int layer = 0, socket = 0;
     int tool = 0, strokeMode = 0;
