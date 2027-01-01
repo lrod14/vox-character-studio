@@ -380,8 +380,6 @@ public:
                 out.sockets.push_back(marker(s.parent_bone_id,s.local_voxel_offset));
             }
         };
-        prepare(primary,posed ? InspectHeroPose(preview,ViewportPose::Walk) : HeroPose{});
-        if (posed) prepare(combat,InspectHeroPose(preview,ViewportPose::Combat));
         bodyHeight=p.height_voxels*p.voxelMeters();
         frameHeight=preview.framing_height_m;
         std::map<Vec3i, int> index;
@@ -400,7 +398,14 @@ public:
         };
         visibleCells.clear();
         visibleMaterials.reset();
+        // Both inspected poses keep feet flat. Collect each binding's lowest
+        // cell during upload so grounding doesn't rescan the entire grid twice.
+        std::array<std::optional<Vec3i>,kStandardRigJointCount> lowest{};
         for (auto [pos,value]:preview.cells) {
+            if (posed && value.bone_id<lowest.size()) {
+                auto& bottom=lowest[value.bone_id];
+                if (!bottom || pos.y<bottom->y) bottom=pos;
+            }
             visibleMaterials.set(value.material_id);
             if (EquipmentFit::pickable(p,value.material_id) && value.bone_id<boneBounds.size()) {
                 auto& box=boneBounds[value.bone_id];
@@ -415,6 +420,11 @@ public:
             bool selected=tier==LodTier::Lod0_2_5cm && p.selection.contains(pos) && EquipmentFit::pickable(p,value.material_id);
             write(pos.x,pos.y,pos.z,(std::bit_cast<uint32_t>(value)&0x3fffffffu)|(selected ? 0x40000000u : 0u));
         }
+        LodPreview support{cellSize,frameHeight,{}};
+        if (posed) for (uint8_t i=0;i<lowest.size();++i)
+            if (lowest[i]) support.cells.emplace(*lowest[i],preview.cells.at(*lowest[i]));
+        prepare(primary,posed ? InspectHeroPose(support,ViewportPose::Walk) : HeroPose{});
+        if (posed) prepare(combat,InspectHeroPose(support,ViewportPose::Combat));
         nodes.clear();
         order.resize(visibleCells.size());
         std::iota(order.begin(),order.end(),size_t{});
