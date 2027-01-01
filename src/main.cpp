@@ -110,6 +110,8 @@ class Workstation {
     Rml::Context* context;
     bool dragging{}, panning{}, captureMode{};
     bool screenshot{};
+    std::vector<VoxelMaterialDef> presets;
+    int presetIndex=0;
     int materialIndex=0;
     VoxelMaterialDef original;
     std::optional<VoxelMaterialDef> previewMaterial;
@@ -381,8 +383,60 @@ class Workstation {
         refreshSculpt(equip ? "Piece equipped / Undo restores previous outfit" : "Hero restored");
     }
 
+    void paletteAction(const std::string& action) {
+        auto& lut=project.material_lut;
+        int index=materialIndex;
+        std::string message;
+        try {
+            if (action=="clean") {
+                auto id=lut.at(index).id;
+                auto count=history.CleanMaterials(project);
+                if (!count) return ui.Status("No unused custom swatches");
+                auto it=std::ranges::find(lut,id,&VoxelMaterialDef::id);
+                index=it==lut.end() ? 0 : int(it-lut.begin());
+                message="Removed "+std::to_string(count)+" unused swatches";
+            } else if (action=="rename") {
+                auto value=lut.at(index);
+                value.display_name=ui.renameText;
+                if (!history.EditMaterial(project,value)) return ui.Status("Name unchanged");
+                message="Swatch renamed";
+            } else {
+                VoxelMaterialDef value{0,"","New swatch","mineral"};
+                if (action=="duplicate") {
+                    value=lut.at(index);
+                    if (value.display_name.size()<=123) value.display_name+=" copy";
+                } else if (action=="addpreset") {
+                    if (presets.empty()) return ui.Status("Bundled material palette unavailable");
+                    value=presets.at(presetIndex);
+                }
+                index=history.AddMaterial(project,value);
+                message="Added "+value.display_name+" / Use Sculpt > Paint";
+            }
+        } catch (const std::exception& e) { return ui.Status(e.what()); }
+        selectMaterial(index);
+        ui.Project(project,message);
+        if (action!="clean") viewport->UpdateMaterial(lut.at(index));
+    }
+
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
         hover.reset();
+        if (action=="newmat" || action=="duplicate" || action=="addpreset" || action=="rename" || action=="clean")
+            return paletteAction(action);
+        if (action=="presetprev" || action=="presetnext") {
+            if (presets.empty()) return ui.Status("Bundled material palette unavailable");
+            int n=int(presets.size());
+            presetIndex=(presetIndex+n+(action=="presetprev" ? -1 : 1))%n;
+            return ui.ShowPreset(presets[presetIndex]);
+        }
+        if (action=="channels" || action=="swatches") {
+            ui.manage=action=="swatches";
+            return ui.Controls(controls);
+        }
+        if (action.starts_with("choosemat")) return selectMaterial(std::stoi(action.substr(9)));
+        if (action=="pageahead" || action=="pageback") {
+            int pages=(int(project.material_lut.size())+5)/6;
+            return selectMaterial(6*((materialIndex/6+pages+(action=="pageahead" ? 1 : -1))%pages));
+        }
         if (action=="projection") {
             camera.orthographic=!camera.orthographic;
             return ui.Status("4 Front / 5 Side / 6 Top / 7 Back / O Toggle projection");
@@ -598,6 +652,7 @@ class Workstation {
             int size=int(project.material_lut.size());
             selectMaterial((materialIndex+size+(action=="next"?1:-1))%size);
         } else if (action=="revert") {
+            original.display_name=project.material_lut.at(materialIndex).display_name;
             history.EditMaterial(project,original);
             if (controls.lod) viewport->UploadProjectVoxels(project,LodTier(controls.lod));
             else viewport->UpdateMaterial(original);
@@ -811,6 +866,55 @@ class Workstation {
         logFile<<"Simulated focus cancellation, Alt orbit and line release passed.\n";
     }
 
+    void checkMaterialInput() {
+        // Exercise the bound controls with a hidden window, including release before the next action.
+        auto before=project.material_lut.at(materialIndex);
+        auto count=history.UndoCount();
+        auto doc=context->GetDocument(0);
+        auto name=doc->GetElementById("swatchname");
+        auto key=glfwSetKeyCallback(window,nullptr);
+        glfwSetKeyCallback(window,key);
+        auto type=glfwSetCharCallback(window,nullptr);
+        glfwSetCharCallback(window,type);
+        name->Focus();
+        type(window,'X');
+        key(window,GLFW_KEY_ESCAPE,0,GLFW_PRESS,0);
+        if (!pending.empty() || project.material_lut.at(materialIndex)!=before ||
+            ui.renameText!=before.display_name) throw std::runtime_error("Escape did not cancel rename");
+        context->Update();
+        name->Focus();
+        type(window,'F');
+        key(window,GLFW_KEY_ENTER,0,GLFW_PRESS,0);
+        if (pending!="rename") throw std::runtime_error("Enter did not schedule rename");
+        dispatch(std::exchange(pending,{}));
+        auto renamed=project.material_lut.at(materialIndex);
+        if (history.UndoCount()!=count+1 || renamed.display_name.find('F')==std::string::npos)
+            throw std::runtime_error("Rename did not commit");
+        dispatch("undo");
+        if (history.UndoCount()!=count || project.material_lut.at(materialIndex)!=before)
+            throw std::runtime_error("Rename undo failed");
+        dispatch("redo");
+        if (project.material_lut.at(materialIndex)!=renamed) throw std::runtime_error("Rename redo failed");
+        dispatch("undo");
+        dispatch("channels");
+        context->Update();
+        auto slider=doc->QuerySelector(".c0");
+        auto origin=slider->GetAbsoluteOffset(Rml::BoxArea::Border);
+        context->ProcessMouseMove(int(origin.x+30),int(origin.y+8),0);
+        context->ProcessMouseButtonDown(0,0);
+        updateSliders(false);
+        context->ProcessMouseButtonUp(0,0);
+        updateSliders(true);
+        auto after=project.material_lut.at(materialIndex);
+        if (history.UndoCount()!=count+1 || before.albedo_rgb==after.albedo_rgb ||
+            before.roughness!=after.roughness) throw std::runtime_error("Slider commit failed");
+        dispatch("undo");
+        if (project.material_lut.at(materialIndex)!=before) throw std::runtime_error("Slider undo failed");
+        dispatch("redo");
+        if (project.material_lut.at(materialIndex)!=after) throw std::runtime_error("Slider redo failed");
+        logFile<<"GLFW rename Enter/Escape, bound slider commit, undo and redo passed.\n";
+    }
+
     void setupInput() {
         glfwSetWindowUserPointer(window,this);
         glfwSetWindowFocusCallback(window, [](GLFWwindow* w,int focused) {
@@ -845,6 +949,7 @@ class Workstation {
                 a.updateSliders(true);
             }
             if (a.path) return;
+            if (action == GLFW_PRESS && !a.context->IsMouseInteracting()) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
             if (a.controls.lod && button==GLFW_MOUSE_BUTTON_LEFT &&
@@ -896,7 +1001,20 @@ class Workstation {
             float size = a.viewport->FramingHeight();
             a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),12.f*a.project.voxelMeters(),7.f*size);
         });
+        glfwSetCharCallback(window, [](GLFWwindow* w,unsigned int code) {
+            RmlGLFW::ProcessCharCallback(app(w).context,code);
+        });
         glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
+            auto context=app(w).context;
+            auto focus=context->GetFocusElement();
+            if (focus && focus->GetId()=="swatchname") {
+                if (action==GLFW_PRESS && (key==GLFW_KEY_ENTER || key==GLFW_KEY_ESCAPE)) {
+                    if (key==GLFW_KEY_ENTER) app(w).pending="rename";
+                    else app(w).ui.SelectMaterial(app(w).project,app(w).materialIndex);
+                    focus->Blur();
+                } else RmlGLFW::ProcessKeyCallback(context,key,action,mods);
+                return;
+            }
             if (action != GLFW_PRESS) return;
             auto& a = app(w);
             if (key==GLFW_KEY_ESCAPE) a.path.reset();
@@ -941,6 +1059,13 @@ public:
         if (!viewport->Initialize(1,1)) throw std::runtime_error("Shadow framebuffer unavailable.");
         ui.Initialize(*context,desktop::utf8(base/"ui"/"workstation.rml"),
                       [this](std::string command){ pending = command; });
+        try {
+            presets=LoadMaterialPresets(desktop::utf8(base/"data"/"materials_palette.json"));
+            ui.ShowPreset(presets.front());
+        } catch (const std::exception& e) {
+            ui.presetName="Unavailable";
+            logFile<<e.what()<<std::endl;
+        }
         setupInput();
     }
 
@@ -970,6 +1095,35 @@ public:
                         if (option.find(L"conflicts")!=std::wstring::npos) dispatch("conflicts");
                     }
                 } else dispatch("draft");
+                if (captureMode && option.starts_with(L"--craft2-material")) {
+                    dispatch("materials");
+                    for (int i=0;i<19;++i) dispatch("presetnext");
+                    dispatch("addpreset");
+                    if (brush.active_material_id!=5) throw std::runtime_error("Preset import failed");
+                    ui.renameText="Violet inlay";
+                    dispatch("rename");
+                    auto grid=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+                    std::vector<CellHit> hits;
+                    for (auto& [pos,v]:grid) {
+                        auto [x,y,z]=pos;
+                        if (z>0 && !grid.contains({x,y,z+1}) && std::abs(std::abs(x)*2+std::abs(y-222)-24)<=5)
+                            hits.push_back({pos,{x,y,z+1}});
+                    }
+                    auto paint=brush;
+                    paint.active_tool=SculptTool::PaintColor;
+                    paint.symmetry_x=false;
+                    if (!history.ApplyStroke(project,hits,paint)) throw std::runtime_error("Accent stroke failed");
+                    refreshSculpt("Violet inlay / Fifth material painted on fitted chest");
+                    pieceView(0);
+                    if (option.ends_with(L"wear")) {
+                        history.MarkSaved();
+                        dispatch("wear");
+                        if (author) throw std::runtime_error(core.LastError());
+                        dispatch("materials");
+                        selectMaterial(int(project.material_lut.size())-1);
+                        focus(1);
+                    }
+                }
                 if (captureMode && option==L"--craft3-switch") {
                     dispatch("leftpiece");
                     beginCraft(core.CreatePiece(author->project,Slot::MainHand));
@@ -1153,6 +1307,7 @@ public:
             ui.PositionRuler(viewport->Measure(),dp,height);
             ui.History(history);
             context->Update();
+            if (captureMode && !warmed && !frames && input==L"--craft2-material-input") checkMaterialInput();
             renderer.BeginFrame();
             context->Render();
             renderer.EndFrame();

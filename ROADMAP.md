@@ -31,6 +31,8 @@ In v0.8.4, add indexed surface picking, freehand and straight strokes, wider bru
 
 In v0.8.5, focus individual cells, pan in the camera plane, switch projections and inspect editable slot bounds and rejected brush cells.
 
+In v0.8.6, create named swatches, import individual bundled finishes and safely clean unused materials across Hero and piece palettes.
+
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
 2. Reach four-LOD and export parity with an explicit scale-aware runtime format.

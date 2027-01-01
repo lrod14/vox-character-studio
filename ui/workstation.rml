@@ -86,14 +86,47 @@
             <div class="pair row"><span>Orbit</span><b>Alt + drag</b></div>
             <div class="pair row"><span>Pan</span><b>Right drag</b></div>
         </div>
-        <div data-if="panel == 2">
+        <div class="finishes" data-if="panel == 2">
             <div class="row matnav">
                 <button data-event-click="action('prev')"><span>&#x2039;</span></button>
                 <div class="chip" data-style-background-color="sample"/>
                 <b class="matname">{{materialname}}</b>
                 <button data-event-click="action('next')"><span>&#x203A;</span></button>
             </div>
-            <div class="pair row"><span>Material {{matindex + 1}} / {{materials}}</span><b>{{sample}}</b></div>
+            <div class="pair row"><span>{{matindex + 1}} of {{materials}}</span><b data-class-alert="freecount == 0">{{freecount}} free / {{craft ? 32 : 255}}</b></div>
+            <div class="row segments">
+                <button data-class-chosen="manage" data-event-click="action('swatches')"><span>Swatches</span></button>
+                <button data-class-chosen="!manage" data-event-click="action('channels')"><span>Finish</span></button>
+            </div>
+            <div data-if="manage">
+                <div class="swatchlist">
+                    <button data-for="label : palettenames" data-class-chosen="matindex == pagestart + it_index" data-event-click="action('choosemat', pagestart + it_index)">
+                        <div class="chip" data-style-background-color="palettecolors[it_index]"/><span class="matname">{{label}}</span>
+                    </button>
+                </div>
+                <div class="row segments">
+                    <button data-event-click="action('pageback')"><span>Previous 6</span></button>
+                    <button data-event-click="action('pageahead')"><span>Next 6</span></button>
+                </div>
+                <div class="row naming">
+                    <input type="text" id="swatchname" maxlength="32" data-value="renameinput"/>
+                    <button data-event-click="action('rename')"><span>Rename</span></button>
+                </div>
+                <div class="row segments">
+                    <button data-event-click="action('newmat')"><span>New</span></button>
+                    <button data-event-click="action('duplicate')"><span>Duplicate</span></button>
+                    <button data-event-click="action('clean')"><span>Clean</span></button>
+                </div>
+                <div class="muted">Clean skips built-ins and used IDs</div>
+                <div class="row matnav presets">
+                    <button data-event-click="action('presetprev')"><span>&#x2039;</span></button>
+                    <div class="chip" data-style-background-color="presetcolor"/>
+                    <b class="matname">{{presetname}}</b>
+                    <button data-event-click="action('presetnext')"><span>&#x203A;</span></button>
+                </div>
+                <button class="set" data-event-click="action('addpreset')"><span>Import preset</span></button>
+            </div>
+            <div data-if="!manage">
             <div class="pair row sliderlabel"><span>Red</span><b>{{channel0}}%</b></div>
             <input class="range c0" type="range" min="0" max="100" step="1" data-value="channel0"/>
             <div class="pair row sliderlabel"><span>Green</span><b>{{channel1}}%</b></div>
@@ -111,7 +144,8 @@
             <div class="pair row sliderlabel"><span>Color jitter</span><b>{{channel7}}%</b></div>
             <input class="range c7" type="range" min="0" max="100" step="1" data-value="channel7"/>
             <button class="set" data-event-click="action('revert')"><span>Revert material</span></button>
-            <div class="muted tips">Shift + click to pick a material<br/>Ctrl + click to isolate one voxel</div>
+            <div class="muted tips" data-if="!craft">Shift + click to pick a material<br/>Ctrl + click to isolate one voxel</div>
+            </div>
         </div>
         <div data-if="panel == 1">
         <div class="name">{{title}}</div>

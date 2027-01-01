@@ -1,9 +1,22 @@
-#include "voxel_character_studio.hpp"
+#include "model.hpp"
 #include <algorithm>
 #include <utility>
 
 namespace wol::studio {
 namespace {
+int reservedEnd(const StudioProject& p) {
+    return p.isPiece() ? 4 : p.grid==GridProfile::Hero ? 3 : 11;
+}
+
+class PaletteEdit final : public IStudioCommand {
+    std::vector<VoxelMaterialDef> other;
+public:
+    explicit PaletteEdit(std::vector<VoxelMaterialDef> next) : other(std::move(next)) {}
+    const char* GetLabel() const override { return "Palette change"; }
+    void Execute(StudioProject& p) override { p.material_lut.swap(other); }
+    void Undo(StudioProject& p) override { Execute(p); }
+};
+
 class MaterialEdit final : public IStudioCommand {
     size_t index;
     VoxelMaterialDef other;
@@ -66,9 +79,45 @@ bool CommandHistory::AddHeroSample(StudioProject& p) {
     return true;
 }
 
+int AvailableMaterials(const StudioProject& p) {
+    int count=(p.isPiece() ? 32 : 255)-reservedEnd(p);
+    for (auto& m:p.material_lut) count-=m.id>reservedEnd(p);
+    return count;
+}
+
+int CommandHistory::AddMaterial(StudioProject& p,VoxelMaterialDef value) {
+    detail::validateSwatchName(value);
+    detail::validateMaterial(value);
+    auto next=p.material_lut;
+    int id=reservedEnd(p)+1;
+    while (id<=255 && std::ranges::find(next,id,&VoxelMaterialDef::id)!=next.end()) ++id;
+    detail::require(id<=(p.isPiece() ? 32 : 255),p.isPiece() ?
+        "Piece full (32). Clean unused swatches." : "Project full (255 including reserved). Clean unused swatches.");
+    value.id=uint8_t(id);
+    value.key="swatch_"+std::to_string(id);
+    while (std::ranges::find(next,value.key,&VoxelMaterialDef::key)!=next.end()) value.key+="_";
+    next.push_back(std::move(value));
+    Commit(p,std::make_unique<PaletteEdit>(std::move(next)));
+    return int(p.material_lut.size()-1);
+}
+
+size_t CommandHistory::CleanMaterials(StudioProject& p) {
+    auto used=detail::referencedMaterials(p);
+    auto next=p.material_lut;
+    auto removed=std::erase_if(next,[&](const auto& m) {
+        return m.id>reservedEnd(p) && !used[m.id] &&
+               (p.isPiece() || m.key.starts_with("swatch_") || m.key.starts_with("voxel_") ||
+                m.key.starts_with("sampled_kit_"));
+    });
+    if (removed) Commit(p,std::make_unique<PaletteEdit>(std::move(next)));
+    return removed;
+}
+
 bool CommandHistory::EditMaterial(StudioProject& p,const VoxelMaterialDef& value) {
     auto it=std::ranges::find(p.material_lut,value.id,&VoxelMaterialDef::id);
     if (it==p.material_lut.end() || *it==value || it->key!=value.key) return false;
+    if (it->display_name!=value.display_name) detail::validateSwatchName(value);
+    detail::validateMaterial(value);
     Commit(p,std::make_unique<MaterialEdit>(it-p.material_lut.begin(),value));
     return true;
 }

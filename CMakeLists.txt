@@ -32,6 +32,7 @@ target_link_libraries(StudioCore PRIVATE StudioLz4 nlohmann_json::nlohmann_json)
 if(BUILD_TESTING)
     add_executable(StudioCoreTests tests/core_tests.cpp)
     target_link_libraries(StudioCoreTests PRIVATE StudioCore nlohmann_json::nlohmann_json)
+    target_compile_definitions(StudioCoreTests PRIVATE STUDIO_PRESETS="${PROJECT_SOURCE_DIR}/data/materials_palette.json")
     add_test(NAME StudioCoreTests COMMAND StudioCoreTests)
 endif()
 
@@ -104,6 +105,8 @@ target_link_libraries(StandaloneHost PRIVATE StudioViewport StudioUI StudioBacke
 set_target_properties(StandaloneHost PROPERTIES OUTPUT_NAME VoxelCharacterStudio
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
 add_custom_target(StudioAssets
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/data"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_SOURCE_DIR}/data/materials_palette.json" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/data/"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/ui" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/ui"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/shaders" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/shaders")
 add_dependencies(StandaloneHost StudioAssets)

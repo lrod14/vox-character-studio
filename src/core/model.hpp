@@ -18,8 +18,11 @@ inline void require(bool ok, const char* message) {
 }
 
 LodPreview buildLod(const StudioProject&, LodTier, bool legacyDirect);
+void validateSwatchName(const VoxelMaterialDef&);
 void validateMaterial(const VoxelMaterialDef&);
 StudioProject baseProject(uint16_t height);
+std::array<bool,256> referencedMaterials(const StudioProject&);
+std::string voxelKey(const StudioProject&,int id);
 void removePartLayer(StudioProject& project, std::vector<VoxelLayer>::iterator layer);
 void packShell(StudioProject& project, const Grid& solid, bool jointCaps);
 uint8_t nearestBone(Vec3i point, int height);

@@ -201,7 +201,12 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
     require(piece.isPiece() && piece.layers.size()==2 && piece.layers[0].kind==VoxelLayerKind::CustomSculpt &&
             piece.layers[1].kind==VoxelLayerKind::VoxelPaint && piece.layers[0].visible &&
             !piece.layers[0].locked && piece.material_lut.size()<=32,"Open an editable equipment piece.");
-    for (auto& m:piece.material_lut) require(m.id<=32,"Unsupported piece palette.");
+    std::array<bool,33> seen{};
+    for (auto& m:piece.material_lut) {
+        require(m.id && m.id<=32 && !seen[m.id],"Invalid or duplicate piece material ID.");
+        seen[m.id]=true;
+        detail::validateMaterial(m);
+    }
     for (int id=1;id<=4;++id)
         require(std::ranges::find(piece.material_lut,id,&VoxelMaterialDef::id)!=piece.material_lut.end(),
                 "Missing piece palette entry.");
@@ -491,13 +496,17 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         auto layer=packed(cells,slot,true);
         layer.piecePaint=std::move(source);
         layer.fit={piece.clearance,piece.widthAdjustment,piece.depthOffset};
-        for (auto m:piece.material_lut) {
+        auto palette=piece.material_lut;
+        // Reopening assigns local IDs in palette order. Keep the four fit roles first.
+        std::ranges::sort(palette,{},&VoxelMaterialDef::id);
+        require(AvailableMaterials(next)>=int(palette.size()),"Project full (255). Clean unused swatches or reduce the piece palette.");
+        for (auto m:palette) {
             int n=255;
             while (n && std::ranges::find(next.material_lut,n,&VoxelMaterialDef::id)!=next.material_lut.end()) --n;
-            require(n>0,"No free material IDs.");
+            require(n>3,"No free Hero material IDs.");
             ids[m.id]=uint8_t(n);
             m.id=uint8_t(n);
-            m.key="voxel_"+std::to_string(n);
+            m.key=detail::voxelKey(next,n);
             next.material_lut.push_back(m);
             layer.palette.push_back(m.id);
         }
