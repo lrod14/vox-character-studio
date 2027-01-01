@@ -4,6 +4,8 @@
 #include <compare>
 #include <cstdint>
 #include <map>
+#include <functional>
+#include <span>
 #include <memory>
 #include <optional>
 #include <set>
@@ -161,7 +163,7 @@ struct VoxelLayer {
 
 struct SculptBrushState {
     SculptTool active_tool = SculptTool::AddBrush;
-    uint8_t brush_size_voxels = 2; // 1 to 3 native cells
+    uint8_t brush_size_voxels = 2; // 1 to 7 native cells
     BrushShape shape = BrushShape::Cube;
     bool symmetry_x = true;
     bool grid_snap = true;
@@ -254,8 +256,11 @@ public:
 
 struct CellHit {
     Vec3i position, adjacent;
+    bool operator==(const CellHit&) const = default;
 };
 
+using VisibilityTest = std::function<bool(CellHit)>;
+constexpr size_t kFillLimit=4096;
 enum class LayerAction { Visibility, Lock, Clear };
 
 class StudioCore;
@@ -271,6 +276,11 @@ public:
     bool Dirty() const { return dirty; }
     void MarkSaved() { dirty=false; }
     static std::vector<Vec3i> Preview(const StudioProject&, CellHit, const SculptBrushState&);
+    static std::vector<Vec3i> PreviewStroke(const StudioProject&,std::span<const CellHit>,
+                                            const SculptBrushState&,const VisibilityTest& visible={});
+    bool ApplyStroke(StudioProject&,std::span<const CellHit>,const SculptBrushState&,
+                     const VisibilityTest& visible={});
+    bool Fill(StudioProject&,CellHit,const SculptBrushState&,const VisibilityTest& visible={});
     bool Apply(StudioProject&, CellHit, const SculptBrushState&);
     bool Apply(StudioProject&, CellHit, SculptTool);
     bool SetHeroFinish(StudioProject&,HeroFinish);

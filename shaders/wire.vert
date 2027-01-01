@@ -1,7 +1,7 @@
 #version 460 core
 uniform mat4 viewProj;
 uniform float characterSize;
-uniform vec3 cells[54]; // Two mirrored 3x3x3 brushes
+uniform vec3 cells[54]; // One preview draw batch
 uniform int cellCount;
 uniform vec2 screen;
 uniform bool subtracting;

@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "stroke_path.hpp"
 #include "windows.hpp"
 #include <windows.h>
 #include <objbase.h>
@@ -131,6 +132,30 @@ class Workstation {
         ui.SelectMaterial(project,i);
     }
     double lastX{}, lastY{};
+    std::optional<BrushPath> path;
+    VisibilityTest visible=[this](CellHit face){return viewport->Visible(face);};
+    bool previewDirty=false;
+
+    void extendStroke(double x,double y) {
+        int w,h;
+        glfwGetWindowSize(window,&w,&h);
+        if (!w || !h || x<0 || y<0 || x>=w || y>=h || context->IsMouseInteracting()) {
+            path->stopped=true;
+            return;
+        }
+        auto previous=path->hits.size();
+        path->extend(x,y,viewport->SampleStep(),controls.strokeMode==1,
+                     [&](double px,double py){return viewport->PickCell(float(px/w),float(py/h));});
+        previewDirty|=controls.strokeMode==1 || previous!=path->hits.size();
+    }
+
+    void finishStroke() {
+        auto stroke=std::exchange(path,std::nullopt);
+        if (!stroke) return;
+        if (history.ApplyStroke(project,stroke->hits,brush,visible))
+            refreshSculpt(stroke->stopped ? "Stroke stopped at edge" : "Stroke applied / Ctrl + Z to undo");
+        else ui.Status("No change. Check surface, symmetry, material, locks and cell budget.");
+    }
     std::string pending;
     fs::path dropped;
 
@@ -469,6 +494,10 @@ class Workstation {
             controls.panel=3;
             controls.spin=false;
             ui.Status("Click the mannequin to sculpt");
+        } else if (action.starts_with("stroke")) {
+            controls.strokeMode=action.at(6)-'0';
+            ui.Status(controls.strokeMode==2 ? "Fill matching visible faces / 4096 seed-side cells maximum" :
+                      controls.strokeMode==1 ? "Drag a straight line and release to apply" : "Drag and release to apply");
         } else if (action.starts_with("size")) {
             controls.brushSize=action.at(4)-'0';
             brush.brush_size_voxels=uint8_t(controls.brushSize);
@@ -482,11 +511,12 @@ class Workstation {
         } else if (action.starts_with("tool")) {
             controls.tool=action.at(4)-'0';
             brush.active_tool=SculptTool(controls.tool);
+            if (controls.strokeMode==2 && controls.tool!=2 && controls.tool!=6) controls.strokeMode=0;
             if (brush.active_tool==SculptTool::Eyedropper) ui.Status("Click a voxel to sample its material");
             else if (brush.active_tool==SculptTool::Extrude) ui.Status("Extend the selected face by one voxel per click");
             else if (brush.active_tool==SculptTool::SmoothErode) ui.Status("Trim raised tips and corners with solid backing");
             else if (brush.active_tool==SculptTool::Erase) ui.Status("Erase paint to reveal the underlying material");
-            else ui.Status("Click to apply the brush");
+            else ui.Status("Click or drag to apply the brush");
         } else if (action=="undo" || action=="redo") {
             bool undo=action=="undo";
             std::string label=history.NextLabel(undo);
@@ -563,11 +593,120 @@ class Workstation {
         camera.yaw_deg=-12;
     }
 
+    void checkStrokes() {
+        using Clock=std::chrono::steady_clock;
+        auto elapsed=[](auto start){return std::chrono::duration<double,std::micro>(Clock::now()-start).count();};
+        std::vector<std::optional<CellHit>> reference,indexed;
+        auto sample=[&](auto& results,bool linear) {
+            results.reserve(41*31);
+            auto start=Clock::now();
+            for (int j=0;j<31;++j) for (int i=0;i<41;++i)
+                results.push_back(viewport->PickCell(i/40.f,j/30.f,linear));
+            return elapsed(start)/results.size();
+        };
+        auto linear=sample(reference,true);
+        auto fast=sample(indexed,false);
+        auto negative=std::ranges::count_if(indexed,[](auto h){return h && h->position.x<0;});
+        if (!negative || reference!=indexed) throw std::runtime_error("Indexed pick parity failed.");
+        logFile<<"1271 rays, "<<negative<<" negative X hits, mean us per pick linear "<<linear<<" indexed "<<fast<<"\n";
+        auto ray=[&](double x,double y){return viewport->PickCell(float(x/1440),float(y/900));};
+        int y=450;
+        for (;y<700;y+=5) {
+            auto candidate=ray(650,y);
+            if (!candidate) continue;
+            BrushPath test(650,y,*candidate);
+            test.extend(790,y,viewport->SampleStep(),false,ray);
+            if (!test.stopped && test.hits.size()>=12 &&
+                !history.PreviewStroke(project,test.hits,brush,visible).empty()) break;
+        }
+        if (y==700) throw std::runtime_error("Missing editable seam.");
+        auto seed=ray(650,y);
+        logFile<<"y="<<y<<", rendered cells "<<BuildLodPreview(project,LodTier::Lod0_2_5cm).cells.size()<<"\n";
+        auto count=history.UndoCount();
+        auto before=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+        auto fillStart=Clock::now();
+        if (!history.Fill(project,*seed,brush,visible)) throw std::runtime_error("Live fill failed.");
+        logFile<<"Fill us "<<elapsed(fillStart)<<"\n";
+        if (!history.Undo(project)) throw std::runtime_error("Live fill undo failed.");
+        auto hoverStart=Clock::now();
+        size_t targets=0;
+        for (int x=650;x<=790;++x) {
+            auto h=ray(x,y);
+            if (h) targets+=history.PreviewStroke(project,{&*h,1},brush,visible).size();
+        }
+        logFile<<"Mean hover us (pick and plan) "<<elapsed(hoverStart)/141<<", targets "<<targets<<"\n";
+        double total=0;
+        for (int i=0;i<11;++i) {
+            auto start=Clock::now();
+            BrushPath stroke(650,y,*seed);
+            stroke.extend(790,y,viewport->SampleStep(),false,ray);
+            if (stroke.stopped || stroke.hits.size()<12 || stroke.hits.back().position.x<1 ||
+                !history.ApplyStroke(project,stroke.hits,brush,visible) || history.UndoCount()!=count+1)
+                throw std::runtime_error("Dense seam stroke failed, hits "+std::to_string(stroke.hits.size()));
+            if (i) total+=elapsed(start);
+            if (i==10) logFile<<"140 px, "<<stroke.hits.size()<<" centers, mean us sampling + commit "<<total/10<<"\n";
+            if (!history.Undo(project)) throw std::runtime_error("Stroke undo failed.");
+        }
+        if (!history.Redo(project)) throw std::runtime_error("Stroke redo failed.");
+        auto start=Clock::now();
+        refreshSculpt("Continuous seam stroke / Undo and redo verified");
+        logFile<<"Refresh CPU us "<<elapsed(start)<<"\n";
+
+        // Replay registered callbacks without moving the desktop pointer.
+        auto move=glfwSetCursorPosCallback(window,nullptr);
+        auto button=glfwSetMouseButtonCallback(window,nullptr);
+        auto focusChanged=glfwSetWindowFocusCallback(window,nullptr);
+        glfwSetCursorPosCallback(window,move);
+        glfwSetMouseButtonCallback(window,button);
+        glfwSetWindowFocusCallback(window,focusChanged);
+        auto expected=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells;
+        std::map<std::pair<int,int>,int> front;
+        for (auto& [c,v]:before) {
+            auto [it,fresh]=front.emplace(std::pair{c.x,c.y},c.z);
+            if (!fresh) it->second=std::max(it->second,c.z);
+        }
+        for (auto& [c,v]:expected)
+            if (v!=before.at(c) && c.z!=front.at({c.x,c.y})) throw std::runtime_error("Far-side paint.");
+        for (int x=650;x<=790;++x) {
+            auto h=ray(x,y);
+            if (!h || expected.at(h->position).material_id!=brush.active_material_id)
+                throw std::runtime_error("Gap in seam stroke.");
+        }
+        dispatch("undo");
+        move(window,650,y);
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_PRESS,0);
+        if (!path) throw std::runtime_error("Press failed to start a gesture.");
+        focusChanged(window,GLFW_FALSE);
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_RELEASE,0);
+        if (path || history.UndoCount()!=count) throw std::runtime_error("Focus loss committed a gesture.");
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_PRESS,GLFW_MOD_ALT);
+        if (!dragging || path) throw std::runtime_error("Orbit started a gesture.");
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_RELEASE,GLFW_MOD_ALT);
+        dispatch("stroke1");
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_PRESS,0);
+        move(window,670,y+10);
+        move(window,-1,y); // Line recovers after leaving the viewport.
+        move(window,790,y);
+        button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_RELEASE,0);
+        if (path || history.UndoCount()!=count+1 || expected!=BuildLodPreview(project,LodTier::Lod0_2_5cm).cells)
+            throw std::runtime_error("Line callback result differs from straight drag.");
+        logFile<<"Simulated focus cancellation, Alt orbit and line release passed.\n";
+    }
+
     void setupInput() {
         glfwSetWindowUserPointer(window,this);
+        glfwSetWindowFocusCallback(window, [](GLFWwindow* w,int focused) {
+            if (!focused) {
+                auto& a=app(w);
+                a.path.reset();
+                a.dragging=a.panning=false;
+            }
+        });
+        glfwSetWindowSizeCallback(window, [](GLFWwindow* w,int,int){ app(w).path.reset(); });
         glfwSetCursorPosCallback(window, [](GLFWwindow* w, double x, double y) {
             auto& a = app(w);
             RmlGLFW::ProcessCursorPosCallback(a.context,w,x,y,0);
+            if (a.path) a.extendStroke(x,y);
             if (a.dragging) {
                 a.camera.yaw_deg -= float(x-a.lastX)*.35f;
                 a.camera.pitch_deg = std::clamp(a.camera.pitch_deg+float(y-a.lastY)*.3f,-55.f,82.f);
@@ -582,7 +721,11 @@ class Workstation {
         glfwSetMouseButtonCallback(window, [](GLFWwindow* w, int button, int action, int mods) {
             auto& a = app(w);
             RmlGLFW::ProcessMouseButtonCallback(a.context,button,action,mods);
-            if (button==GLFW_MOUSE_BUTTON_LEFT && action==GLFW_RELEASE) a.updateSliders(true);
+            if (button==GLFW_MOUSE_BUTTON_LEFT && action==GLFW_RELEASE) {
+                a.finishStroke();
+                a.updateSliders(true);
+            }
+            if (a.path) return;
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
             if (a.controls.lod && button==GLFW_MOUSE_BUTTON_LEFT &&
@@ -600,23 +743,15 @@ class Workstation {
                     a.selectMaterial(index);
                     a.dispatch("tool2");
                     a.ui.Status("Sampled "+a.original.display_name+" - Paint ready");
-                } else if (a.history.Apply(a.project,*hit,a.brush)) {
-                    switch (a.brush.active_tool) {
-                        case SculptTool::PaintColor: a.refreshSculpt("Paint applied"); break;
-                        case SculptTool::Erase: a.refreshSculpt("Paint erased"); break;
-                        case SculptTool::Extrude: a.refreshSculpt("Extended surface by one voxel"); break;
-                        case SculptTool::SmoothErode: a.refreshSculpt("Trimmed raised edges"); break;
-                        case SculptTool::SubtractChisel: a.refreshSculpt("Subtracted stroke"); break;
-                        default: a.refreshSculpt("Added stroke"); break;
-                    }
-                } else if ((a.brush.active_tool==SculptTool::AddBrush || a.brush.active_tool==SculptTool::Extrude) &&
-                           a.project.bodyCells()+54>a.project.shellBudget()) {
-                    a.ui.Status("Near the shell limit. Try a smaller stroke or remove sculpted cells.");
-                } else if (a.brush.symmetry_x) {
-                    a.ui.Status("No change. X symmetry needs editable surfaces on both sides.");
-                } else if (a.brush.active_tool==SculptTool::SmoothErode) {
-                    a.ui.Status("No raised tips or corners to trim here");
-                } else a.ui.Status("No change. Check the target, material and hidden or locked paint.");
+                } else if (a.controls.strokeMode==2) {
+                    if (a.history.Fill(a.project,*hit,a.brush,a.visible)) a.refreshSculpt("Fill applied");
+                    else a.ui.Status("No fill. Check matching surface, locks and 4096-cell limit.");
+                } else {
+                    if (a.controls.spin) a.dispatch("spin");
+                    a.panning=false;
+                    a.path.emplace(a.lastX,a.lastY,*hit);
+                    a.previewDirty=true;
+                }
                 return;
             }
             if (!a.author && a.controls.panel==2 && button==GLFW_MOUSE_BUTTON_LEFT && (mods & (GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))) {
@@ -637,13 +772,14 @@ class Workstation {
         });
         glfwSetScrollCallback(window, [](GLFWwindow* w, double, double y) {
             auto& a = app(w);
-            if (a.context->IsMouseInteracting()) return;
+            if (a.path || a.context->IsMouseInteracting()) return;
             float size = a.viewport->FramingHeight();
             a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),.22f*size,7.f*size);
         });
         glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
             if (action != GLFW_PRESS) return;
             auto& a = app(w);
+            if (key==GLFW_KEY_ESCAPE) a.path.reset();
             if (mods & GLFW_MOD_CONTROL) {
                 if (key == GLFW_KEY_Z) a.pending = (mods&GLFW_MOD_SHIFT) ? "redo" : "undo";
                 if (key == GLFW_KEY_Y) a.pending = "redo";
@@ -745,6 +881,20 @@ public:
                         throw std::runtime_error("Cancel failed to restore Hero edits.");
                 }
                 if (option.find(L"wear")!=std::wstring::npos) dispatch("wear");
+                if (captureMode && option.find(L"stroke")!=std::wstring::npos) {
+                    dispatch("sculpt");
+                    dispatch("tool2");
+                    dispatch("size5");
+                    selectMaterial(int(project.material_lut.size())-1);
+                    if (controls.mirror) dispatch("mirror");
+                    if (author) pieceView(0);
+                    else {
+                        for (auto& layer:project.layers) if (layer.name=="Studio Chest") layer.visible=false;
+                        upload();
+                        focus(1);
+                    }
+                    camera.pitch_deg=camera.yaw_deg=0;
+                }
                 if (option.ends_with(L"side")) pieceView(90);
                 if (option.ends_with(L"back")) pieceView(180);
                 if (option.ends_with(L"front")) pieceView(0);
@@ -771,6 +921,8 @@ public:
         for (;;) {
             const double frameStart = glfwGetTime();
             glfwPollEvents();
+            if (!pending.empty() || !dropped.empty() || glfwWindowShouldClose(window)) path.reset();
+            if (path && glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS) finishStroke();
             updateSliders(!pending.empty() || !dropped.empty() ||
                           glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS);
             // Close events can arrive in either PollEvents or WaitEventsTimeout.
@@ -808,6 +960,8 @@ public:
             state.bloom = controls.bloom;
             viewport->SetCamera(camera);
             viewport->SetViewportState(state);
+            if (captureMode && !warmed && !frames && (input==L"--craft-all-stroke" || input==L"--craft-all2-stroke-edit"))
+                checkStrokes();
             if (captureMode && !warmed && !frames && input==L"--craft-all2-pick-edit") {
                 auto sample=[&] {
                     std::map<std::pair<int,int>,Vec3i> hits;
@@ -826,11 +980,15 @@ public:
             if (!controls.lod && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             pollRig();
-            if (!controls.lod && marker && !hit) {
+            if (path) {
+                if (previewDirty) viewport->SetBrushPreview(brush,history.PreviewStroke(project,path->hits,brush,visible));
+                previewDirty=false;
+            } else if (!controls.lod && marker && !hit) {
                 SculptBrushState warning;
                 warning.active_tool=SculptTool::SubtractChisel;
                 viewport->SetBrushPreview(warning,{*marker});
-            } else viewport->SetBrushPreview(brush,hit ? history.Preview(project,*hit,brush) : std::vector<Vec3i>{});
+            } else viewport->SetBrushPreview(brush,hit ? (controls.strokeMode==2 ? std::vector<Vec3i>{hit->position} :
+                history.PreviewStroke(project,{&*hit,1},brush,visible)) : std::vector<Vec3i>{});
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);
             ui.History(history);

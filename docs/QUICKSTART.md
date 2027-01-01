@@ -18,6 +18,14 @@ Run [Studio-Fit.cmd](../Studio-Fit.cmd) to edit the chest in a full outfit. Teal
 
 The Hero body has a 125,000-cell limit. All worn items together share another 300,000 cells. Replacing a piece subtracts the previous piece from the projected count. A piece has up to 32 material IDs. The whole project shares 255, including unused palette entries.
 
+## Draw a stroke
+
+In **Sculpt** at LOD 0, click for one stamp or hold the left button to see the wire preview. **Freehand** follows the pointer. **Line** redraws from the press point to the current endpoint. Release to apply one undoable edit. Escape or losing focus cancels an unfinished stroke. Start again after crossing empty space or a jump in depth.
+
+Choose a width of **1, 2, 3, 5 or 7** native cells. Add and Subtract use volume, while Extrude and Smooth work one step at a time. Paint and Erase paint affect the contact surface. Overlapping stamps use the original surface, so retracing a stroke cannot dig deeper.
+
+With **Paint** or **Erase paint**, select **Fill** and click a face. Fill follows four connected neighbors on the same exposed plane with matching visible material. A region over 4,096 source cells is rejected in full. X symmetry also targets the reflected cells. Switch it off to edit only the clicked side.
+
 ## Choose a grid and save format
 
 | Workflow | Hero | Classic |
@@ -35,7 +43,7 @@ Classic VOX import uses the first pose, converts Z-up to Y-up, centers the footp
 
 | Action | Control |
 | --- | --- |
-| Sculpt, orbit while sculpting, zoom, vertical pan | Left click, Alt + left drag, wheel, right drag |
+| Sculpt, orbit while sculpting, zoom, vertical pan | Left click or drag, Alt + left drag, wheel, right drag |
 | Frame body, torso or face in character view | 1, 2, 3 |
 | Reset camera, toggle character rotation | R, Space |
 | Undo, redo | Ctrl+Z, Ctrl+Y |
