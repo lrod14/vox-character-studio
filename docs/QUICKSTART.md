@@ -1,5 +1,7 @@
 # Voxel Character Studio quickstart
 
+**Move the key light** by holding Shift and dragging the right mouse button over the viewport. Drag horizontally to orbit the light and vertically to raise or lower it. Shadows follow the light. Press **Shift+R** or choose an environment to restore its default lighting. This preview adjustment does not change your saved model.
+
 Run [studio.cmd](../studio.cmd) for a new Hero. Run [Studio-Equipment.cmd](../Studio-Equipment.cmd) to start with all eight fitted slots filled. Each checkout uses its own build. The launcher rebuilds when the executable is missing or its sources, shaders or UI have changed.
 
 ## Create a reusable Hero base

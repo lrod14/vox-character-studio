@@ -418,7 +418,7 @@
     <div class="hint" data-if="hint != ''">{{hint}}</div>
     <div class="dock row">
         <div class="row"><i>&#xE7AD;</i><span data-if="panel != 3">Drag to orbit</span><span data-if="panel == 3">Alt + drag</span></div>
-        <div class="row"><span>RMB pan &#183; F focus</span></div>
+        <div class="row"><span>RMB pan &#183; F focus<br/>Shift + RMB light</span></div>
         <button data-class-chosen="ortho" data-event-click="action('projection')"><span data-if="ortho">Ortho &#183; O</span><span data-if="!ortho">Perspective &#183; O</span></button>
         <button data-if="craft" data-class-chosen="volume" data-event-click="action('volume')"><span>Bounds &#183; V</span></button>
         <div class="vr"/>
