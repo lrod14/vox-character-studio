@@ -75,6 +75,7 @@ private:
         StudioCore core;
         LibraryIndex index;
         std::stop_token indexed;
+        std::string folderNotice;
         while (!stop.stop_requested()) {
             std::unique_lock lock(mutex);
             if (!wake.wait(lock,stop,[&]{ return pending.has_value(); })) break;
@@ -92,9 +93,11 @@ private:
                     if (indexed!=request.scan) {
                         auto folder=request.folder.empty() ? desktop::equipmentFolder() : request.folder;
                         index.scan(core,folder,request.scan);
+                        folderNotice=index.notice;
                         indexed=request.scan;
                     }
                     if (request.job.stop_requested()) continue;
+                    index.notice=folderNotice;
                     index.showPage(core,request.page,request.filter,request.query,request.job);
                     result.page=std::move(static_cast<LibraryPage&>(index));
                     result.notice=std::move(index.notice);

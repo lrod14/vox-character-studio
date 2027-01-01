@@ -523,6 +523,7 @@ class Workstation {
     void libraryAction(const std::string& action,const fs::path& fixture={}) {
         auto& lib=ui.library;
         if (loadingPick) {
+            if (action=="libaccept") return; // Never accept the previous card while switching.
             libraryLoader.cancelRequest();
             loadingPick=false;
         }
@@ -1307,6 +1308,45 @@ class Workstation {
         dispatch("craft");
         dispatch("slot7");
         history.MarkUnsaved();
+
+        // Force multiple pages of equal names, then change the folder under the index.
+        auto bulk=root/"bulk";
+        fs::create_directory(bulk);
+        for (int i=15;i>=0;--i)
+            fs::copy_file(root/"ember.json",bulk/std::format("{:02}.json",i));
+        libraryAction("library",bulk);
+        context->Update();
+        verify(loadingPage && lib.cards.empty() && history.Dirty());
+        pollLibrary();
+        logFile<<"Scan pending after UI update: "<<loadingPage<<"\n";
+        dispatch("libnext");
+        settle();
+        verify(lib.page==1 && lib.cards.size()==4 && lib.cards.front().filename=="04.json");
+        dispatch("libpick1");
+        dispatch("libcancel");
+        verify(!loadingPick && !candidate && history.Dirty());
+        fs::remove(bulk/"04.json");
+        dispatch("libpick0");
+        settle();
+        verify(!candidate && !lib.notice.empty() && history.Dirty());
+        dispatch("libprev");
+        dispatch("libnext");
+        settle();
+        verify(lib.page==1 && lib.cards.size()==3 && lib.cards.front().filename=="05.json" && !lib.notice.empty());
+        libraryAction("librefresh",bulk);
+        dispatch("libclose");
+        verify(!lib.open && !loadingPage && history.Dirty());
+        libraryAction("library",bulk);
+        libraryAction("librefresh",root/"bad.json");
+        settle();
+        verify(lib.cards.empty() && !lib.notice.empty());
+        {
+            LibraryLoader closing;
+            closing.refresh(bulk);
+            closing.browse(lib);
+            glfwWaitEventsTimeout(.005);
+        }
+        logFile<<"Busy scan, sorted paging, deleted card, close/reopen, shutdown and superseding refresh passed.\n";
         libraryAction("library",root);
         verify(loadingPage && lib.paths.empty());
         settle();
