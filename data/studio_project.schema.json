@@ -14,9 +14,9 @@
     "sockets",
     "layers"
   ],
-  "if": { "properties": { "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3", "0.8.7"] } } },
+  "if": { "properties": { "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3", "0.8.7", "0.8.9"] } } },
   "then": {
-    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3", "0.8.7"] } } },
+    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3", "0.8.7", "0.8.9"] } } },
     "then": { "required": ["equipment_budget_max"] },
     "required": ["grid_profile", "meters_per_voxel", "voxel_budget_max"],
     "properties": {
@@ -36,7 +36,16 @@
     }
   },
   "allOf": [{
-    "if": { "properties": { "schema_version": { "const": "0.8.7" } } },
+    "if": { "required": ["socket_offsets"] },
+    "then": {
+      "properties": { "asset_category": { "const": "modular_part" }, "schema_version": { "const": "0.8.9" } },
+      "oneOf": [{ "required": ["piece_fit"] }, { "required": ["chest_fit"] }]
+    }
+  }, {
+    "if": { "properties": { "schema_version": { "const": "0.8.9" }, "asset_category": { "not": { "const": "modular_part" } } } },
+    "else": { "properties": { "layers": { "items": { "properties": { "socket_offsets": false } } } } }
+  }, {
+    "if": { "properties": { "schema_version": { "enum": ["0.8.7", "0.8.9"] } } },
     "then": { "required": ["active_sculpt", "selection"] },
     "else": { "properties": { "active_sculpt": false, "selection": false,
       "layers": { "items": { "properties": { "piece_source": false } } } } }
@@ -46,7 +55,7 @@
       "layers": { "items": { "properties": { "cuts": { "maxItems": 125000 } } } } } }
   }, {
     "if": { "properties": {
-      "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3", "0.8.7"] },
+      "schema_version": { "enum": ["0.7.0", "0.8.0", "0.8.3", "0.8.7", "0.8.9"] },
       "asset_category": { "const": "modular_part" }
     } },
     "then": { "properties": { "materials": {
@@ -60,10 +69,10 @@
       ]
     } } }
   }, {
-    "if": { "properties": { "schema_version": { "enum": ["0.8.3", "0.8.7"] }, "asset_category": { "not": { "const": "modular_part" } } } },
+    "if": { "properties": { "schema_version": { "enum": ["0.8.3", "0.8.7", "0.8.9"] }, "asset_category": { "not": { "const": "modular_part" } } } },
     "else": { "properties": { "layers": { "items": { "$ref": "#/$defs/composedOnly" } } } }
   }, {
-    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3", "0.8.7"] } } },
+    "if": { "properties": { "schema_version": { "enum": ["0.8.0", "0.8.3", "0.8.7", "0.8.9"] } } },
     "then": {
       "if": { "properties": { "asset_category": { "const": "modular_part" } } },
       "then": {
@@ -161,7 +170,7 @@
     "sockets": { "type": "array", "items": { "$ref": "#/$defs/socket" } },
     "schema_version": {
       "type": "string",
-      "enum": ["0.5.0", "0.7.0", "0.8.0", "0.8.3", "0.8.7"]
+      "enum": ["0.5.0", "0.7.0", "0.8.0", "0.8.3", "0.8.7", "0.8.9"]
     },
     "asset_name": {
       "type": "string",
@@ -201,6 +210,12 @@
     "grid_profile": { "const": "hero" },
     "equipment_budget_max": { "enum": [125000, 300000] },
     "piece_fit": { "$ref": "#/properties/chest_fit" },
+    "socket_offsets": {
+      "description": "Native XYZ cells baked into geometry. Left then right, identical for single mounts. First Z matches legacy depth.",
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "items": { "type": "array", "minItems": 3, "maxItems": 3,
+        "items": { "type": "integer", "minimum": -20, "maximum": 20 } }
+    },
     "chest_fit": {
       "type": "array", "minItems": 3, "maxItems": 3,
       "prefixItems": [
@@ -266,10 +281,10 @@
         ],
         "allOf": [{
           "if": { "required": ["piece_palette"], "properties": { "kind": { "const": "modular_outfit" } } },
-          "else": { "$ref": "#/$defs/composedOnly" }
+          "else": { "$ref": "#/$defs/composedOnly", "properties": { "piece_palette": false, "piece_fit": false, "socket_offsets": false } }
         }],
         "if": { "required": ["cuts"] },
-        "dependentRequired": { "piece_palette": ["piece_fit"], "piece_fit": ["piece_palette"] },
+        "dependentRequired": { "socket_offsets": ["piece_fit"], "piece_palette": ["piece_fit"], "piece_fit": ["piece_palette"] },
         "then": { "properties": { "kind": { "const": "custom_sculpt" } } },
         "properties": {
           "name": {
@@ -292,6 +307,7 @@
           "locked": {
             "type": "boolean"
           },
+          "socket_offsets": { "$ref": "#/properties/socket_offsets" },
           "piece_fit": { "$ref": "#/properties/chest_fit" },
           "piece_source": {
             "$ref": "#", "properties": { "asset_category": { "const": "modular_part" },

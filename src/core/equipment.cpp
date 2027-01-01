@@ -1,6 +1,7 @@
 #include "model.hpp"
 #include <algorithm>
 #include <cmath>
+#include <climits>
 
 namespace wol::studio {
 namespace {
@@ -41,8 +42,66 @@ StudioProject bodyOnly(StudioProject p) {
     return p;
 }
 
-// The authored shell is hollow. Include the interior between its visible
-// front and rear surfaces when measuring penetration, including sculpt edits.
+// Flood face-connected air runs instead of allocating the body bounding box.
+// Each occupied XY column contributes at most one more run than solid cells.
+// A missing neighboring column is exterior all the way along Z.
+class BodyFit {
+    struct Run { int low,high; bool outside=false; };
+    using Column=std::pair<int,int>;
+    std::map<Column,std::vector<Run>> air;
+public:
+    explicit BodyFit(const StudioProject& hero) {
+        auto surface=BuildLodPreview(bodyOnly(hero),LodTier::Lod0_2_5cm);
+        // Grid is sorted by X, Y, Z. Keep the last run open as cells arrive.
+        for (auto& [c,v]:surface.cells) {
+            require(c.x>INT_MIN && c.x<INT_MAX && c.y>INT_MIN && c.y<INT_MAX &&
+                    c.z>INT_MIN && c.z<INT_MAX,"Body coordinates exceed fit bounds.");
+            auto& runs=air[{c.x,c.y}];
+            if (runs.empty()) runs.push_back({INT_MIN,INT_MAX});
+            if (runs.back().low==c.z) runs.back().low=c.z+1;
+            else {
+                runs.back().high=c.z-1;
+                runs.push_back({c.z+1,INT_MAX});
+            }
+        }
+        struct Visit { Column column; Run* run; };
+        std::vector<Visit> queue;
+        auto mark=[&](Column xy,Run& run) {
+            if (!run.outside) {
+                run.outside=true;
+                queue.push_back({xy,&run});
+            }
+        };
+        auto neighbors=[](Column xy) {
+            auto [x,y]=xy;
+            return std::array{Column{x-1,y},Column{x+1,y},Column{x,y-1},Column{x,y+1}};
+        };
+        for (auto& [xy,runs]:air) {
+            mark(xy,runs.front());
+            mark(xy,runs.back());
+            if (std::ranges::any_of(neighbors(xy),[&](auto n){return !air.contains(n);}))
+                for (auto& run:runs) mark(xy,run);
+        }
+        for (size_t i=0;i<queue.size();++i) {
+            auto [xy,run]=queue[i];
+            for (auto n:neighbors(xy)) {
+                auto it=air.find(n);
+                if (it==air.end()) continue;
+                auto& runs=it->second;
+                auto r=std::ranges::lower_bound(runs,run->low,{},&Run::high);
+                for (;r!=runs.end() && r->low<=run->high;++r) mark(n,*r);
+            }
+        }
+    }
+    bool blocks(Vec3i c) const {
+        auto it=air.find({c.x,c.y});
+        if (it==air.end()) return false;
+        auto r=std::ranges::lower_bound(it->second,c.z,{},&Run::high);
+        return r->low>c.z || !r->outside;
+    }
+};
+
+// Depth profiles are only for generating initial shells.
 struct Span {
     int front=-10000, back=10000;
     void add(int z) { front=std::max(front,z); back=std::min(back,z); }
@@ -216,14 +275,23 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
     for (int id=1;id<=4;++id)
         require(std::ranges::find(piece.material_lut,id,&VoxelMaterialDef::id)!=piece.material_lut.end(),
                 "Missing piece palette entry.");
+    // Reopening a layered source rebases even its hidden cuts and selection.
+    // Validate them here too, before preview or equip accepts the placement.
+    auto maskPosition=[&](Vec3i c) {
+        auto bone=binding(slot,c);
+        auto dst=translate(c,bone,slot,piece,hero);
+        require(StudioCore::PieceCell(slot,dst,bone),"Mask crosses the center or slot boundary.");
+        return dst;
+    };
+    for (auto c:piece.selection) maskPosition(c);
     Grid result;
     size_t stored=0;
     for (auto& layer:piece.layers) {
         bool sculpt=layer.kind==VoxelLayerKind::CustomSculpt;
         require(sculpt || &layer==&piece.layers.back(),"Expected sculpt layers followed by paint.");
-        if (layer.visible) for (auto c:layer.cuts) {
-            auto bone=binding(slot,c);
-            result.erase(translate(c,uint8_t(bone),slot,piece,hero));
+        for (auto c:layer.cuts) {
+            auto pos=maskPosition(c);
+            if (layer.visible) result.erase(pos);
         }
         for (auto& b:layer.bricks) for (int i=0;i<512;++i) {
             auto v=b.voxels[i];
@@ -253,8 +321,8 @@ void detail::validatePieceSource(const StudioProject& hero,const VoxelLayer& lay
     auto& piece=*layer.source;
     auto palette=piece.material_lut;
     std::ranges::sort(palette,{},&VoxelMaterialDef::id);
-    require(palette.size()==layer.palette.size() &&
-            layer.fit==std::array{piece.clearance,piece.widthAdjustment,piece.depthOffset},"Invalid source fit or palette.");
+    require(piece.offsets==layer.offsets && palette.size()==layer.palette.size() &&
+            layer.fit==std::array{piece.clearance,piece.widthAdjustment,piece.offsets[0].z},"Invalid source fit or palette.");
     std::array<uint8_t,256> ids{};
     for (size_t i=0;i<palette.size();++i) ids[palette[i].id]=layer.palette[i];
     std::map<Vec3i,PiecePaint> paint;
@@ -363,7 +431,7 @@ StudioProject StudioCore::EditEquipped(const StudioProject& hero,Slot slot) {
         return p;
     }
     auto p=pieceTemplate(hero,slot,it->fit[0],it->fit[1]);
-    p.depthOffset=it->fit[2];
+    p.offsets=it->offsets;
     auto ids=it->palette;
     // Legacy pieces and Meridian layers have no local palette index.
     for (auto& b:it->bricks) for (auto v:b.voxels)
@@ -489,23 +557,41 @@ StudioProject StudioCore::CreatePiece(const StudioProject& hero,Slot slot,int cl
 }
 
 bool StudioCore::MoveChest(StudioProject& piece,int delta,const StudioProject* alignTo) {
+    return MovePiece(piece,{0,0,delta},0,false,alignTo);
+}
+
+bool StudioCore::MovePiece(StudioProject& piece,Vec3i delta,int side,bool reset,const StudioProject* alignTo) {
     try {
-        require(piece.isPiece() && delta>=-20 && delta<=20 && std::abs(piece.depthOffset+delta)<=20,
-                "Depth offset is limited to 20 cells.");
-        auto next=piece;
-        next.depthOffset+=delta;
         auto slot=PieceSlot(piece);
+        bool paired=slot==Slot::Arms || slot==Slot::Legs;
+        require(side==0 || (paired && (side==-1 || side==1)),"Invalid equipment side.");
+        auto bounded=[](int v){return v>=-20 && v<=20;};
+        auto valid=[&](Vec3i v){return bounded(v.x) && bounded(v.y) && bounded(v.z);};
+        require(valid(delta),"Move up to 20 cells per axis.");
+        auto next=piece;
+        SocketOffsets shifts{};
+        for (int i=0;i<2;++i) {
+            auto& offset=next.offsets[i];
+            require(valid(offset),"Invalid socket offset.");
+            if (side && side!=(i ? -1 : 1)) continue;
+            shifts[i]=reset ? Vec3i{-offset.x,-offset.y,-offset.z} : delta;
+            offset=reset ? Vec3i{} : Vec3i{offset.x+delta.x,offset.y+delta.y,offset.z+delta.z};
+            require(valid(offset),"Socket offsets are limited to 20 cells per axis.");
+        }
         if (alignTo) {
             next.sockets={anchor(*alignTo,slot)};
             if (slot==Slot::Arms) next.sockets.push_back(anchor(*alignTo,slot,true));
         }
+        auto destination=[&](Vec3i c,uint8_t bone) {
+            auto d=shifts[paired && c.x<0];
+            auto dst=translate({c.x+d.x,c.y+d.y,c.z+d.z},bone,slot,piece,next);
+            require(PieceCell(slot,dst,bone),"Move crosses the center or slot boundary.");
+            return dst;
+        };
         auto moveMask=[&](std::set<Vec3i>& mask) {
             std::set<Vec3i> moved;
             for (auto c:mask) {
-                auto bone=binding(slot,c);
-                c.z+=delta;
-                auto dst=translate(c,uint8_t(bone),slot,piece,next);
-                require(PieceVolume(slot).contains(dst) && moved.insert(dst).second,"Mask outside slot.");
+                require(moved.insert(destination(c,binding(slot,c))).second,"Mask collision.");
             }
             mask.swap(moved);
         };
@@ -517,8 +603,8 @@ bool StudioCore::MoveChest(StudioProject& piece,int delta,const StudioProject* a
                 auto v=b.voxels[i];
                 if (!v.material_id) continue;
                 auto [x,y,z]=b.brick_coord;
-                auto pos=translate({8*x+i%8,8*y+i/8%8,8*z+i/64+delta},v.bone_id,slot,piece,next);
-                moved[pos]=v;
+                auto pos=destination({8*x+i%8,8*y+i/8%8,8*z+i/64},v.bone_id);
+                require(moved.emplace(pos,v).second,"Move would merge cells.");
             }
             layer.bricks=packed(moved,slot).bricks;
         }
@@ -531,7 +617,7 @@ bool StudioCore::FitChest(const StudioProject& hero,const StudioProject& piece,S
                           bool ghost,int& clips,EquipmentFit* report,bool conflictsOnly) {
     try {
         auto cells=aligned(hero,piece);
-        auto rows=measure(bodyOnly(hero),false);
+        BodyFit body(hero);
         const auto target=PieceSlot(piece);
         EquipmentFit fit;
         std::set<Vec3i> masked;
@@ -555,7 +641,7 @@ bool StudioCore::FitChest(const StudioProject& hero,const StudioProject& piece,S
             }
         }
         clips=0;
-        for (auto& [pos,v]:cells) if (rows[{pos.x,pos.y}].contains(pos.z)) {
+        for (auto& [pos,v]:cells) if (body.blocks(pos)) {
             v.material_id=EquipmentFit::penetration;
             ++clips;
         }
@@ -591,9 +677,9 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         std::map<Vec3i,PiecePaint> source;
         auto cells=aligned(hero,piece,&source);
         require(!cells.empty(),"Sculpt a piece first.");
-        auto rows=measure(bodyOnly(hero),false);
+        BodyFit body(hero);
         for (auto& [pos,v]:cells)
-            require(!rows[{pos.x,pos.y}].contains(pos.z),"Resolve the red clipping cells before equipping.");
+            require(!body.blocks(pos),"Resolve the red clipping cells before equipping.");
         auto slot=PieceSlot(piece);
         auto def=kSlots.at(size_t(slot));
         // Preserve overlap priority even in outfits saved in a custom layer order.
@@ -608,7 +694,8 @@ bool StudioCore::AttachChest(StudioProject& hero,const StudioProject& piece) {
         if (piece.layers.size()>2 || !piece.selection.empty() || piece.schema_version=="0.8.7" ||
             std::ranges::any_of(piece.layers,[](auto& l){return l.locked || !l.visible || !l.cuts.empty();}))
             layer.source=std::make_shared<StudioProject>(piece);
-        layer.fit={piece.clearance,piece.widthAdjustment,piece.depthOffset};
+        layer.offsets=piece.offsets;
+        layer.fit={piece.clearance,piece.widthAdjustment,piece.offsets[0].z};
         auto palette=piece.material_lut;
         // Reopening assigns local IDs in palette order. Keep the four fit roles first.
         std::ranges::sort(palette,{},&VoxelMaterialDef::id);

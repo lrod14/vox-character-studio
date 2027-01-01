@@ -167,10 +167,11 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .rigstate.alert, .pair b.alert { color: #ffb07a; }
 
 .forge { padding-top: 14dp; }
-.forge .pair { height: 26dp; }
+.forge .pair { height: 24dp; }
 .forge .pair b.sharedcells, .forge .fitnote { color: #ff95d8; }
-.forge .adjust { height: 37dp; }
-.forge .adjust b { width: 32dp; text-align: center; }
+.forge span.chosen { color: #75d9ff; }
+.forge .adjust { height: 31dp; }
+.forge .adjust b { width: 72dp; text-align: center; }
 .forge .adjust button { width: 28dp; padding: 0; height: 28dp; background-color: #203852; }
 .forge .primary { width: 100%; box-sizing: border-box; margin-top: 9dp; }
 .forge .set { margin-top: 7dp; }

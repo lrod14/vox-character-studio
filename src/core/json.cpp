@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <cmath>
+#include <climits>
 #include <fstream>
 #include <string_view>
 #include <set>
@@ -17,7 +18,7 @@ constexpr std::array kinds{"base_body", "head_and_face", "hair_and_appendages",
 const Json coordinates = {{"handedness","right_handed"}, {"up_axis","+Y"}, {"front_facing_axis","+Z"}};
 
 int number(const Json& v, int lo, int hi) {
-    require(v.is_number_integer() && v >= lo && v <= hi, "Invalid project integer.");
+    require(v.is_number_integer() && (!v.is_number_unsigned() || v.get<uint64_t>()<=INT_MAX) && v >= lo && v <= hi, "Invalid project integer.");
     return v.get<int>();
 }
 int indexOf(const auto& names, const Json& key) {
@@ -27,7 +28,7 @@ int indexOf(const auto& names, const Json& key) {
 }
 
 bool equipmentVersion(const StudioProject& p) {
-    return p.schema_version=="0.8.0" || p.schema_version=="0.8.3" || p.schema_version=="0.8.7";
+    return p.schema_version=="0.8.0" || p.schema_version=="0.8.3" || p.schema_version=="0.8.7" || p.schema_version=="0.8.9";
 }
 
 void validateMetadata(const StudioProject& p) {
@@ -89,6 +90,30 @@ void detail::validateMaterial(const VoxelMaterialDef& m) {
 
 namespace {
 using detail::validateMaterial;
+// Older files bake the same depth into both halves and have no XY metadata.
+bool needsOffsets(const SocketOffsets& offsets) {
+    return offsets[0]!=offsets[1] || offsets[0].x || offsets[0].y;
+}
+
+void writeOffsets(Json& data,const SocketOffsets& offsets) {
+    if (!needsOffsets(offsets)) return;
+    for (auto c:offsets) data["socket_offsets"].push_back({c.x,c.y,c.z});
+}
+
+SocketOffsets readOffsets(const Json& data,int depth,bool paired) {
+    SocketOffsets result{Vec3i{0,0,depth},Vec3i{0,0,depth}};
+    if (!data.contains("socket_offsets")) return result;
+    auto& values=data.at("socket_offsets");
+    require(values.is_array() && values.size()==2,"Expected two socket offsets.");
+    for (int i=0;i<2;++i) {
+        auto& c=values[i];
+        require(c.is_array() && c.size()==3,"Expected XYZ socket offset.");
+        result[i]={number(c[0],-20,20),number(c[1],-20,20),number(c[2],-20,20)};
+    }
+    require(result[0].z==depth && (paired || result[0]==result[1]),"Inconsistent socket offsets.");
+    return result;
+}
+
 Json encode(const StudioProject& p) {
     validateMetadata(p);
     Json result = {{"schema_version",p.schema_version}, {"asset_name",p.asset_name},
@@ -103,16 +128,19 @@ Json encode(const StudioProject& p) {
         result["schema_version"]=p.isPiece() ? "0.8.0" : "0.8.3";
         result["equipment_budget_max"]=kEquipmentBudget;
     }
-    if (p.grid==GridProfile::Hero && (p.schema_version=="0.8.7" || !p.selection.empty() ||
+    bool placed=(p.isPiece() && needsOffsets(p.offsets)) ||
+        std::ranges::any_of(p.layers,[](auto& l){return needsOffsets(l.offsets);});
+    if (p.grid==GridProfile::Hero && (placed || p.schema_version=="0.8.7" || !p.selection.empty() ||
         std::ranges::count(p.layers,VoxelLayerKind::CustomSculpt,&VoxelLayer::kind)>1 ||
         std::ranges::any_of(p.layers,[](auto& l){return bool(l.source);}))) {
-        result["schema_version"]="0.8.7";
+        result["schema_version"]=placed ? "0.8.9" : "0.8.7";
         result["equipment_budget_max"]=kEquipmentBudget;
         result["active_sculpt"]=p.activeSculpt;
         result["selection"]=Json::array();
         for (auto c:p.selection) result["selection"].push_back({c.x,c.y,c.z});
     }
-    if (p.isPiece()) result[!p.sockets.empty() && p.sockets.front().socket_id=="socket_chest" ? "chest_fit" : "piece_fit"]={p.clearance,p.widthAdjustment,p.depthOffset};
+    if (p.isPiece()) result[!p.sockets.empty() && p.sockets.front().socket_id=="socket_chest" ? "chest_fit" : "piece_fit"]={p.clearance,p.widthAdjustment,p.offsets[0].z};
+    if (p.isPiece()) writeOffsets(result,p.offsets);
     if (p.imported_source_path) result["imported_source_path"] = *p.imported_source_path;
     for (auto& m : p.material_lut) {
         validateMaterial(m);
@@ -138,6 +166,7 @@ Json encode(const StudioProject& p) {
         if (!l.palette.empty()) {
             layer["piece_palette"]=l.palette;
             layer["piece_fit"]=l.fit;
+            writeOffsets(layer,l.offsets);
         }
         size_t painted=0;
         for (auto c : l.cuts) layer["cuts"].push_back({c.x,c.y,c.z});
@@ -199,7 +228,7 @@ StudioProject decode(const Json& data,bool nested=false) {
         require(fit.is_array() && fit.size()==3,"Invalid piece fit.");
         p.clearance=number(fit.at(0),0,8);
         p.widthAdjustment=number(fit.at(1),-8,8);
-        p.depthOffset=number(fit.at(2),-20,20);
+        p.offsets.fill({0,0,number(fit.at(2),-20,20)});
     }
     p.base_source = BaseAssetSource(indexOf(sources, data.at("base_source")));
     if (data.contains("imported_source_path") && !data.at("imported_source_path").is_null())
@@ -245,7 +274,12 @@ StudioProject decode(const Json& data,bool nested=false) {
         p.sockets.push_back({id, uint8_t(number(s.at("bone"),0,23)),
             {offset(t.at(0)),offset(t.at(1)),offset(t.at(2))},rotation});
     }
-    bool layered=p.schema_version=="0.8.7";
+    if (data.contains("socket_offsets")) {
+        require(p.schema_version=="0.8.9" && p.isPiece() && (data.contains("piece_fit") != data.contains("chest_fit")),"Missing or ambiguous socket fit.");
+        auto slot=StudioCore::PieceSlot(p);
+        p.offsets=readOffsets(data,p.offsets[0].z,slot==Slot::Arms || slot==Slot::Legs);
+    }
+    bool layered=p.schema_version=="0.8.7" || p.schema_version=="0.8.9";
     if (layered) {
         p.activeSculpt=number(data.at("active_sculpt"),0,63);
         auto& selection=data.at("selection");
@@ -263,12 +297,14 @@ StudioProject decode(const Json& data,bool nested=false) {
         require(!l.contains("delta_blob_path") || l.at("delta_blob_path").is_null(),
                 "External layer blobs are not supported in this build.");
         require(l.contains("piece_palette")==l.contains("piece_fit"),"Equipment needs both palette and fit metadata.");
+        require(!l.contains("socket_offsets") || (p.schema_version=="0.8.9" && !p.isPiece() && l.contains("piece_fit")),"Missing worn socket fit.");
         if (l.contains("piece_palette")) {
             auto& palette=l.at("piece_palette");
             auto& fit=l.at("piece_fit");
             require(gearLimit && layer.kind==VoxelLayerKind::ModularOutfit && palette.is_array() &&
                     palette.size()>=4 && palette.size()<=32 && fit.is_array() && fit.size()==3,"Invalid equipment metadata.");
             layer.fit={number(fit[0],0,8),number(fit[1],-8,8),number(fit[2],-20,20)};
+            layer.offsets=readOffsets(l,layer.fit[2],layer.name=="Studio Arms" || layer.name=="Studio Legs");
             for (auto& entry:palette) {
                 auto id=uint8_t(number(entry,1,255));
                 require(std::ranges::find(p.material_lut,id,&VoxelMaterialDef::id)!=p.material_lut.end() &&

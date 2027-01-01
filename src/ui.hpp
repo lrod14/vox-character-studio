@@ -58,7 +58,8 @@ private:
     int page{}, pages{};
     ViewControls controls;
     bool hero=false,craft=false;
-    int gearCount=0,clearance=0,fitWidth=0,offset=0;
+    int gearCount=0,clearance=0,fitWidth=0;
+    std::string moveX,moveY,moveZ;
     std::string spacing, brushWidth, baseSpacing, budget;
     std::string name, source, count, meters, units, percent = "0%", status;
     int joints{}, bridges{}, orphans{}, visibleCells{};
