@@ -240,10 +240,15 @@ Slot StudioCore::PieceSlot(const StudioProject& p) {
     throw std::runtime_error("Unknown equipment socket.");
 }
 
+CellVolume StudioCore::PieceVolume(Slot slot,int side) {
+    if (slot==Slot::Chest) return {{-72,165,-80},{72,271,81}};
+    if (slot!=Slot::Arms && slot!=Slot::Legs) side=0;
+    return {{side>0 ? 0 : -200,0,-160},{side<0 ? 0 : 200,400,161}};
+}
+
 bool StudioCore::PieceCell(Slot slot,Vec3i pos,uint8_t bone) {
-    auto [x,y,z]=pos;
-    if (slot==Slot::Chest) return x>=-72 && x<72 && y>=165 && y<=270 && z>=-80 && z<=80 && bone==4;
-    if (x< -200 || x>=200 || y<0 || y>=400 || z< -160 || z>160) return false;
+    if (!PieceVolume(slot).contains(pos)) return false;
+    int x=pos.x;
     if (slot==Slot::Arms) return bone==(x<0 ? 12 : 8);
     if (slot==Slot::Legs) return bone==(x<0 ? 20 : 16);
     return bone==kSlots.at(size_t(slot)).bone;

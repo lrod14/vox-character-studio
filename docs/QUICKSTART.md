@@ -43,7 +43,11 @@ Classic VOX import uses the first pose, converts Z-up to Y-up, centers the footp
 
 | Action | Control |
 | --- | --- |
-| Sculpt, orbit while sculpting, zoom, vertical pan | Left click or drag, Alt + left drag, wheel, right drag |
+| Sculpt, orbit while sculpting, zoom, pan across the view | Left click or drag, Alt + left drag, wheel, right drag |
+| Focus a visible cell at LOD 0 | Hover the cell and press F |
+| Toggle perspective / orthographic | O or the projection button |
+| Orthographic front, side, top, back around the current focus | 4, 5, 6, 7 |
+| Show or hide Craft bounds, frame the entire editable volume | V, B |
 | Frame body, torso or face in character view | 1, 2, 3 |
 | Reset camera, toggle character rotation | R, Space |
 | Undo, redo | Ctrl+Z, Ctrl+Y |
@@ -51,6 +55,10 @@ Classic VOX import uses the first pose, converts Z-up to Y-up, centers the footp
 | New Hero, open, save | Ctrl+N, Ctrl+O, Ctrl+S |
 | Import VOX, export pair in Classic | Ctrl+I, Ctrl+E |
 | Capture viewport and panels | F12 writes a PNG under output |
+
+To work on a weapon tip, hover the tip and press **F**. Use **4** for a straight front view, then right-drag in either direction and scroll to zoom. **O** preserves the framing at the focus plane. **R** resets perspective. Ghost guides never receive focus.
+
+In Craft, **B** shows the blue box for the active slot or selected side. The box can extend off screen at close zoom. Toggle it independently of the ghost with **V**. Hover before drawing. Mint marks accepted additions and paint, orange marks removal, and red outlines flag rejected cells. The message above the controls suggests a correction. A stamp crossing a slot boundary applies only its valid cells. Exceeding the cell budget blocks the entire stroke. Fill previews the matching region. A red seed warns when the fill would exceed 4,096 cells.
 
 In character **Materials**, Shift + left click selects a shared material. Ctrl + left click isolates a voxel using a palette entry. In the equipment editor, use the piece palette. Material controls include color, roughness, metallic, emission, translucency and jitter. Lighting presets affect the preview only.
 

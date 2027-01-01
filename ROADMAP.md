@@ -29,6 +29,8 @@ In v0.8.3, preserve equipment paint through outfit edits and confirm destructive
 
 In v0.8.4, add indexed surface picking, freehand and straight strokes, wider brushes and bounded paint fill.
 
+In v0.8.5, focus individual cells, pan in the camera plane, switch projections and inspect editable slot bounds and rejected brush cells.
+
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
 2. Reach four-LOD and export parity with an explicit scale-aware runtime format.

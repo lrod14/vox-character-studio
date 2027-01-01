@@ -44,6 +44,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("sockets", &sockets);
     data.Bind("materials", &materials);
     data.Bind("swatches", &swatches);
+    data.Bind("ortho",&ortho);
+    data.Bind("volume",&volume);
+    data.Bind("hint",&hint);
     data.Bind("status", &status);
     data.Bind("undos",&undoCount);
     data.Bind("redos",&redoCount);
@@ -205,6 +208,12 @@ void StudioUI::Controls(const ViewControls& c) {
     equipped=variants.at(c.slot);
     model.DirtyAllVariables();
 }
+void StudioUI::Workspace(bool projection,bool bounds,const std::string& message) {
+    if (ortho!=projection) { ortho=projection; model.DirtyVariable("ortho"); }
+    if (volume!=bounds) { volume=bounds; model.DirtyVariable("volume"); }
+    if (hint!=message) { hint=message; model.DirtyVariable("hint"); }
+}
+
 void StudioUI::Status(std::string message) {
     status = std::move(message);
     model.DirtyVariable("status");

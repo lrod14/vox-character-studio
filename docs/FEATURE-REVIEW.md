@@ -10,7 +10,7 @@ Hero supports a 317-cell mannequin, sculpt and paint, four preview LODs, eight i
 
 ## Implementation order
 
-Rows 1?3 have implementations through v0.8.4. The PM queues subsequent rows for background implementation and hidden verification. File references below refer to the reviewed commit.
+Rows 1–4 have implementations through v0.8.5. The PM queues subsequent rows for background implementation and hidden verification. File references below refer to the reviewed commit.
 
 | Order | Artist problem and evidence | Implementation and acceptance check |
 | --- | --- | --- |

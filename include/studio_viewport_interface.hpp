@@ -15,6 +15,7 @@ struct StudioViewportState {
     bool show_scale_ruler = true;
     bool show_rig_joints = false;
     bool show_sockets = false;
+    std::optional<CellVolume> volume;
     std::string zoom_preset = "Full Body"; // Full Body, Face, Torso
 };
 
@@ -23,6 +24,7 @@ struct CameraOrbitState {
     float pitch_deg = 8.0f;
     float distance_m = 2.8f;
     Vec3f target_m{0.0f, 0.90f, 0.0f};
+    bool orthographic=false;
 };
 
 // Abstract renderer interface:
@@ -37,7 +39,8 @@ public:
     virtual void UploadProjectVoxels(const StudioProject& project, LodTier active_lod) = 0;
     virtual void SetViewportState(const StudioViewportState& state) = 0;
     virtual void SetCamera(const CameraOrbitState& camera) = 0;
-    virtual void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells) = 0;
+    virtual void SetBrushPreview(const SculptBrushState& brush, const std::vector<Vec3i>& cells,
+                                 const std::set<Vec3i>& rejected={}) = 0;
     virtual void RenderFrame(float delta_seconds) = 0;
     virtual void Shutdown() = 0;
 };

@@ -272,6 +272,29 @@ int main() try {
         {
             auto hero=core.CreateHeroProject();
             auto arms=core.CreatePiece(hero,Slot::Arms,2,0,true);
+            auto chest=core.CreateChest(hero,2,0,true);
+            auto volume=core.PieceVolume(Slot::Chest);
+            check(volume.contains({-72,165,-80}) && volume.contains({71,270,80}) &&
+                  !volume.contains({72,270,80}) && !volume.contains({-72,164,-80}) &&
+                  !volume.contains({0,200,81}) && !core.PieceVolume(Slot::Arms,1).contains({-1,200,0}) &&
+                  !core.PieceVolume(Slot::Legs,-1).contains({0,200,0}),"Slot and paired limits");
+            auto seed=BuildLodPreview(chest,LodTier::Lod0_2_5cm).cells.begin()->first;
+            CommandHistory edits;
+            while (seed.z<79) {
+                auto next=seed;
+                ++next.z;
+                check(edits.Apply(chest,{seed,next},SculptTool::AddBrush),"Extend to chest limit");
+                seed=next;
+            }
+            StrokeFeedback feedback;
+            CellHit edge{seed,{seed.x,seed.y,80}};
+            SculptBrushState cube{SculptTool::AddBrush,3,BrushShape::Cube,false};
+            auto accepted=edits.PreviewStroke(chest,{&edge,1},cube,{},&feedback);
+            auto count=chest.bodyCells();
+            check(accepted.size()==9 && feedback.rejected.size()==18 && feedback.reason.starts_with("Outside") &&
+                  std::ranges::none_of(feedback.rejected,[&](Vec3i p){return volume.contains(p);}) &&
+                  chest.bodyCells()==count && edits.Apply(chest,edge,cube) && chest.bodyCells()==count+9 &&
+                  edits.Undo(chest) && chest.bodyCells()==count,"Partial stamp preview matches commit and undo");
             check(core.AttachChest(hero,arms),"Wear paired seeds");
             StudioProject preview;
             EquipmentFit fit;
@@ -734,6 +757,11 @@ int main() try {
         check(!history.Fill(model,seed,brush) && history.Undo(model),"matching seed cannot fill opposite side");
         brush={SculptTool::AddBrush,1,BrushShape::Cube,false};
         model.integrity.total_shell_voxels=kMaxCharacterShellVoxels-15;
+        StrokeFeedback denied;
+        check(history.PreviewStroke(model,path.hits,brush,{},&denied).empty() &&
+              denied.reason.starts_with("Cell limit") && denied.rejected.size()==16 &&
+              std::ranges::all_of(path.hits,[&](CellHit hit){return denied.rejected.contains(hit.adjacent);}),
+              "Budget blocks the full destination preview");
         check(!history.ApplyStroke(model,path.hits,brush) && model.layers[4].bricks.empty() &&
               history.RedoCount()==1,"aggregate overflow preserves redo");
         model.integrity.total_shell_voxels=256;
@@ -748,7 +776,12 @@ int main() try {
         auto limited=history.PreviewStroke(model,{&seed,1},brush,[](CellHit h){return h.position.x!=-7;});
         check(!limited.empty() && std::ranges::all_of(limited,[](Vec3i c){return c.x<=-8;}),
               "wide paint stops before a hidden column");
-        check(!history.Fill(model,seed,brush) && model.layers.back().bricks.empty(),"oversize fill is atomic");
+        check(history.PreviewFill(model,seed,brush,{},denied).empty() &&
+              denied.rejected==std::set<Vec3i>{seed.position} && denied.reason.starts_with("Over 4096") &&
+              !history.Fill(model,seed,brush) && model.layers.back().bricks.empty(),"oversize fill warns before commit");
+        brush.active_material_id=255;
+        check(history.PreviewStroke(model,{&seed,1},brush,{},&denied).empty() &&
+              denied.reason.starts_with("Select an available"),"Missing paint material feedback");
         std::cout<<"Seam gestures, bounded fill, budget and reload passed.\n";
     }
     {
