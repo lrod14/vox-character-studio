@@ -7,6 +7,8 @@ namespace wol::studio {
 
 struct StudioViewportState {
     ViewportEnvironment environment = ViewportEnvironment::StarrySpace;
+    float lightYawDegrees = 0;
+    float lightLift = 0; // -1 near the horizon, 0 preset, +1 nearly overhead
     ViewportPose pose = ViewportPose::TPose;
     LodTier preview_lod = LodTier::Lod0_2_5cm;
     bool animation_playing = false;

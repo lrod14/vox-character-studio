@@ -240,7 +240,8 @@ public:
     }
     void SetCamera(const CameraOrbitState& c) override { orbit = c; updateCamera(); }
     void SetViewportState(const StudioViewportState& s) override {
-        bool changed = s.environment != state.environment;
+        bool changed = s.environment != state.environment ||
+                       s.lightYawDegrees != state.lightYawDegrees || s.lightLift != state.lightLift;
         state = s;
         if (changed) updateShadow();
     }
@@ -442,6 +443,13 @@ public:
         static const glm::vec3 keys[] = {{.65f,.92f,.80f},{-.55f,1.f,.65f},{.9f,.32f,.54f},
                                          {-.25f,1.f,.32f},{-.84f,.35f,.66f}};
         light=glm::normalize(keys[int(state.environment)]);
+        if (state.lightYawDegrees!=0 || state.lightLift!=0) {
+            const float yaw=glm::atan(light.x,light.z)+glm::radians(state.lightYawDegrees);
+            // Stay clear of the shadow camera's vertical up vector.
+            const float pitch=glm::mix(glm::asin(light.y),glm::radians(state.lightLift<0 ? 2.f : 88.f),
+                                       glm::abs(state.lightLift));
+            light={glm::sin(yaw)*glm::cos(pitch),glm::sin(pitch),glm::cos(yaw)*glm::cos(pitch)};
+        }
         glm::vec3 center(0,bodyHeight*.45f,0);
         float r = frameHeight*.85f;
         glm::mat4 lightProj = glm::ortho(-r,r,-r,r,.01f,6*r) *

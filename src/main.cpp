@@ -126,7 +126,7 @@ class Workstation {
     ViewControls controls;
     GLFWwindow* window;
     Rml::Context* context;
-    bool dragging{}, panning{}, captureMode{};
+    bool dragging{}, panning{}, movingLight{}, captureMode{};
     bool screenshot{};
     std::vector<VoxelMaterialDef> presets;
     int presetIndex=0;
@@ -620,6 +620,10 @@ class Workstation {
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
         if (ui.creating) return bodyAction(action);
         if (ui.library.open) return libraryAction(action);
+        if (action=="resetlight") {
+            state.lightYawDegrees=state.lightLift=0;
+            return ui.Status("Preset light restored");
+        }
         hover.reset();
         if (action=="preview" && !author) return;
         bool poseAction=action=="pose0" || action=="pose2" || action=="pose4";
@@ -938,6 +942,7 @@ class Workstation {
             controls.panel = action=="assembly" ? 0 : action=="details" ? 1 : 2;
         } else if (action.starts_with("light")) {
             controls.environment=action.at(5)-'0';
+            state.lightYawDegrees=state.lightLift=0;
         } else if (action=="prev" || action=="next") {
             int size=int(project.material_lut.size());
             selectMaterial((materialIndex+size+(action=="next"?1:-1))%size);
@@ -1404,7 +1409,7 @@ class Workstation {
             if (!focused) {
                 auto& a=app(w);
                 a.path.reset();
-                a.dragging=a.panning=false;
+                a.dragging=a.panning=a.movingLight=false;
             }
         });
         glfwSetWindowSizeCallback(window, [](GLFWwindow* w,int,int){ app(w).path.reset(); });
@@ -1412,7 +1417,11 @@ class Workstation {
             auto& a = app(w);
             RmlGLFW::ProcessCursorPosCallback(a.context,w,x,y,0);
             if (a.path) a.extendStroke(x,y);
-            if (a.dragging || a.panning) a.hover.reset();
+            if (a.dragging || a.panning || a.movingLight) a.hover.reset();
+            if (a.movingLight) {
+                a.state.lightYawDegrees=std::remainder(a.state.lightYawDegrees+float(x-a.lastX)*.5f,360.f);
+                a.state.lightLift=std::clamp(a.state.lightLift+float(a.lastY-y)/240.f,-1.f,1.f);
+            }
             if (a.dragging) {
                 a.camera.yaw_deg -= float(x-a.lastX)*.35f;
                 a.camera.pitch_deg = std::clamp(a.camera.pitch_deg+float(y-a.lastY)*.3f,-89.f,90.f);
@@ -1427,6 +1436,13 @@ class Workstation {
         glfwSetMouseButtonCallback(window, [](GLFWwindow* w, int button, int action, int mods) {
             auto& a = app(w);
             RmlGLFW::ProcessMouseButtonCallback(a.context,button,action,mods);
+            if (a.movingLight) {
+                if (button==GLFW_MOUSE_BUTTON_RIGHT && action==GLFW_RELEASE) {
+                    a.movingLight=false;
+                    a.ui.Status("Light moved / Shift + R to reset");
+                }
+                return;
+            }
             if (button==GLFW_MOUSE_BUTTON_LEFT && action==GLFW_RELEASE) {
                 a.finishStroke();
                 a.updateSliders(true);
@@ -1435,6 +1451,10 @@ class Workstation {
             if (action == GLFW_PRESS && !a.context->IsMouseInteracting()) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
+            if (button==GLFW_MOUSE_BUTTON_RIGHT && (mods&GLFW_MOD_SHIFT) && !a.dragging) {
+                a.movingLight=true;
+                return;
+            }
             if (a.inspecting() && button==GLFW_MOUSE_BUTTON_LEFT &&
                 ((a.controls.panel==3 && !(mods&GLFW_MOD_ALT)) ||
                  (a.controls.panel==2 && (mods&(GLFW_MOD_SHIFT|GLFW_MOD_CONTROL))))) {
@@ -1547,7 +1567,7 @@ class Workstation {
                 if (key == GLFW_KEY_V && a.author) a.pending="volume";
                 if (key == GLFW_KEY_B && a.author) a.pending="framevolume";
                 if (key>=GLFW_KEY_4 && key<=GLFW_KEY_7) a.pending="axis"+std::to_string(key-GLFW_KEY_0);
-                if (key == GLFW_KEY_R) a.pending = "reset";
+                if (key == GLFW_KEY_R) a.pending = (mods&GLFW_MOD_SHIFT) ? "resetlight" : "reset";
                 if (key == GLFW_KEY_1) a.pending = "body";
                 if (key == GLFW_KEY_2) a.pending = "torso";
                 if (key == GLFW_KEY_3) a.pending = "face";
@@ -1882,7 +1902,27 @@ public:
                 camera.yaw_deg=input==L"--meridian-coral" ? 22.f : -12.f;
                 ui.Controls(controls);
             } else if (input==L"--detail") showDetail();
-            else if (!input.empty() && input!=L"--hero") openPath(input);
+            else if (captureMode && input==L"--light-test") {
+                auto move=glfwSetCursorPosCallback(window,nullptr);
+                auto button=glfwSetMouseButtonCallback(window,nullptr);
+                auto key=glfwSetKeyCallback(window,nullptr);
+                glfwSetCursorPosCallback(window,move);
+                glfwSetMouseButtonCallback(window,button);
+                glfwSetKeyCallback(window,key);
+                auto drag=[&] {
+                    move(window,720,450);
+                    button(window,GLFW_MOUSE_BUTTON_RIGHT,GLFW_PRESS,GLFW_MOD_SHIFT);
+                    move(window,530,570);
+                    button(window,GLFW_MOUSE_BUTTON_RIGHT,GLFW_RELEASE,0);
+                    if (movingLight || panning || state.lightYawDegrees!=-95 || state.lightLift!=-.5f || history.Dirty())
+                        throw std::runtime_error("Light drag failed");
+                };
+                drag();
+                key(window,GLFW_KEY_R,0,GLFW_PRESS,GLFW_MOD_SHIFT);
+                dispatch(std::exchange(pending,{}));
+                if (state.lightYawDegrees || state.lightLift) throw std::runtime_error("Light reset failed");
+                drag();
+            } else if (!input.empty() && input!=L"--hero") openPath(input);
         }
         int width = 0, height = 0, frames = 0;
         float dp = 1;
@@ -1965,7 +2005,7 @@ public:
                 dispatch("guide");
             }
             std::optional<CellHit> hit;
-            if (!ui.creating && !ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !context->IsMouseInteracting() &&
+            if (!ui.creating && !ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !movingLight && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             if (input==L"--craft2-limits" && !capture.empty()) {
                 hit=viewport->PickCell(.5f,.5f);
