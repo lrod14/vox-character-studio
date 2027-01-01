@@ -45,7 +45,7 @@ fs::path equipmentFolder() {
     return library;
 }
 
-fs::path chooseFile(GLFWwindow* window, bool save, bool vox, bool pair, bool piece) {
+fs::path chooseFile(GLFWwindow* window, bool save, bool vox, bool pair, bool piece, bool body) {
     std::vector<wchar_t> path(32768);
     OPENFILENAMEW picker{sizeof(OPENFILENAMEW)};
     picker.hwndOwner = glfwGetWin32Window(window);
@@ -65,6 +65,10 @@ fs::path chooseFile(GLFWwindow* window, bool save, bool vox, bool pair, bool pie
             fs::create_directories(library,ec);
             if (!ec) picker.lpstrInitialDir=library.c_str();
         }
+    }
+    if (body) {
+        picker.lpstrTitle=save ? L"Save reusable Hero base" : L"Load Hero base";
+        picker.lpstrFilter=L"Hero base (*.json)\0*.json\0";
     }
     picker.lpstrDefExt = pair ? L"wolchar" : vox ? L"vox" : L"json";
     picker.lpstrFile = path.data();

@@ -41,6 +41,8 @@ In v0.8.9, distinguish exterior passages from sealed rest-pose interiors. Move a
 
 In v0.8.10, name and browse reusable equipment, compare geometry thumbnails and preview fit. Confirm native Hero VOX orientation, dimensions and socket placement before opening a draft. See the [library workflow](docs/QUICKSTART.md#find-and-preview-a-saved-piece).
 
+In v0.8.11, [preview and reuse neutral Hero bases](docs/QUICKSTART.md#create-a-reusable-hero-base) with adjustable torso and hip profiles. Keep native height, rigid joints and equipment geometry fixed. Check saved armor on each body before equipping.
+
 ## Beyond v0.8
 1. Extend fine sculpting and layer workflows, then check rigid joints, seams and attachments.
 2. Reach four-LOD and export parity with an explicit scale-aware runtime format.

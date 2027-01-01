@@ -387,6 +387,13 @@ struct EquipmentFit {
 };
 
 // Pure C++20 Core API (zero OpenGL / GLFW / RmlUi headers)
+struct HeroBase {
+    std::string name="Hero Mannequin";
+    int chest=100, waist=100, hips=100;
+    void Validate() const;
+    bool operator==(const HeroBase&) const = default;
+};
+
 class StudioCore {
 public:
     // 0 is empty, 1 and 2 select the catalog variants, 3 indicates unavailable.
@@ -409,7 +416,9 @@ public:
     int MaterialAt(StudioProject&, Vec3i position, bool unique);
     static HeadItem GetHeadItem(const StudioProject& project);
     bool SetHeadItem(StudioProject& project, HeadItem item);
-    StudioProject CreateHeroProject();
+    StudioProject CreateHeroProject(const HeroBase& base={});
+    bool SaveHeroBase(const HeroBase&,const std::string& path) const;
+    bool LoadHeroBase(const std::string& path,HeroBase&) const;
     StudioProject CreateDefaultPlaceholderProject(uint16_t height_voxels = kDefaultHumanHeightVoxels);
     StudioProject ImportPieceVox(const StudioProject&,Slot,const std::string&,int yawTurns=0);
     bool ImportVoxIntoProject(const std::string& vox_path, const VoxImportOptions& options, StudioProject& out_project);

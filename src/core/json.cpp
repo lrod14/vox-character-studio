@@ -383,42 +383,72 @@ StudioProject decode(const Json& data,bool nested=false) {
     require(body > 0, "This project has no embedded voxel data.");
     return p;
 }
+void writeJson(const Json& json,const std::string& name,bool hero) {
+    auto dest = detail::path(name);
+    // Claim a private sibling directory atomically. A previous interrupted
+    // save (including the original .tmp file) remains available for recovery.
+    std::filesystem::path stage;
+    for (unsigned i=0;;++i) {
+        stage=dest;
+        stage+=".save-"+std::to_string(i)+".tmp";
+        std::error_code ec;
+        if (std::filesystem::create_directory(stage,ec)) break;
+        if (ec && ec!=std::errc::file_exists) throw std::filesystem::filesystem_error("Cannot stage save",stage,ec);
+    }
+    auto temp=stage/"project.json";
+    std::error_code cleanup;
+    try {
+        std::ofstream stream(temp, std::ios::binary);
+        stream.exceptions(std::ios::badbit | std::ios::failbit);
+        // Keep large projects readable, falling back to compact JSON near the reload limit.
+        auto text=json.dump(hero ? 1 : 2);
+        if (text.size()>=32*1024*1024 && hero) text=json.dump();
+        stream << text << '\n';
+        stream.close();
+        require(std::filesystem::file_size(temp)<=64*1024*1024,"Project exceeds the 64 MiB reload limit.");
+        std::filesystem::rename(temp, dest);
+    } catch (...) {
+        std::filesystem::remove(temp,cleanup);
+        std::filesystem::remove(stage,cleanup);
+        throw;
+    }
+    std::filesystem::remove(stage,cleanup);
+}
+
 } // namespace
+
+bool StudioCore::SaveHeroBase(const HeroBase& base,const std::string& path) const {
+    last_error.clear();
+    try {
+        base.Validate();
+        writeJson({{"hero_base",1},{"name",base.name},{"chest",base.chest},
+                   {"waist",base.waist},{"hips",base.hips}},path,false);
+        return true;
+    } catch (const std::exception& e) { last_error=e.what(); return false; }
+}
+
+bool StudioCore::LoadHeroBase(const std::string& path,HeroBase& out) const {
+    last_error.clear();
+    try {
+        auto file=detail::path(path);
+        require(std::filesystem::file_size(file)<=4096,"Choose a small Hero base JSON.");
+        auto j=Json::parse(std::ifstream(file,std::ios::binary));
+        require(j.is_object() && j.size()==5 && j.contains("hero_base") &&
+                number(j.at("hero_base"),1,1)==1,"Expected a version 1 Hero base.");
+        HeroBase base{j.at("name").get<std::string>(),number(j.at("chest"),0,255),
+                      number(j.at("waist"),0,255),number(j.at("hips"),0,255)};
+        base.Validate();
+        out=std::move(base);
+        return true;
+    } catch (const std::exception& e) { last_error=e.what(); return false; }
+}
 
 bool StudioCore::SaveProjectJson(const StudioProject& p, const std::string& name) const {
     last_error.clear();
     try {
         auto json = encode(p);
         decode(json); // Reject invalid inline references before replacing a good save.
-        auto dest = detail::path(name);
-        // Claim a private sibling directory atomically. A previous interrupted
-        // save (including the original .tmp file) remains available for recovery.
-        std::filesystem::path stage;
-        for (unsigned i=0;;++i) {
-            stage=dest;
-            stage+=".save-"+std::to_string(i)+".tmp";
-            std::error_code ec;
-            if (std::filesystem::create_directory(stage,ec)) break;
-            if (ec && ec!=std::errc::file_exists) throw std::filesystem::filesystem_error("Cannot stage save",stage,ec);
-        }
-        auto temp=stage/"project.json";
-        std::error_code cleanup;
-        try {
-            std::ofstream stream(temp, std::ios::binary);
-            stream.exceptions(std::ios::badbit | std::ios::failbit);
-            // Keep large projects readable, falling back to compact JSON near the reload limit.
-            auto text=json.dump(p.grid==GridProfile::Hero ? 1 : 2);
-            if (text.size()>=32*1024*1024 && p.grid==GridProfile::Hero) text=json.dump();
-            stream << text << '\n';
-            stream.close();
-            require(std::filesystem::file_size(temp)<=64*1024*1024,"Project exceeds the 64 MiB reload limit.");
-            std::filesystem::rename(temp, dest);
-        } catch (...) {
-            std::filesystem::remove(temp,cleanup);
-            std::filesystem::remove(stage,cleanup);
-            throw;
-        }
-        std::filesystem::remove(stage,cleanup);
+        writeJson(json,name,p.grid==GridProfile::Hero);
         return true;
     } catch (const std::exception& e) {
         last_error = e.what();

@@ -2,6 +2,16 @@
 
 Run [studio.cmd](../studio.cmd) for a new Hero. Run [Studio-Equipment.cmd](../Studio-Equipment.cmd) to start with all eight fitted slots filled. Each checkout uses its own build. The launcher rebuilds when the executable is missing or its sources, shaders or UI have changed.
 
+## Create a reusable Hero base
+
+Choose **New Hero** (Ctrl + N) from the editable Hero or Classic workspace. Start with **Mannequin**, **Slender** or **Broad**. Adjust chest, waist and hip width and depth together at each landmark in five percentage point steps. **Front**, **Side** and **Turn** change the preview. Each body stands 317 cells tall at 5.678 mm per cell. Hands, feet and rig pivots stay in place.
+
+Name the body and choose **Save base** to write a small version 1 JSON recipe. **Load base** here restores its name and proportions for further adjustments. **Cancel** or Esc returns to the previous workspace with its history. A recipe already saved to disk remains available. **Create Hero** starts an unequipped project and asks before replacing unsaved Hero work. Classic stays parked. Use project **Save** and **Open** for sculpt, paint and equipment.
+
+Check old armor in the equipment library. A size change can leave gaps or cause clipping. The same mannequin breastplate with clearance 2 and width 0 had zero clipped cells on Slender and 2,072 on Broad. Broad blocked equip. A fresh fitted shell on Broad had zero clips. Save hand edits separately before rebuilding. These checks cover the rest pose only.
+
+Hidden running OpenGL captures of [Slender](base-slender.png), [Broad](base-broad.png), [the original plate on Slender](base-fit-slender.png) and [the same plate on Broad](base-fit-broad.png).
+
 ## Inspect fit
 
 Run [Studio-Fit.cmd](../Studio-Fit.cmd) to edit the chest in a full outfit. Teal gear and the blue Hero are guides. Brushes target only the draft. Hidden pieces and the slot being replaced are excluded.
