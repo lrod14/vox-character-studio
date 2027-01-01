@@ -4,25 +4,24 @@
 #include <algorithm>
 #include <format>
 #include <cmath>
+#include <stop_token>
 
 namespace wol::studio {
 struct LibraryCard {
     std::string name,filename,metadata,image;
 };
-struct EquipmentLibrary {
-    struct Item {
-        std::filesystem::path file;
-        std::string name;
-        Slot slot;
-    };
-    std::vector<Item> items;
+struct LibraryPage {
     std::vector<LibraryCard> cards;
     std::vector<std::filesystem::path> paths;
-    std::string query,filterLabel,summary,notice,title,dimensions,mount,orientation,fit,depthLabel;
-    int filter=-1,page=0,skipped=0,turns=0;
-    bool open=false,selected=false,importing=false;
+    std::string summary;
+    int page=0;
     static constexpr int size=160;
     std::array<std::vector<uint8_t>,4> pixels;
+};
+struct EquipmentLibrary : LibraryPage {
+    std::string query,filterLabel,notice,title,dimensions,mount,orientation,fit,depthLabel;
+    int filter=-1,turns=0;
+    bool open=false,selected=false,importing=false;
 
     static StudioProject read(StudioCore& core,const std::filesystem::path& file) {
         StudioProject piece;
@@ -30,27 +29,6 @@ struct EquipmentLibrary {
         if (!piece.isPiece()) throw std::runtime_error("Choose a saved Hero piece.");
         StudioCore::PieceSlot(piece);
         return piece;
-    }
-
-    void scan(StudioCore& core,const std::filesystem::path& folder) {
-        items.clear();
-        skipped=0;
-        std::error_code ec;
-        for (std::filesystem::directory_iterator it(folder,ec),end; !ec && it!=end; it.increment(ec)) {
-            auto file=it->path();
-            if (_wcsicmp(file.extension().c_str(),L".json")) continue;
-            std::error_code entryError;
-            if (!it->is_regular_file(entryError)) {
-                if (entryError) ++skipped;
-                continue;
-            }
-            try {
-                auto piece=read(core,file);
-                items.push_back({file,piece.asset_name,StudioCore::PieceSlot(piece)});
-            } catch (const std::exception&) { ++skipped; }
-        }
-        if (ec && ec!=std::errc::no_such_file_or_directory) notice="Library inaccessible. Browse JSON instead.";
-        std::ranges::sort(items,[](auto& a,auto& b){return std::tie(a.name,a.file)<std::tie(b.name,b.file);});
     }
 
     // Orthographic projection with a depth buffer. Use composed colors after cuts and paint.
@@ -87,7 +65,42 @@ struct EquipmentLibrary {
         return std::format("{} cells / {} colors",lod.cells.size(),piece.material_lut.size());
     }
 
-    void showPage(StudioCore& core,int requested) {
+};
+
+// Used only by the reader thread.
+struct LibraryIndex : LibraryPage {
+    struct Item {
+        std::filesystem::path file;
+        std::string name;
+        Slot slot;
+    };
+    std::vector<Item> items;
+    int skipped=0;
+    std::string notice;
+    void scan(StudioCore& core,const std::filesystem::path& folder,std::stop_token stop) {
+        items.clear();
+        skipped=0;
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(folder,ec),end; !ec && it!=end; it.increment(ec)) {
+            if (stop.stop_requested()) return;
+            auto file=it->path();
+            if (_wcsicmp(file.extension().c_str(),L".json")) continue;
+            std::error_code entryError;
+            if (!it->is_regular_file(entryError)) {
+                if (entryError) ++skipped;
+                continue;
+            }
+            try {
+                auto piece=EquipmentLibrary::read(core,file);
+                items.push_back({file,piece.asset_name,StudioCore::PieceSlot(piece)});
+            } catch (const std::exception&) { ++skipped; }
+        }
+        if (folder.empty() || (ec && ec!=std::errc::no_such_file_or_directory)) notice="Library inaccessible. Browse JSON instead.";
+        if (stop.stop_requested()) return;
+        std::ranges::sort(items,[](auto& a,auto& b){return std::tie(a.name,a.file)<std::tie(b.name,b.file);});
+    }
+
+    void showPage(StudioCore& core,int requested,int filter,const std::string& query,std::stop_token stop) {
         cards.clear();
         paths.clear();
         auto fold=[](std::string s) {
@@ -100,13 +113,14 @@ struct EquipmentLibrary {
             fold(item.name+" "+desktop::utf8(item.file.filename())).find(key)!=std::string::npos) matches.push_back(&item);
         int pages=std::max(1,(int(matches.size())+3)/4);
         page=std::clamp(requested,0,pages-1);
-        filterLabel=filter<0 ? "All slots" : kSlots[filter].label;
         summary=std::format("{} found   /   {} skipped   /   {} of {}",matches.size(),skipped,page+1,pages);
         for (int i=4*page;i<std::min(int(matches.size()),4*page+4);++i) {
+            if (stop.stop_requested()) return;
             auto& item=*matches[i];
             try {
-                auto p=read(core,item.file);
-                auto meta=render(p,&pixels[cards.size()]);
+                auto p=EquipmentLibrary::read(core,item.file);
+                if (stop.stop_requested()) return;
+                auto meta=EquipmentLibrary::render(p,&pixels[cards.size()]);
                 cards.push_back({p.asset_name,desktop::utf8(item.file.filename()),
                     std::string(kSlots[size_t(StudioCore::PieceSlot(p))].label)+" / "+meta,
                     "studio-thumb-"+std::to_string(cards.size())});
