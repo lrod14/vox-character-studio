@@ -154,7 +154,7 @@ class Viewport final : public WorkstationViewport {
 
     void draw(GLuint id, const glm::mat4& transform) {
         glUseProgram(id);
-        glProgramUniform1i(id,glGetUniformLocation(id,"hideStage"),state.backdrop==StudioBackdrop::Soft);
+        glProgramUniform1i(id,glGetUniformLocation(id,"softStudio"),state.backdrop==StudioBackdrop::Soft);
         matrix(id,"viewProj",transform);
         glProgramUniform1i(id,glGetUniformLocation(id,"posed"),posed);
         if (posed) glProgramUniform4fv(id,glGetUniformLocation(id,"rigid[0]"),GLsizei(display().rigid.size()),glm::value_ptr(display().rigid[0]));
@@ -521,7 +521,6 @@ public:
             glUniform2f(glGetUniformLocation(sky,"lens"),2.f/projection[1][1],orbit.orthographic ? 70.f/frameHeight : 0.f);
         }
         glProgramUniform1i(surface,glGetUniformLocation(surface,"studio"),studio);
-        glProgramUniform1i(surface,glGetUniformLocation(surface,"softStudio"),soft);
         glProgramUniform1i(surface,glGetUniformLocation(surface,"environment"),int(state.environment));
         glUniform2f(glGetUniformLocation(sky,"resolution"),float(width),float(height));
         auto rotation = glm::transpose(glm::mat3(view));

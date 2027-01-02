@@ -2822,10 +2822,18 @@ public:
             logFile<<"Project "<<project.asset_name<<" / body "<<project.bodyCells()<<" / gear "<<project.equipmentStorage()
                    <<" / materials "<<project.material_lut.size()<<std::endl;
             if (captureView.starts_with(L"face")) dispatch("face");
+            if (captureView.starts_with(L"portrait")) {
+                dispatch("face");
+                camera.target_m.y=project.height_voxels*project.voxelMeters()*.885f;
+                camera.distance_m=project.height_voxels*project.voxelMeters()*.69f;
+            }
             if (captureView.starts_with(L"details")) dispatch("stats");
             if (captureView.find(L"soft")!=std::wstring::npos) dispatch("light6");
             if (captureView.find(L"profile")!=std::wstring::npos) dispatch("axis5");
             if (captureView.find(L"front")!=std::wstring::npos) dispatch("axis4");
+            if (captureView.find(L"back")!=std::wstring::npos) dispatch("axis7");
+            if (captureView.find(L"raised")!=std::wstring::npos) camera.pitch_deg=5;
+            if (captureView.find(L"tight")!=std::wstring::npos) camera.distance_m*=.83f;
             if (captureView.find(L"starry")!=std::wstring::npos) dispatch("light0");
             if (captureView.starts_with(L"walk") || captureView.starts_with(L"combat") || captureView.starts_with(L"neutral")) {
                 dispatch("rig");

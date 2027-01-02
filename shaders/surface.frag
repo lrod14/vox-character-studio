@@ -105,16 +105,16 @@ void main() {
             if (softStudio) {
                 // Wrap the broad key onto side planes and lift the shadow side.
                 float wrapped=max(0.,(dot(n,key)+.35)/1.35);
-                light=vec3(.65,.64,.63)*(1.+.21*n.y)
-                     +vec3(.59,.53,.47)*wrapped*mix(.17,1.,sun)
-                     +vec3(.18,.18,.19)*max(0.,dot(n,normalize(vec3(.8,.4,-.5))));
+                light=vec3(.74,.73,.72)*(1.+.21*n.y)
+                     +vec3(.49,.46,.44)*wrapped*mix(.17,1.,sun)
+                     +vec3(.21,.21,.22)*max(0.,dot(n,normalize(vec3(.8,.4,-.5))));
             }
             // Broad softbox reflection keeps polished faces legible between glints.
             float box=smoothstep(-.55,.55,reflect(-view,n).y);
             c=base*(1.+jitter)*light*(1.-.42*metal);
             c+=base*metal*mix(.26,.65,box)*(1.-.4*rough);
             c+=reflectance*spec*sun*vec3(.95,.91,.85);
-            c=(c+.025*fresnel*edgeFacing)*mix(softStudio ? .16 : .45,1.,ao)+base*.55*m.properties.z;
+            c=(c+.025*fresnel*edgeFacing)*mix(softStudio ? .28 : .45,1.,ao)+base*.55*m.properties.z;
             // Roll off all channels together to preserve saturated material hues.
             float peak=max(max(c.r,c.g),c.b);
             float over=max(peak-.79,0.);

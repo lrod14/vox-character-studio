@@ -1,10 +1,10 @@
 #version 460 core
-struct Face { ivec4 origin; uint material; uint occlusion; };
+struct Face { ivec4 origin; uint material; uint occlusion; uint skyAccess; };
 layout(std430,binding=1) readonly buffer Mesh { Face faces[]; };
 uniform mat4 viewProj;
 // cosine, sine and YZ translation in metres
 uniform vec4 rigid[24];
-uniform bool posed, hideStage;
+uniform bool posed, softStudio;
 uniform float voxelSize;
 uniform float characterSize;
 out vec3 world;
@@ -16,7 +16,7 @@ const vec3 axes[] = vec3[](vec3(1,0,0), vec3(0,1,0), vec3(0,0,1));
 const int corners[] = int[](0,1,3,0,3,2);
 void main() {
     Face f = faces[gl_InstanceID];
-    if (hideStage && (f.material & 0x80000000u)!=0u) {
+    if (softStudio && (f.material & 0x80000000u)!=0u) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
     }
@@ -29,6 +29,7 @@ void main() {
     uv = vec2(k&1,k>>1);
     packedCell = f.material;
     occlusion = unpackUnorm4x8(f.occlusion);
+    if (softStudio) occlusion*=unpackUnorm4x8(f.skyAccess);
     vec3 p = vec3(f.origin.xyz)+0.5 + 0.5*normal + (uv.x-.5)*u + (uv.y-.5)*v;
     world = p * ((packedCell & 0x80000000u) != 0u ? voxelSize : characterSize);
     if (posed && (packedCell & 0x80000000u)==0u) {

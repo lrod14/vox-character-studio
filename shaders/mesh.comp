@@ -4,7 +4,7 @@
 // include diagonal neighbors so vertex occlusion crosses brick boundaries.
 layout(local_size_x=8, local_size_y=8, local_size_z=8) in;
 struct Brick { ivec4 base; uint cell[512]; int adjacent[28]; };
-struct Face { ivec4 origin; uint material; uint occlusion; };
+struct Face { ivec4 origin; uint material; uint occlusion; uint skyAccess; };
 layout(std430,binding=0) readonly buffer Volume { Brick bricks[]; };
 layout(std430,binding=1) writeonly buffer Mesh { Face faces[]; };
 layout(std430,binding=2) buffer Draw { uint count, instances, first, baseInstance; };
@@ -39,16 +39,26 @@ void main() {
         uint neighbor=cellAt(q);
         if (neighbor!=0u && ((material^neighbor)&(posed ? 0x80ff00ffu : 0x800000ffu))==0u) continue;
         ivec3 u = axes[(axis+1)%3], v = axes[(axis+2)%3];
-        vec4 ao;
+        vec4 ao, sky=vec4(1.);
         for (int k=0; k<4; ++k) {
             ivec3 low = q - u*int((k&1)==0) - v*int((k>>1)==int(s<0));
             float nearCount = blockers(low,u,v,material);
             float farCount = blockers(low+axes[axis]*s,u,v,material);
+            // Estimate overhead fill on upright planes, including the side
+            // facing away from the key. Stay within the adjacent brick halo.
+            if (axis!=1 && neighbor==0u) {
+                ivec3 outward=axes[axis]*s;
+                float shade=blockers(low+axes[1],u,v,material)
+                           +blockers(low+2*axes[1]+outward,u,v,material)
+                           +blockers(low+4*axes[1]+2*outward,u,v,material);
+                sky[k]=1.-shade*.022;
+            }
             ao[k] = max(.55,1.0-.115*nearCount-.045*farCount);
         }
         uint i = atomicAdd(instances, 1);
         faces[i].origin = ivec4(bricks[index].base.xyz + p, face);
         faces[i].material = material;
+        faces[i].skyAccess = packUnorm4x8(sky);
         faces[i].occlusion = packUnorm4x8(ao);
     }
 }
