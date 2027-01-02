@@ -504,7 +504,7 @@ public:
         glDisable(GL_DEPTH_TEST);
         glBindVertexArray(vao);
         glUseProgram(sky);
-        glUniform1i(glGetUniformLocation(sky,"environment"),int(state.environment));
+        glUniform1i(glGetUniformLocation(sky,"environment"),state.matte_background ? -1 : int(state.environment));
         glProgramUniform1i(surface,glGetUniformLocation(surface,"environment"),int(state.environment));
         glUniform2f(glGetUniformLocation(sky,"resolution"),float(width),float(height));
         auto rotation = glm::transpose(glm::mat3(view));

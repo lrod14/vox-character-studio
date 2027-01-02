@@ -211,17 +211,8 @@ bool CommandHistory::EditMaterial(StudioProject& p,const VoxelMaterialDef& value
 }
 
 bool CommandHistory::SetHeroFinish(StudioProject& p,HeroFinish finish) {
-    const char* key="meridian_trim";
-    std::array<float,3> rgb;
-    switch (finish) {
-        case HeroFinish::Gold: rgb={1,.63f,.2f}; break;
-        case HeroFinish::Coral: rgb={1,.12f,.25f}; break;
-        case HeroFinish::Teal: key="meridian_blue"; rgb={.055f,.36f,.46f}; break;
-        case HeroFinish::Violet: key="meridian_blue"; rgb={.36f,.16f,.62f}; break;
-        case HeroFinish::Ice: key="meridian_light"; rgb={.14f,.94f,1}; break;
-        case HeroFinish::Ember: key="meridian_light"; rgb={1,.33f,.04f}; break;
-        default: return false;
-    }
+    if (size_t(finish)>=kHeroFinishes.size()) return false;
+    auto [key,rgb]=kHeroFinishes[size_t(finish)];
     auto it=std::ranges::find(p.material_lut,key,&VoxelMaterialDef::key);
     if (p.grid!=GridProfile::Hero || it==p.material_lut.end() || it->albedo_rgb==rgb) return false;
     auto value=*it;

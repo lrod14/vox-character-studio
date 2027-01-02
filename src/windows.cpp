@@ -27,14 +27,30 @@ std::string fontPath(const char* name) {
 }
 
 bool confirmDiscard(GLFWwindow* window,const wchar_t* message) {
-    return MessageBoxW(glfwGetWin32Window(window),message,L"Unsaved changes",
-                       MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2)==IDYES;
+    TASKDIALOGCONFIG dialog{sizeof(TASKDIALOGCONFIG)};
+    dialog.hwndParent=glfwGetWin32Window(window);
+    dialog.pszWindowTitle=L"Voxel Character Studio";
+    dialog.pszMainInstruction=message;
+    dialog.pszMainIcon=TD_WARNING_ICON;
+    dialog.dwFlags=TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.dwCommonButtons=TDCBF_YES_BUTTON | TDCBF_CANCEL_BUTTON;
+    dialog.nDefaultButton=IDCANCEL;
+    int choice=IDCANCEL;
+    return SUCCEEDED(TaskDialogIndirect(&dialog,&choice,nullptr,nullptr)) && choice==IDYES;
 }
 
 void error(GLFWwindow* window, const std::string& message) {
     auto text = std::u8string(message.begin(),message.end());
     MessageBoxW(window ? glfwGetWin32Window(window) : nullptr,fs::path(text).c_str(),
                 L"Voxel Character Studio",MB_OK | MB_ICONERROR);
+}
+
+fs::path preferenceFile() {
+    PWSTR folder=nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&folder))) return {};
+    auto path=fs::path(folder)/L"Voxel Character Studio"/L"preferences.ini";
+    CoTaskMemFree(folder);
+    return path;
 }
 
 fs::path equipmentFolder() {
@@ -89,7 +105,8 @@ std::optional<bool> chooseScale(GLFWwindow* window) {
     dialog.pszMainInstruction = L"Import into Classic (25 mm)";
     dialog.cButtons = 2;
     dialog.pButtons = buttons;
-    dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_POSITION_RELATIVE_TO_WINDOW;
+    dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.nDefaultButton = IDCANCEL;
     dialog.dwCommonButtons = TDCBF_CANCEL_BUTTON;
     int choice = 0;
     if (FAILED(TaskDialogIndirect(&dialog,&choice,nullptr,nullptr))) throw std::runtime_error("Cannot open scale dialog.");

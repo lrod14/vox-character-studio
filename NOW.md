@@ -1,13 +1,9 @@
-# NOW · Studio risk reduction
-- **Status** — All 11 feature groups shipped through #23. Movable lighting merged in #24. Prior campaign complete at 5f166f7.
-- **Workflow** — PM delegates only. Each implementation lane owns its branch and draft PR. No freeze or merge in this pass.
-- **Goals** — Reduce viewport refresh latency, remove synchronous library reads, verify native dialogs and cross-grid drops, and validate posed collisions.
-- **Done when** — Compare dense Hero and chest before and after with matching captures. Check library responsiveness and safe replacement across grids. Report real dialog coverage and posed collision findings separately.
-- **Viewport branch** — t3/risk-reduction-kickoff-and-viewport · [draft #25](https://github.com/lrod14/vox-character-studio/pull/25)
-- **Keep** — 317 cells at 5.678 mm, 125,000 body and 300,000 gear cells, rigid joints and sockets, layer order, masks, undo, reload and Classic.
-- **Delivery** — Editable JSON, read-only Hero WOLC v2 and Classic v1. Engine integration stays out of scope.
-- **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. Painted crest left only 155 cells for edits.
-- **Refresh history** — Hero/chest in ms — v0.8.4 67/112, v0.8.6 76/111, v0.8.7 63/96, v0.8.8 82/114, row 8 65/124.
-- **Carry forward** — Cross-grid initialization, conservative discard prompts, near-limit errors, slider flush ordering and unused entries counting toward 255 material IDs.
-- **Unverified** — Physical input, cross-grid drops, native refit, discard, delete, extraction, file pickers and paired export. Hidden simulated declines do not verify dialogs.
-- **Fit** — Exterior air is face-connected, neighboring gear overlap advisory. Keep XYZ and asymmetric placement gates. Rest-pose fit cannot predict posed clipping.
+﻿# NOW · Studio workspace remap
+- **Goal** — Make the native Studio character-first with distinct task screens and persistent local Settings.
+- **Done when** — Character and Sculpt & Paint share a live model, camera and history. Settings leave projects unchanged. Release captures at two sizes show usable controls.
+- **Preview** — Character, Sculpt & Paint, Materials, Equipment, Craft & Fit, Pose & Inspect, Settings, Project Home, Library and Export.
+- **Open** — Physical input and native dialog acceptance remain unverified. Meridian Walk reported 39 new shell clips and 129 blocked at rest.
+- **Keep** — Hero 317 cells at 5.678 mm, Classic 25 mm, rigid joints, layer masks, native dialogs, async jobs, JSON and WOLC v1/v2.
+- **Carry forward** — See prior risk notes at 0641f53 (NOW.md), including refresh misses, material limits, slider ordering and physical input coverage.
+- **Skip for now** — Engine integration, game logic, freeze and merge.
+- **Branch / PR** — t3/studio-ui-milestone-workspace-navigation · [draft #29](https://github.com/lrod14/vox-character-studio/pull/29)

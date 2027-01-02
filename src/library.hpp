@@ -7,20 +7,27 @@
 #include <stop_token>
 
 namespace wol::studio {
+inline std::string groupedCount(size_t value) {
+    auto text=std::to_string(value);
+    for (size_t i=text.size();i>3;i-=3) text.insert(i-3,",");
+    return text;
+}
+
 struct LibraryCard {
-    std::string name,filename,metadata,image;
+    std::string name,filename,slot,metadata,image;
 };
 struct LibraryPage {
     std::vector<LibraryCard> cards;
     std::vector<std::filesystem::path> paths;
     std::string summary;
-    int page=0;
+    int page=0, pageCount=1;
     static constexpr int size=160;
     std::array<std::vector<uint8_t>,4> pixels;
 };
 struct EquipmentLibrary : LibraryPage {
     std::string query,filterLabel,notice,title,dimensions,mount,orientation,fit,depthLabel;
-    int filter=-1,turns=0;
+    int filter=-1,turns=0,highlight=-1,angle=-1;
+    bool loadingPage=false,loadingPick=false;
     bool open=false,selected=false,importing=false;
 
     static StudioProject read(StudioCore& core,const std::filesystem::path& file) {
@@ -32,15 +39,22 @@ struct EquipmentLibrary : LibraryPage {
     }
 
     // Orthographic projection with a depth buffer. Use composed colors after cuts and paint.
-    static std::string render(const StudioProject& piece,std::vector<uint8_t>* image=nullptr) {
+    static std::string render(const StudioProject& piece,std::vector<uint8_t>* image=nullptr,bool compactPair=false) {
         auto lod=BuildLodPreview(piece,LodTier{});
         if (lod.cells.empty()) throw std::runtime_error("No visible geometry.");
+        // Close the empty shoulder span only in the stock guards thumbnail.
+        int inset=0;
+        if (compactPair) {
+            int gap=INT_MAX;
+            for (auto& [p,v]:lod.cells) gap=std::min(gap,std::abs(p.x));
+            inset=std::max(0,gap-3);
+        }
         auto lo=lod.cells.begin()->first,hi=lo;
         for (auto& [p,v]:lod.cells) {
             lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
             hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
         }
-        int w=hi.x-lo.x+1,h=hi.y-lo.y+1,d=hi.z-lo.z+1;
+        int w=hi.x-lo.x+1-2*inset,h=hi.y-lo.y+1,d=hi.z-lo.z+1;
         if (!image) return std::format("{:.1f} x {:.1f} x {:.1f} mm",w*kHeroVoxelMeters*1000,h*kHeroVoxelMeters*1000,d*kHeroVoxelMeters*1000);
         image->assign(size*size*4,0);
         std::vector<float> depth(size*size,-1e9f);
@@ -48,7 +62,7 @@ struct EquipmentLibrary : LibraryPage {
         for (auto& m:piece.material_lut) colors[m.id]=m.albedo_rgb;
         float scale=(size-14)/std::max(.92f*w+.39f*d,h+.12f*w+.28f*d);
         for (auto& [p,v]:lod.cells) {
-            float x=p.x-(lo.x+hi.x)*.5f,y=p.y-(lo.y+hi.y)*.5f,z=p.z-(lo.z+hi.z)*.5f;
+            float x=p.x+(p.x<0 ? inset : -inset)-(lo.x+hi.x)*.5f,y=p.y-(lo.y+hi.y)*.5f,z=p.z-(lo.z+hi.z)*.5f;
             float u=size*.5f+scale*(.92f*x-.39f*z), t=size*.5f+scale*(-y+.12f*x+.28f*z);
             float distance=.39f*x+.3f*y+.92f*z;
             float radius=std::max(.6f,scale*.68f);
@@ -62,7 +76,7 @@ struct EquipmentLibrary : LibraryPage {
                     (*image)[4*k+3]=255;
                 }
         }
-        return std::format("{} cells / {} colors",lod.cells.size(),piece.material_lut.size());
+        return std::format("{} cells / {} colors",groupedCount(lod.cells.size()),piece.material_lut.size());
     }
 
 };
@@ -113,8 +127,9 @@ struct LibraryIndex : LibraryPage {
         for (auto& item:items) if ((filter<0 || int(item.slot)==filter) &&
             fold(item.name+" "+desktop::utf8(item.file.filename())).find(key)!=std::string::npos) matches.push_back(&item);
         int pages=std::max(1,(int(matches.size())+3)/4);
+        pageCount=pages;
         page=std::clamp(requested,0,pages-1);
-        summary=std::format("{} found   /   {} skipped   /   {} of {}",matches.size(),skipped,page+1,pages);
+        summary=std::format("{} found   /   {} skipped",matches.size(),skipped);
         for (int i=4*page;i<std::min(int(matches.size()),4*page+4);++i) {
             if (stop.stop_requested()) return;
             auto& item=*matches[i];
@@ -123,7 +138,7 @@ struct LibraryIndex : LibraryPage {
                 if (stop.stop_requested()) return;
                 auto meta=EquipmentLibrary::render(p,&pixels[cards.size()]);
                 cards.push_back({p.asset_name,desktop::utf8(item.file.filename()),
-                    std::string(kSlots[size_t(StudioCore::PieceSlot(p))].label)+" / "+meta,
+                    std::string(kSlots[size_t(StudioCore::PieceSlot(p))].label),meta,
                     "studio-thumb-"+std::to_string(cards.size())});
                 paths.push_back(item.file);
             } catch (const std::exception&) { notice="Unreadable or empty piece skipped."; }

@@ -4,89 +4,133 @@
     <link type="text/rcss" href="workstation.rcss"/>
 </head>
 <body data-model="studio">
-    <div data-if="!browsing &amp;&amp; !creating" class="desktop">
+    <div data-if="!viewing &amp;&amp; !browsing &amp;&amp; !creating &amp;&amp; !settings &amp;&amp; !home &amp;&amp; !exporting" class="desktop">
     <div class="header row">
         <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
-        <div class="brand">Voxel Character Studio</div>
-        <button class="grid" data-if="!hero" data-event-click="action('grid')"><span>Hero Grid</span></button>
-        <button class="grid" data-if="hero &amp;&amp; !craft" data-event-click="action('grid')"><span>Classic</span></button>
+        <button id="home-tab" class="homebtn" data-event-click="action('home')"><i>&#xE80F;</i><span>Project</span></button>
         <div class="vr"/>
-        <button class="grid" data-if="hero &amp;&amp; !craft &amp;&amp; !runtime" data-event-click="action('craft')"><span>Equipment</span></button>
-        <button class="grid" data-if="craft" data-event-click="action('cancelpiece')"><span>Back to Hero</span></button>
-        <button data-if="!craft" data-event-click="action('new')"><i>&#xE710;</i><span>New Hero</span></button>
-        <button data-if="!hero" data-event-click="action('newclassic')"><span>New Classic</span></button>
-        <button data-event-click="action('open')"><i>&#xE8E5;</i><span>Open</span></button>
-        <button data-if="!hero" data-event-click="action('import')"><i>&#xE7B5;</i><span>Import .vox</span></button>
+        <b>{{hero ? 'Hero' : 'Classic'}} &#183; {{basespacing}}</b>
+        <div class="unsaved" data-if="dirty">{{craft ? 'Piece unsaved' : 'Unsaved'}}</div>
+        <div class="unsaved" data-if="parentdirty">Hero unsaved</div>
+        <div class="unsaved" data-if="parkeddirty">{{hero ? 'Classic' : 'Hero'}} unsaved</div>
         <div class="spring"/>
-        <button class="history" data-if="!runtime" data-class-empty="undos == 0" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
-        <button class="history" data-if="!runtime" data-class-empty="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
+        <button data-if="craft" id="exit-craft" data-event-click="action('cancelpiece')"><i>&#xE72B;</i><span>Exit Craft</span></button>
+        <button data-if="!craft &amp;&amp; (!readonly || runtime)" data-event-click="action('open')"><i>&#xE8E5;</i><span>{{runtime ? 'Open JSON' : 'Open'}}</span></button>
+        <div class="row" data-if="!readonly">
+        <button class="history" data-class-empty="undos == 0" data-attrif-disabled="undos == 0" id="undo-action" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
+        <button class="history" data-class-empty="redos == 0" data-attrif-disabled="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
         <div class="vr"/>
-        <button data-if="!craft &amp;&amp; !runtime" data-event-click="action('pair')"><span>Export pair</span></button>
-        <b data-if="runtime">Runtime preview / Open JSON to edit</b>
-        <button data-if="!runtime" class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span data-if="!craft">Save project</span><span data-if="craft">Save piece</span></button>
-    </div>
-
-    <div class="panel asset">
-        <div class="row segments tabs" data-if="!runtime">
-            <button data-if="!craft" data-class-chosen="panel == 0" data-event-click="action('assembly')"><span>Assembly</span></button>
-            <button data-class-chosen="panel == 3" data-event-click="action('sculpt')"><span>Sculpt</span></button>
-            <button data-class-chosen="panel == 2" data-event-click="action('materials')"><span>Materials</span></button>
-            <button data-class-chosen="panel == 1" data-event-click="action('details')"><span>Info</span></button>
+        <button data-if="!craft &amp;&amp; !runtime" id="export-tab" data-event-click="action('pair')"><span>Export</span></button>
+        <button class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span>{{craft ? 'Save piece as' : 'Save as'}}</span></button>
         </div>
-        <div class="muted" data-if="craft">EQUIPMENT / {{anchor}}</div>
+        <button class="settingslink" id="preferences" data-event-click="action('settings')"><i>&#xE713;</i><span>Settings</span></button>
+    </div>
+    <div id="tools" class="panel asset">
+        <div class="heading row" data-if="readonly"><i>&#xE72E;</i><span>{{rigopen ? 'Pose &amp; Inspect' : 'Read only'}}</span></div>
+        <div data-if="readonly">
+            <div class="name">{{title}}</div>
+            <div class="unsaved">Read only &#183; LOD {{lod}}</div>
+            <div data-if="rigopen">
+            <div data-if="hero &amp;&amp; !craft">
+                <div class="row segments">
+                    <button data-class-chosen="pose == 0" data-event-click="action('pose0')"><span>Neutral</span></button>
+                    <button data-class-chosen="pose == 2" id="walk-pose" data-event-click="action('pose2')"><span>Walk</span></button>
+                    <button data-class-chosen="pose == 4" data-event-click="action('pose4')"><span>Combat</span></button>
+                </div>
+                <div class="rule"/>
+                <div class="muted">Gear vs body / LOD 0 advisory</div>
+                <div class="fitresult">{{posefit}}</div>
+            </div>
+            </div>
+            <div class="muted tips" data-if="runtime">Open the paired JSON to edit.</div>
+            <button class="set" data-if="!runtime" id="leave-inspect" data-event-click="action('editview')"><span>Return to editing</span></button>
+        </div>
+        <div data-if="!readonly">
+        <div class="heading row" data-if="panel == 1"><i>&#xE77B;</i><span>{{craft ? 'Piece' : 'Character'}}</span></div>
+        <div class="heading row" data-if="panel == 0"><i>&#xE7B8;</i><span>Equipment</span></div>
+        <div class="heading row" data-if="panel == 2"><i>&#xE790;</i><span>Materials</span></div>
+        <div class="heading row" data-if="panel == 3"><i>&#xE70F;</i><span>Sculpt &amp; Paint</span></div>
+        <div class="heading row" data-if="panel == 4"><i>&#xE713;</i><span>Craft &amp; Fit</span></div>
+        <div class="muted" data-if="craft">{{anchor}}</div>
+        <div class="forge" data-if="panel == 4">
+            <b>Shell size</b>
+        <div class="segments row">
+            <button data-event-click="action('blank')"><span>Blank seed</span></button>
+            <button data-event-click="action('refit')"><span>Fitted shell</span></button>
+        </div>
+        <div class="muted">Resizing rebuilds the shell. Placement keeps your edits.</div>
+        <div class="rule"/>
+        <div class="row adjust"><span>Clearance</span><div class="spring"/><button data-event-click="action('gapdown')"><span>-</span></button><b>{{gap}}</b><button data-event-click="action('gapup')"><span>+</span></button></div>
+        <div class="row adjust"><span>Width</span><div class="spring"/><button data-event-click="action('widthdown')"><span>-</span></button><b>{{fitwidth}}</b><button data-event-click="action('widthup')"><span>+</span></button></div>
+        <div class="rule"/>
+            <div class="row segments" data-if="craft &amp;&amp; (slot == 3 || slot == 4)">
+                <button data-class-chosen="editside == 1" data-event-click="action('leftpiece')"><span>Left</span></button>
+                <button data-class-chosen="editside == 0" data-event-click="action('both')"><span>Both</span></button>
+                <button data-class-chosen="editside == -1" data-event-click="action('rightpiece')"><span>Right</span></button>
+            </div>
+        <div class="pair row"><b>Placement</b><span data-if="slot == 3 || slot == 4"><span data-class-chosen="editside == 1">L</span> / <span data-class-chosen="editside == -1">R</span></span><button class="stacklink" data-event-click="action('nudgereset')"><span>Reset</span></button></div>
+        <div class="row adjust"><span>X lateral</span><div class="spring"/><button data-event-click="action('nudgeXdown')"><span>-</span></button><b>{{movex}}</b><button data-event-click="action('nudgeXup')"><span>+</span></button></div>
+        <div class="row adjust"><span>Y height</span><div class="spring"/><button data-event-click="action('nudgeYdown')"><span>-</span></button><b>{{movey}}</b><button id="move-up" data-event-click="action('nudgeYup')"><span>+</span></button></div>
+        <div class="row adjust"><span>Z depth</span><div class="spring"/><button data-event-click="action('depthdown')"><span>-</span></button><b>{{movez}}</b><button data-event-click="action('depthup')"><span>+</span></button></div>
+            <div class="muted">Values in cells &#183; {{basespacing}} each</div>
+        </div>
         <div class="brushes" data-if="panel == 3">
-            <div class="row segments">
-                <button data-class-chosen="tool == 0" data-event-click="action('tool0')"><span>Add</span></button>
-                <button data-class-chosen="tool == 1" data-event-click="action('tool1')"><span>Subtract</span></button>
-                <button data-class-chosen="tool == 2" data-event-click="action('tool2')"><span>Paint</span></button>
+            <div class="toolcards row">
+                <div class="toolgroup">Shape</div>
+                <button id="tool-0" data-class-chosen="tool == 0" data-event-click="action('tool0')"><i>&#xE710;</i><span>Add</span></button>
+                <button id="tool-1" data-class-chosen="tool == 1" data-event-click="action('tool1')"><i>&#xE738;</i><span>Subtract</span></button>
+                <button id="tool-4" data-class-chosen="tool == 4" data-event-click="action('tool4')"><i>&#xE74A;</i><span>Extrude</span></button>
+                <button id="tool-3" data-class-chosen="tool == 3" data-event-click="action('tool3')"><i>&#xE81E;</i><span>Smooth</span></button>
+                <div class="toolgroup">Surface</div>
+                <button id="paint-tool" data-class-chosen="tool == 2" data-event-click="action('tool2')"><i>&#xE790;</i><span>Paint</span></button>
+                <button id="tool-6" data-class-chosen="tool == 6" data-event-click="action('tool6')"><i>&#xE75C;</i><span>Erase paint</span></button>
+                <button id="tool-5" data-class-chosen="tool == 5" data-event-click="action('tool5')"><i>&#xE721;</i><span>Sample</span></button>
+                <button class="switch" data-if="!craft || (slot != 6 &amp;&amp; slot != 7)" data-class-on="mirror" id="mirror-toggle" data-event-click="action('mirror')">
+                    <span>Mirror X</span><div class="spring"/><div class="track"><div/></div>
+                </button>
             </div>
-            <div class="row segments">
-                <button data-class-chosen="tool == 4" data-event-click="action('tool4')"><span>Extrude</span></button>
-                <button data-class-chosen="tool == 3" data-event-click="action('tool3')"><span>Smooth / Erode</span></button>
-            </div>
-            <div class="row segments">
-                <button data-class-chosen="tool == 5" data-event-click="action('tool5')"><span>Eyedropper</span></button>
-                <button data-class-chosen="tool == 6" data-event-click="action('tool6')"><span>Erase paint</span></button>
-            </div>
-            <div data-if="tool == 2 || tool == 5">
+            <div class="rule"/>
             <div class="row matnav">
                 <button data-event-click="action('prev')"><span>&#x2039;</span></button>
                 <div class="chip" data-style-background-color="sample"/>
                 <b class="matname">{{materialname}}</b>
                 <button data-event-click="action('next')"><span>&#x203A;</span></button>
             </div>
+            <div class="row quick">
+                <button data-for="label : palettenames" data-attr-id="'quick-' + it_index" data-class-chosen="matindex == pagestart + it_index" data-event-click="action('choosemat', pagestart + it_index)">
+                    <div class="chip" data-style-background-color="palettecolors[it_index]"/>
+                </button>
             </div>
             <div class="row segments" data-if="tool != 5">
                 <button data-class-chosen="strokemode == 0" data-event-click="action('stroke0')"><span>Freehand</span></button>
                 <button data-class-chosen="strokemode == 1" data-event-click="action('stroke1')"><span>Line</span></button>
                 <button data-if="tool == 2 || tool == 6" data-class-chosen="strokemode == 2" data-event-click="action('stroke2')"><span>Fill</span></button>
             </div>
-            <div data-if="strokemode != 2">
-            <div class="pair row"><span>Brush width</span><b>{{brushwidth}}</b></div>
-            <div class="row segments">
-                <button data-class-chosen="brushsize == 1" data-event-click="action('size1')"><span>1</span></button>
-                <button data-class-chosen="brushsize == 2" data-event-click="action('size2')"><span>2</span></button>
-                <button data-class-chosen="brushsize == 3" data-event-click="action('size3')"><span>3</span></button>
-                <button data-class-chosen="brushsize == 5" data-event-click="action('size5')"><span>5</span></button>
-                <button data-class-chosen="brushsize == 7" data-event-click="action('size7')"><span>7</span></button>
-            </div>
-            <div class="row segments">
-                <button data-class-chosen="shape == 0" data-event-click="action('shape0')"><span>Cube</span></button>
-                <button data-class-chosen="shape == 1" data-event-click="action('shape1')"><span>Sphere</span></button>
-                <button data-class-chosen="shape == 2" data-event-click="action('shape2')"><span>Cylinder</span></button>
-            </div>
+            <div data-if="strokemode != 2 &amp;&amp; tool != 5">
+                <div class="pair row"><span>Brush</span><b>{{brushsize}} {{brushsize == 1 ? 'cell' : 'cells'}} / {{brushwidth}}</b></div>
+                <div class="row stamps">
+                    <button id="width-1" data-class-chosen="brushsize == 1" data-event-click="action('size1')"><div class="stamp"><div style="width: 3dp; height: 3dp;"/></div><span>1</span></button>
+                    <button id="width-2" data-class-chosen="brushsize == 2" data-event-click="action('size2')"><div class="stamp"><div style="width: 6dp; height: 6dp;"/></div><span>2</span></button>
+                    <button id="width-3" data-class-chosen="brushsize == 3" data-event-click="action('size3')"><div class="stamp"><div style="width: 9dp; height: 9dp;"/></div><span>3</span></button>
+                    <button id="width-5" data-class-chosen="brushsize == 5" data-event-click="action('size5')"><div class="stamp"><div style="width: 15dp; height: 15dp;"/></div><span>5</span></button>
+                    <button id="width-7" data-class-chosen="brushsize == 7" data-event-click="action('size7')"><div class="stamp"><div style="width: 21dp; height: 21dp;"/></div><span>7</span></button>
+                </div>
+                <div class="row stamps shapes">
+                    <button data-class-chosen="shape == 0" data-event-click="action('shape0')"><div class="cube"><div/></div><span>Cube</span></button>
+                    <button id="sphere" data-class-chosen="shape == 1" data-event-click="action('shape1')"><div class="sphere"/><span>Sphere</span></button>
+                    <button data-class-chosen="shape == 2" data-event-click="action('shape2')"><div class="cylinder"><div/></div><span>Cylinder</span></button>
+                </div>
             </div>
             <div class="row segments" data-if="craft &amp;&amp; (slot == 3 || slot == 4)">
                 <button data-class-chosen="editside == 1" data-event-click="action('leftpiece')"><span>Left</span></button>
                 <button data-class-chosen="editside == 0" data-event-click="action('both')"><span>Both</span></button>
                 <button data-class-chosen="editside == -1" data-event-click="action('rightpiece')"><span>Right</span></button>
             </div>
-            <button class="switch" data-if="!craft || (slot != 6 &amp;&amp; slot != 7)" data-class-on="mirror" data-event-click="action('mirror')">
-                <span>X symmetry</span><div class="spring"/><div class="track"><div/></div>
-            </button>
-            <div class="rule"/>
+            <div data-if="hints">
+            <div class="muted tips" data-if="tool != 2">Choose a swatch to paint</div>
             <div class="pair row"><span>Orbit</span><b>Alt + drag</b></div>
             <div class="pair row"><span>Pan</span><b>Right drag</b></div>
+            </div>
         </div>
         <div class="finishes" data-if="panel == 2">
             <div class="row matnav">
@@ -95,18 +139,14 @@
                 <b class="matname">{{materialname}}</b>
                 <button data-event-click="action('next')"><span>&#x203A;</span></button>
             </div>
-            <div class="pair row"><span>{{matindex + 1}} of {{materials}}</span><b data-class-alert="freecount == 0">{{freecount}} free / {{craft ? 32 : 255}}</b></div>
-            <div class="row segments">
-                <button data-class-chosen="manage" data-event-click="action('swatches')"><span>Swatches</span></button>
-                <button data-class-chosen="!manage" data-event-click="action('channels')"><span>Finish</span></button>
-            </div>
-            <div data-if="manage">
+            <div class="pair row"><span>{{matindex + 1}} of {{materials}}</span><b data-class-alert="freecount == 0">{{grouped(freecount)}} free / {{craft ? 32 : 255}}</b></div>
+            <div>
                 <div class="swatchlist">
                     <button data-for="label : palettenames" data-class-chosen="matindex == pagestart + it_index" data-event-click="action('choosemat', pagestart + it_index)">
                         <div class="chip" data-style-background-color="palettecolors[it_index]"/><span class="matname">{{label}}</span>
                     </button>
                 </div>
-                <div class="row segments">
+                <div class="row segments" data-if="materials > 6">
                     <button data-event-click="action('pageback')"><span>Previous 6</span></button>
                     <button data-event-click="action('pageahead')"><span>Next 6</span></button>
                 </div>
@@ -126,9 +166,164 @@
                     <b class="matname">{{presetname}}</b>
                     <button data-event-click="action('presetnext')"><span>&#x203A;</span></button>
                 </div>
-                <button class="set" data-event-click="action('addpreset')"><span>Import preset</span></button>
+                <button class="set" id="import-preset" data-event-click="action('addpreset')"><span>Import preset</span></button>
             </div>
-            <div data-if="!manage">
+        </div>
+        </div>
+        <div data-if="!rigopen &amp;&amp; (panel == 1 || readonly)">
+        <div class="name" data-if="!readonly">{{title}}</div>
+        <div class="row naming" data-if="craft &amp;&amp; !readonly">
+            <input id="assetname" type="text" maxlength="64" data-value="assettext"/>
+            <button data-event-click="action('assetname')"><span>Rename</span></button>
+        </div>
+        <div class="muted">{{source}}</div>
+        <div class="creator" data-if="!craft &amp;&amp; !readonly">
+            <button id="portrait" class="route" data-event-click="action('portrait')"><i>&#xE77B;</i><span>Sculpt face</span><div class="spring"/><span>&#x203A;</span></button>
+            <button class="route" data-event-click="action('paintbody')"><i>&#xE790;</i><span>Paint voxels</span><div class="spring"/><span>&#x203A;</span></button>
+            <button class="route" data-event-click="action('assembly')"><i>&#xE7B8;</i><span>Edit equipment</span><div class="spring"/><span>&#x203A;</span></button>
+            <div class="rule"/>
+            <button class="route allcolors" data-event-click="action('materials')"><b>Materials</b><div class="spring"/><span>All {{materials}} &#x203A;</span></button>
+            <div class="featured row">
+                <button data-for="color : swatches" data-attr-id="'featured-' + it_index" data-event-click="action('featured',it_index)"><div data-style-background-color="color"/></button>
+            </div>
+        </div>
+        <div class="rule"/>
+            <div data-if="!craft &amp;&amp; (!readonly || runtime)">
+                <button class="set" id="new-body" data-event-click="action('new')"><i>&#xE710;</i><span>New Hero project</span></button>
+                <button class="set" data-if="!hero" data-event-click="action('newclassic')"><span>New Classic</span></button>
+                <button class="set" data-if="!hero &amp;&amp; !readonly" data-event-click="action('import')"><span>Import .vox</span></button>
+                <button class="set" id="switch-grid" data-event-click="action('grid')"><span>{{hero ? 'Switch to Classic' : 'Switch to Hero'}}</span></button>
+            </div>
+        <button class="route stats" id="stats-toggle" data-if="!readonly &amp;&amp; !craft" data-event-click="action('stats')"><span>Model details</span><div class="spring"/><b>{{statsopen ? '-' : '+'}}</b></button>
+        <div data-if="statsopen || readonly || craft">
+        <div class="pair row"><span>Height</span><b>{{meters}}</b></div>
+        <div class="pair row"><span>LOD 0 voxel</span><b>{{basespacing}}</b></div>
+        <div class="pair row" data-if="hero"><span>Height in voxels</span><b>{{units}}</b></div>
+        <div class="pair row"><span>Valid joints</span><b>{{rigbusy ? rigstatus : joints}}</b></div>
+        <div class="pair row"><span>Sockets</span><b>{{sockets}}</b></div>
+        <div class="rule"/>
+        <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{grouped(gearcount)}} / 300,000</b></div>
+        <div class="track budget" data-if="hero &amp;&amp; !craft"><div class="fill" data-style-width="gearpercent"/></div>
+        <div class="pair row"><span data-if="!craft">Body</span><span data-if="craft">Piece</span><div class="row"><b>{{count}}</b><span class="dim"> / {{budget}}</span></div></div>
+        <div class="track budget"><div class="fill" data-style-width="percent"/></div>
+            <div class="pair row" data-if="readonly || craft"><span>Materials</span><b>{{materials}}</b></div>
+        </div>
+        </div>
+        <div data-if="!readonly">
+        <div class="meridian" data-if="panel == 0">
+            <div class="muted">Worn on character</div>
+            <div class="slots row">
+            <button class="slot socket" data-for="label : slotnames" data-class-chosen="slot == it_index" data-event-click="action('slot',it_index)">
+                <span>{{label}}</span><i data-if="worn[it_index] == 'Locked'">&#xE72E;</i><b data-class-vacant="worn[it_index] == 'Empty'">{{worn[it_index]}}</b>
+            </button>
+            </div>
+            <div data-if="hero">
+                <div class="rule"/>
+                <button id="new-draft" class="set" data-if="!slotlocked &amp;&amp; equipped != 3" data-event-click="action('draft')"><i>&#xE710;</i><span>Craft {{slotname}}</span></button>
+                <button class="set" data-event-click="action('library')"><i>&#xE8E5;</i><span>Equipment library</span></button>
+                <button class="set" data-event-click="action('importgear')"><i>&#xE7B5;</i><span>Import .vox</span></button>
+            </div>
+        </div>
+        </div>
+    </div>
+    <div class="panel view catalog" data-if="panel == 0 &amp;&amp; !readonly &amp;&amp; !craft">
+        <div class="heading row"><i>&#xE7B8;</i><span>{{hero ? 'Meridian kit' : slotname}}</span></div>
+        <div class="muted" data-if="hero">Select a piece to target its slot</div>
+        <div class="tiles row stock" data-if="hero">
+            <button id="kit0" class="tile" data-class-chosen="slot == 0" data-event-click="action('slot0')"><img data-if="kitready" data-attr-src="kitready ? kitimages[0] : ''"/><span>{{kitnames[0]}}</span></button>
+            <button id="kit1" class="tile" data-class-chosen="slot == 1" data-event-click="action('slot1')"><img data-if="kitready" data-attr-src="kitready ? kitimages[1] : ''"/><span>{{kitnames[1]}}</span></button>
+            <button id="kit2" class="tile" data-class-chosen="slot == 2" data-event-click="action('slot2')"><img data-if="kitready" data-attr-src="kitready ? kitimages[2] : ''"/><span>{{kitnames[2]}}</span></button>
+            <button id="kit3" class="tile" data-class-chosen="slot == 3" data-event-click="action('slot3')"><img data-if="kitready" data-attr-src="kitready ? kitimages[3] : ''"/><span>{{kitnames[3]}}</span></button>
+            <button id="kit4" class="tile" data-class-chosen="slot == 4" data-event-click="action('slot4')"><img data-if="kitready" data-attr-src="kitready ? kitimages[4] : ''"/><span>{{kitnames[4]}}</span></button>
+            <button id="kit5" class="tile" data-class-chosen="slot == 5" data-event-click="action('slot5')"><img data-if="kitready" data-attr-src="kitready ? kitimages[5] : ''"/><span>{{kitnames[5]}}</span></button>
+            <button id="kit6" class="tile" data-class-chosen="slot == 6" data-event-click="action('slot6')"><img data-if="kitready" data-attr-src="kitready ? kitimages[6] : ''"/><span>{{kitnames[6]}}</span></button>
+            <button id="kit7" class="tile" data-class-chosen="slot == 7" data-event-click="action('slot7')"><img data-if="kitready" data-attr-src="kitready ? kitimages[7] : ''"/><span>{{kitnames[7]}}</span></button>
+        </div>
+        <div class="tiles row" data-if="!hero &amp;&amp; equipped != 3">
+            <button class="tile" data-class-chosen="selection == 1" data-event-click="action('first')"><img data-if="kitready" data-attr-src="kitready ? classicfirst : ''"/><span>{{first}}</span></button>
+            <button class="tile" data-class-chosen="selection == 2" id="classic-alt" data-event-click="action('second')"><img data-if="kitready" data-attr-src="kitready ? classicsecond : ''"/><span>{{second}}</span></button>
+        </div>
+        <div class="pair row"><b>{{slotname}}</b><span>{{worn[slot]}}</span></div>
+
+        <div data-if="!slotlocked &amp;&amp; equipped != 3">
+            <button id="equip-single" class="set primary" data-if="(hero &amp;&amp; equipped == 0) || (!hero &amp;&amp; selection != equipped)" data-event-click="action('equip')"><span>Equip {{hero ? kitname : (selection == 1 ? first : second)}}</span></button>
+            <div class="row" data-if="equipped != 0">
+                <button class="set" data-if="hero" data-event-click="action('editgear')"><span>Edit in Craft</span></button>
+                <button class="set remove" data-class-separated="hero" data-event-click="action('remove')"><span>Remove</span></button>
+            </div>
+        </div>
+        <div class="muted tips" data-if="slotlocked">Unlock the outfit layer in Sculpt &amp; Paint.</div>
+        <div class="muted tips" data-if="equipped == 3">This base has no compatible slot.</div>
+        <button id="equip-all" class="set" data-if="equipped != 3 &amp;&amp; (hero ? emptyslots : !slotlocked)" data-event-click="action('set')"><span>{{hero ? 'Fill empty slots' : (selection == 1 ? 'Equip Solar set' : 'Equip Dusk set')}}</span></button>
+        <div data-if="meridian" class="meridian">
+            <div class="rule"/>
+            <div class="muted">Meridian finishes</div>
+            <div class="row segments">
+                <span>Trim</span>
+                <button data-class-chosen="finish0" data-event-click="action('finish0')"><div class="finishchip" data-style-background-color="finishcolors[0]"><i data-if="finish0">&#xE73E;</i></div><span>Gold</span></button>
+                <button data-class-chosen="finish1" data-event-click="action('finish1')"><div class="finishchip" data-style-background-color="finishcolors[1]"><i data-if="finish1">&#xE73E;</i></div><span>Coral</span></button>
+            </div>
+            <div class="row segments">
+                <span>Steel</span>
+                <button data-class-chosen="finish2" data-event-click="action('finish2')"><div class="finishchip" data-style-background-color="finishcolors[2]"><i data-if="finish2">&#xE73E;</i></div><span>Teal</span></button>
+                <button data-class-chosen="finish3" data-event-click="action('finish3')"><div class="finishchip" data-style-background-color="finishcolors[3]"><i data-if="finish3">&#xE73E;</i></div><span>Violet</span></button>
+            </div>
+            <div class="row segments">
+                <span>Glow</span>
+                <button data-class-chosen="finish4" data-event-click="action('finish4')"><div class="finishchip" data-style-background-color="finishcolors[4]"><i data-if="finish4">&#xE73E;</i></div><span>Ice</span></button>
+                <button id="ember-finish" data-class-chosen="finish5" data-event-click="action('finish5')"><div class="finishchip" data-style-background-color="finishcolors[5]"><i data-if="finish5">&#xE73E;</i></div><span>Ember</span></button>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel view forge" data-if="craft &amp;&amp; panel != 2 &amp;&amp; !layersopen &amp;&amp; !readonly">
+        <div class="row segments fitnav"><b>Fit</b><button class="stacklink" data-event-click="action('preview')"><span>View</span></button><button class="stacklink" data-event-click="action('rig')"><span>Rig</span></button><button class="stacklink" data-event-click="action('layers')"><span>Layers</span></button></div>
+        <button class="switch" data-class-on="ghost &amp;&amp; !conflicts" data-event-click="action('guide')"><span>Ghost Hero + gear</span><div class="spring"/><div class="track"><div/></div></button>
+        <div class="segments row">
+            <button data-event-click="action('front')"><span>Front</span></button>
+            <button data-event-click="action('side')"><span>Side</span></button>
+            <button data-event-click="action('rear')"><span>Back</span></button>
+        </div>
+        <div class="rule"/>
+        <b>Fit check</b>
+        <div class="pair row"><span>Body</span><b>{{grouped(bodycount)}} / 125,000</b></div>
+        <div class="pair row"><span>Piece</span><b>{{count}}</b></div>
+        <div class="pair row"><span>Outfit</span><b class="rigstate" data-class-alert="projected > 300000">{{grouped(projected)}} / 300,000</b></div>
+        <div class="pair row"><span>Body clipping</span><b class="rigstate" data-class-alert="clips > 0">{{grouped(clips)}} cells</b></div>
+        <div class="pair row"><span>Shared gear</span><b data-class-sharedcells="shared > 0">{{grouped(shared)}} cells</b></div>
+        <div class="muted fitnote" data-if="shared > 0">{{fitslots}}<br/>Pink overlaps are allowed.</div>
+        <button class="set" data-if="shared > 0 || clips > 0" data-event-click="action('conflicts')"><span data-if="!conflicts">Inspect conflicts only</span><span data-if="conflicts">Show full draft</span></button>
+        <button class="primary" data-if="!targetlocked &amp;&amp; clips == 0 &amp;&amp; projected &lt;= 300000" data-event-click="action('wear')"><span data-if="replacing">Replace on Hero</span><span data-if="!replacing">Equip on Hero</span></button>
+        <div class="muted" data-if="targetlocked">Unlock this slot in Hero layers to replace it.</div>
+        <div class="muted" data-if="projected > 300000">Reduce the outfit to 300,000 cells to equip.</div>
+        <div class="muted" data-if="clips > 0">Resolve red overlaps to equip.</div>
+    </div>
+    <div id="inspector" class="panel view" data-if="(panel != 0 || readonly || craft) &amp;&amp; (!craft || layersopen || readonly || panel == 2)">
+        <div data-if="panel != 2 || readonly">
+        <div class="row segments tabs">
+            <button data-class-chosen="!layersopen &amp;&amp; !rigopen &amp;&amp; !previewopen" data-event-click="action('viewport')"><span data-if="!craft">Viewport</span><span data-if="craft">Fit</span></button>
+            <button data-if="craft" data-class-chosen="previewopen" data-event-click="action('preview')"><span>View</span></button>
+            <button data-if="!readonly" data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
+            <button data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
+        </div>
+        </div>
+        <div class="picker" data-if="!readonly &amp;&amp; (panel == 2 || (panel == 3 &amp;&amp; layersopen &amp;&amp; tool == 2))">
+            <button id="color-fold" class="fold" data-event-click="action('foldcolor')"><div class="chip" data-style-background-color="sample"/><b class="matname">{{materialname}}</b><div class="spring"/><span>{{coloropen ? '-' : '+'}}</span></button>
+            <div data-if="coloropen">
+            <div class="muted">Changes all uses of this material</div>
+            <div class="row spectrum">
+                <div id="sv" data-style-background-color="huecolor"><div class="wash"/><div class="shade"/><div class="point" data-style-left="satpos" data-style-top="valuepos"/></div>
+                <div id="hue"><div class="tick" data-style-top="huepos"/></div>
+            </div>
+            <div class="row naming hex">
+                <div class="chip" data-style-background-color="sample"/>
+                <input type="text" id="hex-input" maxlength="16" data-value="hextext"/>
+                <button id="hex-apply" data-event-click="action('applyhex')"><span>Apply</span></button>
+            </div>
+            <div class="alert" data-if="hexerror != ''">{{hexerror}}</div>
+            </div>
+        </div>
+            <div class="finishes" data-if="panel == 2 &amp;&amp; !readonly">
             <div class="pair row sliderlabel"><span>Red</span><b>{{channel0}}%</b></div>
             <input class="range c0" type="range" min="0" max="100" step="1" data-value="channel0"/>
             <div class="pair row sliderlabel"><span>Green</span><b>{{channel1}}%</b></div>
@@ -146,174 +341,49 @@
             <div class="pair row sliderlabel"><span>Color jitter</span><b>{{channel7}}%</b></div>
             <input class="range c7" type="range" min="0" max="100" step="1" data-value="channel7"/>
             <button class="set" data-event-click="action('revert')"><span>Revert material</span></button>
-            <div class="muted tips" data-if="!craft">Shift + click to pick a material<br/>Ctrl + click to isolate one voxel</div>
+            <div class="muted tips" data-if="hints &amp;&amp; !craft">Shift + click to pick a material<br/>Ctrl + click to isolate one voxel</div>
             </div>
-        </div>
-        <div data-if="panel == 1">
-        <div class="name">{{title}}</div>
-        <div class="row naming" data-if="craft">
-            <input id="assetname" type="text" maxlength="64" data-value="assettext"/>
-            <button data-event-click="action('assetname')"><span>Rename</span></button>
-        </div>
-        <div class="muted">{{source}}</div>
-        <div class="rule"/>
-        <div class="pair row"><span>Height</span><b>{{meters}}</b></div>
-        <div class="pair row"><span>LOD 0 voxel</span><b>{{basespacing}}</b></div>
-        <div class="pair row" data-if="hero"><span>Height in voxels</span><b>{{units}}</b></div>
-        <div class="pair row"><span>Rig</span><b>24 joints</b></div>
-        <div class="pair row"><span>Sockets</span><b>{{sockets}}</b></div>
-        <div class="rule"/>
-        <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{gearcount}} / 300,000</b></div>
-        <div class="pair row"><span data-if="!craft">Body</span><span data-if="craft">Piece</span><div class="row"><b>{{count}}</b><span class="dim"> / {{budget}}</span></div></div>
-        <div class="track"><div class="fill" data-style-width="percent"/></div>
-        <div class="rule"/>
-        <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
-        <div class="row palette">
-            <div class="chip" data-for="swatch : swatches" data-if="it_index &lt; materials" data-style-background-color="swatch"><span/></div>
-            <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
-        </div>
-        <div class="muted tips" data-if="runtime">F1 to F4 switch levels. Choose Rig to inspect joints and sockets.</div>
-        <div class="muted tips" data-if="hero &amp;&amp; !runtime &amp;&amp; !craft">Export pair saves editable JSON and Hero WOLC v2. Import native VOX in Equipment.</div>
-        </div>
-        <div class="meridian" data-if="panel == 0 &amp;&amp; hero">
-            <b>Hero assembly</b>
-            <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Head</span><div class="spring"/><b>{{worn[0]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 1" data-event-click="action('slot1')"><span>Hair</span><div class="spring"/><b>{{worn[1]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 2" data-event-click="action('slot2')"><span>Chest</span><div class="spring"/><b>{{worn[2]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 3" data-event-click="action('slot3')"><span>Arms</span><div class="spring"/><b>{{worn[3]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 4" data-event-click="action('slot4')"><span>Legs</span><div class="spring"/><b>{{worn[4]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 5" data-event-click="action('slot5')"><span>Back / Appendages</span><div class="spring"/><b>{{worn[5]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 6" data-event-click="action('slot6')"><span>Offhand</span><div class="spring"/><b>{{worn[6]}}</b></button>
-            <button class="slot" data-class-chosen="slot == 7" data-event-click="action('slot7')"><span>Main hand</span><div class="spring"/><b>{{worn[7]}}</b></button>
-            <div class="rule"/>
-            <div class="row">
-                <button class="primary" data-if="equipped == 1" data-event-click="action('editgear')"><span>Edit</span></button>
-                <button data-if="equipped == 1" data-event-click="action('remove')"><span>Remove</span></button>
-            </div>
-            <div class="muted">{{anchor}}</div>
-            <button class="set primary" data-event-click="action('draft')"><span>New fitted draft</span></button>
-            <button class="set" data-event-click="action('library')"><span>Equipment library</span></button>
-            <button class="set" data-event-click="action('set')"><span>Fill empty slots / Meridian</span></button>
-            <div class="rule"/>
-            <div class="row segments">
-                <span>Trim</span>
-                <button data-event-click="action('finish0')"><span>Gold</span></button>
-                <button data-event-click="action('finish1')"><span>Coral</span></button>
-            </div>
-            <div class="row segments">
-                <span>Steel</span>
-                <button data-event-click="action('finish2')"><span>Teal</span></button>
-                <button data-event-click="action('finish3')"><span>Violet</span></button>
-            </div>
-            <div class="row segments">
-                <span>Glow</span>
-                <button data-event-click="action('finish4')"><span>Ice</span></button>
-                <button data-event-click="action('finish5')"><span>Ember</span></button>
-            </div>
-        </div>
-        <div data-if="panel == 0 &amp;&amp; !hero">
-        <button class="slot" data-class-chosen="slot == 0" data-event-click="action('slot0')"><span>Headwear</span><div class="spring"/><b>{{worn[0]}}</b></button>
-        <button class="slot" data-class-chosen="slot == 1" data-event-click="action('slot1')"><span>Hair</span><div class="spring"/><b>{{worn[1]}}</b></button>
-        <button class="slot" data-class-chosen="slot == 2" data-event-click="action('slot2')"><span>Chest</span><div class="spring"/><b>{{worn[2]}}</b></button>
-        <button class="slot" data-class-chosen="slot == 3" data-event-click="action('slot3')"><span>Arms</span><div class="spring"/><b>{{worn[3]}}</b></button>
-        <button class="slot" data-class-chosen="slot == 4" data-event-click="action('slot4')"><span>Legs</span><div class="spring"/><b>{{worn[4]}}</b></button>
-        <button class="slot" data-class-chosen="slot == 5" data-event-click="action('slot5')"><span>Back</span><div class="spring"/><b>{{worn[5]}}</b></button>
-        <button class="slot" data-class-chosen="slot == 6" data-event-click="action('slot6')"><span>Offhand</span><div class="spring"/><b>{{worn[6]}}</b></button>
-        <button class="slot" data-class-chosen="slot == 7" data-event-click="action('slot7')"><span>Main hand</span><div class="spring"/><b>{{worn[7]}}</b></button>
-        <div class="rule"/>
-        <div class="muted">{{anchor}}</div>
-        <div data-if="equipped != 3">
-            <div class="row segments">
-                <button data-class-chosen="selection == 1" data-event-click="action('first')"><span>{{first}}</span></button>
-                <button data-class-chosen="selection == 2" data-event-click="action('second')"><span>{{second}}</span></button>
-            </div>
-            <div class="row">
-                <button class="primary" data-if="selection != equipped" data-event-click="action('equip')"><span>Equip</span></button>
-                <b class="worn" data-if="selection == equipped">Equipped</b>
-                <div class="spring"/>
-                <button data-if="equipped != 0" data-event-click="action('remove')"><span>Remove</span></button>
-                <span class="muted" data-if="equipped == 0">Empty slot</span>
-            </div>
-            <button class="set" data-event-click="action('set')"><i>&#xE710;</i><span data-if="selection == 1">Equip set · Solar</span><span data-if="selection == 2">Equip set · Dusk</span></button>
-        </div>
-        <div class="muted" data-if="equipped == 3">Use New for a compatible mannequin.</div>
-        </div>
-    </div>
 
-    <div class="panel view forge" data-if="craft &amp;&amp; !layersopen &amp;&amp; !rigopen &amp;&amp; !previewopen">
-        <div class="pair row"><b>Fit</b><button class="stacklink" data-event-click="action('preview')"><span>View</span></button><button class="stacklink" data-event-click="action('rig')"><span>Rig</span></button><button class="stacklink" data-event-click="action('layers')"><span>Layers</span></button></div>
-        <div class="segments row">
-            <button data-event-click="action('blank')"><span>Blank seed</span></button>
-            <button data-event-click="action('refit')"><span>Fitted shell</span></button>
-        </div>
-        <div class="muted">Size rebuilds the shell. Socket moves keep edits. Units are cells.</div>
-        <div class="rule"/>
-        <div class="row adjust"><span>Clearance</span><div class="spring"/><button data-event-click="action('gapdown')"><span>-</span></button><b>{{gap}}</b><button data-event-click="action('gapup')"><span>+</span></button></div>
-        <div class="row adjust"><span>Width</span><div class="spring"/><button data-event-click="action('widthdown')"><span>-</span></button><b>{{fitwidth}}</b><button data-event-click="action('widthup')"><span>+</span></button></div>
-        <div class="pair row"><b>Socket</b><span data-if="slot == 3 || slot == 4"><span data-class-chosen="editside == 1">L</span> / <span data-class-chosen="editside == -1">R</span></span><button class="stacklink" data-event-click="action('nudgereset')"><span>Reset</span></button></div>
-        <div class="row adjust"><span>X</span><div class="spring"/><button data-event-click="action('nudgeXdown')"><span>-</span></button><b>{{movex}}</b><button data-event-click="action('nudgeXup')"><span>+</span></button></div>
-        <div class="row adjust"><span>Y</span><div class="spring"/><button data-event-click="action('nudgeYdown')"><span>-</span></button><b>{{movey}}</b><button data-event-click="action('nudgeYup')"><span>+</span></button></div>
-        <div class="row adjust"><span>Z</span><div class="spring"/><button data-event-click="action('depthdown')"><span>-</span></button><b>{{movez}}</b><button data-event-click="action('depthup')"><span>+</span></button></div>
-        <div class="rule"/>
-        <button class="switch" data-class-on="ghost &amp;&amp; !conflicts" data-event-click="action('guide')"><span>Ghost Hero + gear</span><div class="spring"/><div class="track"><div/></div></button>
-        <div class="segments row">
-            <button data-event-click="action('front')"><span>Front</span></button>
-            <button data-event-click="action('side')"><span>Side</span></button>
-            <button data-event-click="action('rear')"><span>Back</span></button>
-        </div>
-        <div class="pair row"><span>Body</span><b>{{bodycount}} / 125,000</b></div>
-        <div class="pair row"><span>Piece</span><b>{{count}}</b></div>
-        <div class="pair row"><span>Outfit</span><b class="rigstate" data-class-alert="projected > 300000">{{projected}} / 300,000</b></div>
-        <div class="pair row"><span>Body clipping</span><b class="rigstate" data-class-alert="clips > 0">{{clips}} cells</b></div>
-        <div class="pair row"><span>Shared gear</span><b data-class-sharedcells="shared > 0">{{shared}} cells</b></div>
-        <div class="muted fitnote" data-if="shared > 0">{{fitslots}}<br/>Pink overlaps are allowed.</div>
-        <button class="set" data-if="shared > 0 || clips > 0" data-event-click="action('conflicts')"><span data-if="!conflicts">Inspect conflicts only</span><span data-if="conflicts">Show full draft</span></button>
-        <button class="primary" data-if="!targetlocked &amp;&amp; clips == 0 &amp;&amp; projected &lt;= 300000" data-event-click="action('wear')"><span data-if="replacing">Replace on Hero</span><span data-if="!replacing">Equip on Hero</span></button>
-        <div class="muted" data-if="targetlocked">Unlock this slot in Hero layers to replace it.</div>
-        <div class="muted" data-if="projected > 300000">Reduce the outfit to 300,000 cells to equip.</div>
-        <div class="muted" data-if="clips > 0">Resolve red overlaps to equip.</div>
-        <button class="set" data-event-click="action('cancelpiece')"><span>Return without equipping</span></button>
-    </div>
-    <div class="panel view" data-if="!craft || layersopen || rigopen || previewopen">
-        <div class="row segments tabs">
-            <button data-class-chosen="!layersopen &amp;&amp; !rigopen &amp;&amp; !previewopen" data-event-click="action('viewport')"><span data-if="!craft">Viewport</span><span data-if="craft">Fit</span></button>
-            <button data-if="craft" data-class-chosen="previewopen" data-event-click="action('preview')"><span>View</span></button>
-            <button data-if="!runtime" data-class-chosen="layersopen" data-event-click="action('layers')"><span>Layers</span></button>
-            <button data-class-chosen="rigopen" data-event-click="action('rig')"><span>Rig</span></button>
-        </div>
-        <div class="stacktools" data-if="layersopen">
-            <div class="pair row"><b>Layer stack</b><div class="spring"/>
+        <div data-if="panel != 2 || readonly">
+        <div class="stacktools" data-if="layersopen &amp;&amp; !readonly">
+            <div class="target" data-if="panel == 3 &amp;&amp; tool != 5">{{tool == 2 || tool == 6 ? 'Paint on ' + painttarget : 'Shape on ' + sculpttarget}}</div>
+            <div class="pair row"><button id="stack-fold" class="fold" data-event-click="action('foldstack')"><b>Layers {{stackopen ? '-' : '+'}}</b></button><div class="spring"/>
                 <button class="mini" data-if="page > 1" data-event-click="action('newer')"><span>&#x2039;</span></button>
                 <span>{{page}} / {{pages}}</span>
                 <button class="mini" data-if="page &lt; pages" data-event-click="action('older')"><span>&#x203A;</span></button>
             </div>
+            <div data-if="stackopen">
             <div data-for="entry : stack">
                 <div class="row layerrow" data-if="it_index >= (page - 1) * 6 &amp;&amp; it_index &lt; page * 6" data-class-chosen="selectedlayer == entry.index">
                     <button class="mini" data-class-lit="entry.visible" data-event-click="action('eye',entry.index)">
                         <i data-if="entry.visible">&#xE7B3;</i><i data-if="!entry.visible">&#xED1A;</i>
                     </button>
-                    <button class="layername" data-event-click="action('row',entry.index)"><span>{{entry.label}}</span></button>
+                    <button class="layername" data-event-click="action('row',entry.index)">
+                        <i data-if="entry.kind == 5">&#xE790;</i><i data-if="entry.kind == 4" data-class-current="entry.active">&#xE70F;</i><i data-if="entry.kind == 3">&#xE7B8;</i><i data-if="entry.kind &lt; 3">&#xE77B;</i>
+                        <span>{{entry.label}}</span>
+                    </button>
                     <button class="mini" data-class-protected="entry.locked" data-event-click="action('key',entry.index)">
                         <i data-if="entry.locked">&#xE72E;</i><i data-if="!entry.locked">&#xE785;</i>
                     </button>
                 </div>
             </div>
+            </div>
             <div class="rule"/>
-            <div class="pair row"><b>{{layerstat}}</b><div class="spring"/><button class="clear" data-event-click="action('clear')"><span>Clear</span></button></div>
+            <div class="pair row"><b>{{layertype}}</b><span>{{layerstat}}</span></div>
             <div data-if="hero">
                 <div class="row naming">
                     <input type="text" id="layername" maxlength="32" data-value="layertext"/>
                     <button data-event-click="action('stackname')"><span>Rename</span></button>
                 </div>
                 <div class="segments row">
-                    <button data-event-click="action('stacknew')"><span>New</span></button>
+                    <button id="add-layer" data-event-click="action('stacknew')"><span>New</span></button>
                     <button data-event-click="action('stackcopy')"><span>Duplicate</span></button>
-                    <button class="clear" data-event-click="action('stackdelete')"><span>Delete</span></button>
                 </div>
                 <div class="segments row">
                     <button data-event-click="action('stackup')"><span>Move up</span></button>
                     <button data-event-click="action('stackdown')"><span>Move down</span></button>
                 </div>
+                <div class="rule"/>
                 <div class="pair row"><b>Mask / {{maskcount}}</b><span class="muted">Shift + click</span></div>
                 <div class="segments row">
                     <button data-event-click="action('masklayer')"><span>Select layer</span></button>
@@ -328,39 +398,28 @@
             </div>
             <button data-if="hero &amp;&amp; !craft" class="set" data-event-click="action('extract')"><span>Extract piece JSON</span></button>
             <button data-if="!hero" class="set" data-event-click="action('exportpart')"><span>Export layer as JSON part</span></button>
+            <div class="rule"/>
+            <div class="row danger"><button id="clear-layer" class="clear" data-event-click="action('clear')"><span>Clear cells</span></button><button id="delete-layer" class="clear" data-if="hero &amp;&amp; selectedsculpt" data-event-click="action('stackdelete')"><span>Delete layer</span></button></div>
         </div>
         <div data-if="rigopen">
-            <div data-if="hero &amp;&amp; !craft">
-                <div class="row segments">
-                    <button data-class-chosen="pose == 0" data-event-click="action('pose0')"><span>Neutral</span></button>
-                    <button data-class-chosen="pose == 2" data-event-click="action('pose2')"><span>Walk</span></button>
-                    <button data-class-chosen="pose == 4" data-event-click="action('pose4')"><span>Combat</span></button>
-                </div>
-                <div class="muted">Gear vs body / LOD 0 advisory</div>
-                <div>{{posefit}}</div>
-            </div>
             <div class="pair row"><b>Rig integrity</b><span class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</span></div>
-            <div class="row segments">
-                <button data-class-chosen="bones" data-event-click="action('bones')"><span>Bones</span></button>
-                <button data-class-chosen="bounds" data-event-click="action('bounds')"><span>Bounds</span></button>
-            </div>
-            <div class="row segments">
-                <button data-class-chosen="pivots" data-event-click="action('pivots')"><span>Gold joints</span></button>
-                <button data-class-chosen="mounts" data-event-click="action('mounts')"><span>Cyan sockets</span></button>
-            </div>
+            <button id="show-bones" class="switch" data-if="rigopen" data-class-on="bones" data-event-click="action('bones')"><span>Bones</span><div class="spring"/><div class="track"><div/></div></button>
+            <button id="show-pivots" class="switch" data-if="rigopen" data-class-on="pivots" data-event-click="action('pivots')"><span>Joints (gold)</span><div class="spring"/><div class="track"><div/></div></button>
+            <button id="show-mounts" class="switch" data-if="rigopen" data-class-on="mounts" data-event-click="action('mounts')"><span>Sockets (cyan)</span><div class="spring"/><div class="track"><div/></div></button>
+            <button id="show-bounds" class="switch" data-if="pose == 0" data-class-on="bounds" data-event-click="action('bounds')"><span>Rest bounds</span><div class="spring"/><div class="track"><div/></div></button>
             <div data-if="!rigbusy">
                 <div class="rule"/>
                 <div class="pair row"><span>Rigid joints</span><b>{{joints}}<span data-if="!craft"> / 24</span></b></div>
-                <div class="pair row"><span>Visible cells</span><b>{{visiblecells}}</b></div>
-                <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{gearcount}} / 300,000</b></div>
+                <div class="pair row"><span>Visible cells</span><b>{{grouped(visiblecells)}}</b></div>
+                <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{grouped(gearcount)}} / 300,000</b></div>
                 <div class="pair row"><span>{{craft ? 'Piece' : 'Body'}} cells</span><b>{{count}} / {{budget}}</b></div>
                 <div class="rule"/>
                 <div data-if="!runtime">
-                <div class="pair row"><span>Bridge cells</span><b data-class-alert="bridges > 0">{{bridges}}</b></div>
+                <div class="pair row"><span>Bridge cells</span><b data-class-alert="bridges > 0">{{grouped(bridges)}}</b></div>
                 <div class="muted" data-if="bridges == 0">No rigid bridges detected</div>
                 <button class="slot" data-if="bridges > 0" data-event-click="action('findbridge')"><span>{{bridgezone}}</span><div class="spring"/><b>Locate</b></button>
                 <div class="rule"/>
-                <div class="pair row"><span>Detached cells</span><b data-class-alert="orphans > 0 &amp;&amp; !floating">{{orphans}}</b></div>
+                <div class="pair row"><span>Detached cells</span><b data-class-alert="orphans > 0 &amp;&amp; !floating">{{grouped(orphans)}}</b></div>
                 <div class="muted" data-if="floating">Floating voxels allowed</div>
                 <button class="slot" data-if="orphans > 0" data-event-click="action('findorphan')"><span>First detached cell</span><div class="spring"/><b>Locate</b></button>
                 <div class="rule"/>
@@ -370,7 +429,7 @@
                 <button class="set" data-event-click="action('reset')"><span>Reset view</span></button>
             </div>
         </div>
-        <div data-if="!layersopen &amp;&amp; !rigopen">
+        <div data-if="(!layersopen || readonly) &amp;&amp; !rigopen">
         <div class="row muted"><span>Level of detail</span><div class="spring"/><b>{{spacing}}</b></div>
         <div class="lod segments row">
             <button data-class-chosen="lod == 0" data-event-click="action('lod0')"><span>LOD 0</span></button>
@@ -380,35 +439,24 @@
         </div>
         <div class="muted">Environment</div>
         <div class="lights">
-            <button class="slot" data-class-chosen="environment == 0" data-event-click="action('light0')"><div class="orb env0"/><span>Starry Space</span><div class="spring"/><i data-if="environment == 0">&#xE73E;</i></button>
-            <button class="slot" data-class-chosen="environment == 1" data-event-click="action('light1')"><div class="orb env1"/><span>Daylight</span><div class="spring"/><i data-if="environment == 1">&#xE73E;</i></button>
-            <button class="slot" data-class-chosen="environment == 2" data-event-click="action('light2')"><div class="orb env2"/><span>Dungeon</span><div class="spring"/><i data-if="environment == 2">&#xE73E;</i></button>
-            <button class="slot" data-class-chosen="environment == 3" data-event-click="action('light3')"><div class="orb env3"/><span>Underwater</span><div class="spring"/><i data-if="environment == 3">&#xE73E;</i></button>
-            <button class="slot" data-class-chosen="environment == 4" data-event-click="action('light4')"><div class="orb env4"/><span>Biolume</span><div class="spring"/><i data-if="environment == 4">&#xE73E;</i></button>
+            <button id="studio-matte" class="slot" data-class-chosen="environment == 5" data-event-click="action('light5')"><div class="orb env5"/><span>Matte studio</span><div class="spring"/><i data-if="environment == 5">&#xE73E;</i></button>
+            <button id="studio-starry" class="slot" data-class-chosen="environment == 0" data-event-click="action('light0')"><div class="orb env0"/><span>Starry Space</span><div class="spring"/><i data-if="environment == 0">&#xE73E;</i></button>
+            <button class="slot" data-if="morelights || environment == 1" data-class-chosen="environment == 1" data-event-click="action('light1')"><div class="orb env1"/><span>Daylight</span><div class="spring"/><i data-if="environment == 1">&#xE73E;</i></button>
+            <button class="slot" data-if="morelights || environment == 2" data-class-chosen="environment == 2" data-event-click="action('light2')"><div class="orb env2"/><span>Dungeon</span><div class="spring"/><i data-if="environment == 2">&#xE73E;</i></button>
+            <button class="slot" data-if="morelights || environment == 3" data-class-chosen="environment == 3" data-event-click="action('light3')"><div class="orb env3"/><span>Underwater</span><div class="spring"/><i data-if="environment == 3">&#xE73E;</i></button>
+            <button class="slot" data-if="morelights || environment == 4" data-class-chosen="environment == 4" data-event-click="action('light4')"><div class="orb env4"/><span>Biolume</span><div class="spring"/><i data-if="environment == 4">&#xE73E;</i></button>
+            <button class="route stats" data-event-click="action('environments')"><span>{{morelights ? 'Fewer environments' : 'More environments'}}</span><div class="spring"/><b>{{morelights ? '-' : '+'}}</b></button>
         </div>
         <div class="rule"/>
-        <div class="muted">Camera</div>
-        <div class="row segments">
-            <button data-class-chosen="focus == 0" data-event-click="action('body')"><span>Full body</span></button>
-            <button data-class-chosen="focus == 1" data-event-click="action('torso')"><span>Torso</span></button>
-            <button data-class-chosen="focus == 2" data-event-click="action('face')"><span>Face</span></button>
-        </div>
         <button class="switch" data-class-on="spin" data-event-click="action('spin')">
             <i>&#xE7AD;</i><span>Auto-rotate</span><div class="spring"/><div class="track"><div/></div>
         </button>
-        <div class="rule"/>
-        <button class="switch" data-class-on="bloom" data-event-click="action('bloom')">
-            <i>&#xE706;</i><span>Emissive bloom</span><div class="spring"/><div class="track"><div/></div>
-        </button>
-        <button class="switch" data-class-on="ruler" data-event-click="action('ruler')">
-            <i>&#xE740;</i><span>Height ruler</span><div class="spring"/><div class="track"><div/></div>
-        </button>
-        <button class="switch" data-class-on="edges" data-event-click="action('edges')">
-            <i>&#xE809;</i><span>Voxel edges</span><div class="spring"/><div class="track"><div/></div>
-        </button>
+        <button class="slot" data-class-chosen="ortho" data-event-click="action('projection')"><span data-if="ortho">Ortho &#183; O</span><span data-if="!ortho">Perspective &#183; O</span></button>
+        <button class="slot" data-if="craft" data-class-chosen="volume" data-event-click="action('volume')"><span>Bounds &#183; V</span></button>
         </div>
     </div>
 
+    </div>
     <div id="scale">
         <div class="mark first"/><div class="mark" style="top:10%"/><div class="mark" style="top:20%"/>
         <div class="mark" style="top:30%"/><div class="mark" style="top:40%"/><div class="mark mid"/>
@@ -417,34 +465,151 @@
         <div class="measurement"><b>{{meters}}</b><div>{{units}} at LOD 0</div></div>
     </div>
     <div class="hint" data-if="hint != ''">{{hint}}</div>
-    <div class="dock row">
-        <div class="row"><i>&#xE7AD;</i><span data-if="panel != 3">Drag to orbit</span><span data-if="panel == 3">Alt + drag</span></div>
-        <div class="row"><span>RMB pan &#183; F focus<br/>Shift + RMB light</span></div>
-        <button data-class-chosen="ortho" data-event-click="action('projection')"><span data-if="ortho">Ortho &#183; O</span><span data-if="!ortho">Perspective &#183; O</span></button>
-        <button data-if="craft" data-class-chosen="volume" data-event-click="action('volume')"><span>Bounds &#183; V</span></button>
+    <div class="camera row" data-class-folded="!cameraopen">
+        <button id="camera-fold" data-event-click="action('foldcamera')"><i>&#xE722;</i><span data-if="!cameraopen">Views +</span><span data-if="cameraopen">&#x2212;</span></button>
+        <div class="row" data-if="cameraopen">
+            <button id="view-toggle" data-event-click="action('viewonly')"><span>Hide UI &#183; F10</span></button>
+            <button data-class-chosen="focus == 0" data-event-click="action('body')"><span>Full body</span></button>
+            <button data-class-chosen="focus == 1" data-event-click="action('torso')"><span>Torso</span></button>
+            <button data-class-chosen="focus == 2" id="face-view" data-event-click="action('face')"><span>Face</span></button>
         <div class="vr"/>
-        <button data-event-click="action('reset')"><i>&#xE72C;</i><span>Reset view</span></button>
+        <button data-event-click="action('reset')"><i>&#xE72C;</i><span>Reset</span></button>
+        </div>
+    </div>
+    <div class="dock row" data-if="!readonly">
+        <button data-if="craft" data-class-chosen="panel == 4" data-event-click="action('fit')"><i>&#xE713;</i><span>Craft &amp; Fit</span></button>
+        <button data-class-chosen="panel == 1" id="character-tab" data-event-click="action('details')"><i>&#xE77B;</i><span>{{craft ? 'Piece' : 'Character'}}</span></button>
+        <button data-class-chosen="panel == 3" id="sculpt-tab" data-event-click="action('sculpt')"><i>&#xE70F;</i><span>Sculpt &amp; Paint</span></button>
+        <button data-if="!craft" data-class-chosen="panel == 0" id="equipment-tab" data-event-click="action('assembly')"><i>&#xE7B8;</i><span>Equipment</span></button>
+        <button data-class-chosen="panel == 2" id="materials-tab" data-event-click="action('materials')"><i>&#xE790;</i><span>Materials</span></button>
+        <button id="inspect-tab" data-if="!craft" data-event-click="action('rig')"><i>&#xE890;</i><span>Pose &amp; Inspect</span></button>
     </div>
     <div class="footer row">
         <div class="dot"/><span>{{status}}</span><div class="spring"/>
         <div class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</div><div class="vr"/>
-        <div>LOD {{lod}} · {{spacing}}</div><div class="vr"/><div>{{framestats}}</div>
+        <div>LOD {{lod}} &#183; {{spacing}}</div><div data-if="telemetry" class="vr"/><div data-if="telemetry">{{framestats}}</div>
     </div>
     </div>
-    <div class="browser" data-if="creating">
+    <button id="restore" data-if="viewing" data-event-click="action('viewonly')"><i>&#xE72B;</i><span>Return to Studio &#183; Esc</span></button>
+    <div class="browser projects" data-if="home &amp;&amp; !creating">
+        <div class="panel sheetleft">
+            <div class="heading row"><i>&#xE80F;</i><span>Project home</span></div>
+            <div class="muted">Current {{craft ? 'piece' : (hero ? 'Hero' : 'Classic')}}</div>
+            <div class="name">{{title}}</div>
+            <div class="docstate" data-class-warn="dirty">{{runtime ? 'Runtime preview' : (dirty ? 'Unsaved changes' : 'No pending edits')}}</div>
+            <button class="set primary" id="resume" data-event-click="action('back')"><i>&#xE72B;</i><span>{{craft ? 'Return to Craft' : 'Return to workspace'}}</span></button>
+            <div data-if="!craft &amp;&amp; (!readonly || runtime)">
+                <div class="rule"/>
+                <button class="projectaction" id="home-open" data-event-click="action('open')"><i>&#xE8E5;</i><span>Open JSON or WOLC</span></button>
+                <button class="projectaction" id="home-new" data-event-click="action('new')"><i>&#xE710;</i><span>New Hero project</span></button>
+                <button class="projectaction" data-event-click="action('newclassic')"><i>&#xE710;</i><span>New Classic project</span></button>
+                <button class="projectaction" id="home-export" data-if="!runtime" data-event-click="action('pair')"><i>&#xE72A;</i><span>Export pair</span></button>
+            </div>
+            <div class="muted tips" data-if="craft">Exit Craft before opening another project.</div>
+            <div class="muted tips" data-if="readonly &amp;&amp; !runtime">Return to editing to change projects.</div>
+            <div data-if="parentdirty" class="warn">Hero has unsaved changes</div>
+            <div class="rule"/>
+            <div class="muted">{{hero ? 'Classic' : 'Hero'}} workspace</div>
+            <div class="name">{{parkedtitle == '' ? 'No project open' : parkedtitle}}</div>
+            <div class="warn" data-if="parkeddirty">Unsaved changes retained</div>
+            <button class="set" data-if="!craft &amp;&amp; (!readonly || runtime)" data-event-click="action('grid')"><span>{{hero ? 'Switch to Classic' : 'Switch to Hero'}}</span></button>
+        </div>
+        <div class="panel sheetright" data-if="!craft &amp;&amp; (!readonly || runtime)">
+            <div class="heading row"><i>&#xE81C;</i><span>Recent files</span></div>
+            <div class="muted" data-if="recent.size == 0">Projects you open, save or export on this PC will appear here.</div>
+            <button class="recent" data-for="item : recent" data-attr-id="'recent-' + it_index" data-event-click="action('recent',it_index)">
+                <div class="name">{{item.file}}</div><div class="muted">{{item.folder}}</div><div class="fullpath">{{item.path}}</div>
+            </button>
+            <div class="muted tips" data-if="recent.size > 0">Open JSON to edit. Runtime packages open in preview.</div>
+        </div>
+    </div>
+    <div class="browser projects" data-if="exporting">
+        <div class="panel sheetleft">
+            <div class="heading row"><i>&#xE72A;</i><span>Export character</span></div>
+            <div class="name">{{title}}</div>
+            <div class="muted">{{hero ? 'Hero' : 'Classic'}} &#183; {{basespacing}} per cell</div>
+            <div class="rule"/>
+            <b>Preflight</b>
+            <div class="pair row"><span>Body cells</span><b data-class-alert="!budgetok">{{count}} / {{budget}}</b></div>
+            <div class="pair row" data-if="hero"><span>Gear cells</span><b data-class-alert="gearcount > 300000">{{grouped(gearcount)}} / 300,000</b></div>
+            <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
+            <div class="rule"/>
+            <div class="pair row"><span>Rig</span><b class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</b></div>
+            <div data-if="!rigbusy">
+                <div class="pair row"><span>Valid joints</span><b>{{joints}} / {{requiredjoints}}</b></div>
+                <div class="pair row"><span>Bridges</span><b>{{grouped(bridges)}}</b></div>
+                <div class="pair row"><span>Detached cells</span><b>{{grouped(orphans)}}</b></div>
+                <div class="pair row"><span>Visible cells</span><b>{{grouped(visiblecells)}}</b></div>
+            </div>
+            <div class="muted tips">These checks do not test posed gear fit.</div>
+        </div>
+        <div class="panel sheetright">
+            <div class="heading row"><i>&#xE8E5;</i><span>Two files</span></div>
+            <div class="format"><b>Editable &#183; .json</b><div class="muted">Reopen in Studio to keep editing layers, colors and attachments.</div></div>
+            <div class="format"><b>Runtime &#183; .wolchar</b><div class="muted">WOLC {{hero ? 'v2' : 'v1'}} with LOD 0&#8211;3, materials and rig data. Open for preview.</div></div>
+            <div class="rule"/>
+            <div class="muted">Choose a new name for both files. Existing files are protected.</div>
+            <button class="set primary" data-if="exportready" id="publish" data-event-click="action('publish')"><span>Choose destination</span><i>&#xE72A;</i></button>
+            <div class="warn tips" data-if="!exportready">{{rigbusy ? 'Checking rig...' : 'Resolve budget or rig issues before exporting.'}}</div>
+            <button class="set" id="export-cancel" data-event-click="action('back')"><span>{{exported ? 'Done' : 'Cancel'}}</span></button>
+            <div class="tips" data-class-warn="!exported">{{exportmessage}}</div>
+        </div>
+    </div>
+    <div class="browser preferences" data-if="settings">
+        <div class="panel sheet">
+            <div class="heading row"><i>&#xE713;</i><span>Settings</span><div class="spring"/><button id="done" data-event-click="action('settings')"><span>Done &#183; Esc</span></button></div>
+            <div class="muted">Viewport defaults on this PC. Project files stay unchanged.</div>
+            <div class="rule"/>
+        <button class="switch" data-class-on="bloom" data-event-click="action('prefbloom')">
+            <i>&#xE706;</i><span>Emissive bloom</span><div class="spring"/><div class="track"><div/></div>
+        </button>
+        <button class="switch" data-class-on="ruler" data-event-click="action('prefruler')">
+            <i>&#xE740;</i><span>Height ruler</span><div class="spring"/><div class="track"><div/></div>
+        </button>
+        <button class="switch" data-class-on="edges" data-event-click="action('prefedges')">
+            <i>&#xE809;</i><span>Voxel edges</span><div class="spring"/><div class="track"><div/></div>
+        </button>
+            <button class="switch" data-class-on="hints" data-event-click="action('prefhints')"><i>&#xE897;</i><span>Tool hints</span><div class="spring"/><div class="track"><div/></div></button>
+            <button class="switch" data-class-on="telemetry" id="timing" data-event-click="action('prefstats')"><i>&#xE9D9;</i><span>Frame rate and timing</span><div class="spring"/><div class="track"><div/></div></button>
+            <div class="rule"/>
+            <b>Shortcuts</b>
+            <div class="pair row"><span>Body, torso, face</span><b>1 / 2 / 3</b></div>
+            <div class="pair row"><span>Orbit while sculpting</span><b>Alt + drag</b></div>
+            <div class="pair row"><span>Pan / move light</span><b>Right drag / Shift + right drag</b></div>
+            <div class="pair row"><span>Reset camera / light</span><b>R / Shift + R</b></div>
+            <div class="pair row"><span>Focus voxel / projection</span><b>F / O</b></div>
+            <div class="muted">{{prefnotice}}</div>
+        </div>
+    </div>
+    <div class="browser bodybuilder" data-if="creating">
         <div class="shelf panel">
-            <div class="brand">New Hero</div>
-            <div class="muted">Starting proportions</div>
-            <div class="row">
-                <button data-event-click="action('standard')"><span>Mannequin</span></button>
-                <button data-event-click="action('slender')"><span>Slender</span></button>
-                <button data-event-click="action('broad')"><span>Broad</span></button>
+            <div class="brand">New Hero project</div>
+            <div class="muted">{{(basechest == 100 &amp;&amp; basewaist == 100 &amp;&amp; basehips == 100) || (basechest == 85 &amp;&amp; basewaist == 75 &amp;&amp; basehips == 85) || (basechest == 110 &amp;&amp; basewaist == 120 &amp;&amp; basehips == 115) ? 'Starting proportions' : 'Custom proportions'}}</div>
+            <div class="row segments">
+                <button data-class-chosen="basechest == 100 &amp;&amp; basewaist == 100 &amp;&amp; basehips == 100" data-event-click="action('standard')"><span>Mannequin</span></button>
+                <button data-class-chosen="basechest == 85 &amp;&amp; basewaist == 75 &amp;&amp; basehips == 85" data-event-click="action('slender')"><span>Slender</span></button>
+                <button data-class-chosen="basechest == 110 &amp;&amp; basewaist == 120 &amp;&amp; basehips == 115" id="broad-base" data-event-click="action('broad')"><span>Broad</span></button>
             </div>
             <div class="rule"/>
             <div class="muted">Width and depth relative to mannequin</div>
-            <div class="row"><span>Chest</span><div class="spring"/><button data-event-click="action('chestless')"><span>-</span></button><b>{{basechest}}%</b><button data-event-click="action('chestmore')"><span>+</span></button></div>
-            <div class="row"><span>Waist</span><div class="spring"/><button data-event-click="action('waistless')"><span>-</span></button><b>{{basewaist}}%</b><button data-event-click="action('waistmore')"><span>+</span></button></div>
-            <div class="row"><span>Hips</span><div class="spring"/><button data-event-click="action('hipsless')"><span>-</span></button><b>{{basehips}}%</b><button data-event-click="action('hipsmore')"><span>+</span></button></div>
+            <div class="row proportion">
+                <span>Chest</span><input type="range" class="range" id="chest-slider" min="85" max="110" step="5" data-value="chestslider"/>
+                <button data-class-empty="basechest == 85" data-attrif-disabled="basechest == 85" data-event-click="action('chestless')"><span>-</span></button>
+                <b>{{basechest}}%</b>
+                <button data-class-empty="basechest == 110" data-attrif-disabled="basechest == 110" data-event-click="action('chestmore')"><span>+</span></button>
+            </div>
+            <div class="row proportion">
+                <span>Waist</span><input type="range" class="range" id="waist-slider" min="75" max="120" step="5" data-value="waistslider"/>
+                <button data-class-empty="basewaist == 75" data-attrif-disabled="basewaist == 75" id="waist-less" data-event-click="action('waistless')"><span>-</span></button>
+                <b>{{basewaist}}%</b>
+                <button data-class-empty="basewaist == 120" data-attrif-disabled="basewaist == 120" data-event-click="action('waistmore')"><span>+</span></button>
+            </div>
+            <div class="row proportion">
+                <span>Hips</span><input type="range" class="range" id="hips-slider" min="85" max="115" step="5" data-value="hipsslider"/>
+                <button data-class-empty="basehips == 85" data-attrif-disabled="basehips == 85" data-event-click="action('hipsless')"><span>-</span></button>
+                <b>{{basehips}}%</b>
+                <button data-class-empty="basehips == 115" data-attrif-disabled="basehips == 115" data-event-click="action('hipsmore')"><span>+</span></button>
+            </div>
             <div class="rule"/>
             <div class="muted">Base name</div>
             <div class="row naming"><input id="basename" type="text" maxlength="64" data-value="basename"/></div>
@@ -455,51 +620,55 @@
             <div class="muted">BODY PREVIEW</div>
             <div class="name">317 cells / 1.80 m</div>
             <div>5.678 mm per cell</div>
-            <div>{{basecells}} / 125,000 body cells</div>
+            <div>{{grouped(basecells)}} / 125,000 body cells</div>
             <div class="rule"/>
-            <div class="row"><button data-event-click="action('basefront')"><span>Front</span></button><button data-event-click="action('baseside')"><span>Side</span></button><button data-event-click="action('baseturn')"><span>Turn</span></button></div>
+            <div class="row segments"><button data-class-chosen="baseview == 0" data-event-click="action('basefront')"><span>Front</span></button><button data-class-chosen="baseview == 90" data-event-click="action('baseside')"><span>Side</span></button><button data-event-click="action('baseturn')"><span>Turn</span></button></div>
             <div class="muted">New project</div>
-            <div>Start without equipment. Check saved pieces in the library before equipping.</div>
-            <button class="set primary" data-event-click="action('basecreate')"><span>Create Hero</span></button>
-            <button class="set" data-event-click="action('basecancel')"><span>Cancel</span></button>
+            <div>Creating a new Hero replaces the current Hero. Cancel to keep editing your original.</div>
+            <button class="set primary" data-event-click="action('basecreate')"><span>Create new project</span></button>
+            <button class="set" id="cancel-base" data-event-click="action('basecancel')"><span>Cancel</span></button>
         </div>
     </div>
-    <div class="browser" data-if="browsing">
+    <div class="browser library" data-if="browsing">
         <div class="shelf panel">
             <div class="row"><div class="brand">Equipment library</div><div class="spring"/><button data-event-click="action('libclose')"><span>Close</span></button></div>
-            <div class="row naming"><input id="query" type="text" maxlength="64" data-value="query"/><button data-event-click="action('libsearch')"><span>Search</span></button><button data-event-click="action('libclear')"><span>Clear</span></button></div>
+            <div class="muted">Search by name or filename</div>
+            <div class="row naming"><input id="query" type="text" maxlength="64" data-value="query"/><button class="search" data-class-filtered="query != ''" data-event-click="action('libsearch')"><span>Search</span></button><button data-event-click="action('libclear')"><span>Clear</span></button></div>
             <div class="row"><button data-event-click="action('libprevslot')"><span>&lt;</span></button><b>{{filterlabel}}</b><button data-event-click="action('libnextslot')"><span>&gt;</span></button><div class="spring"/><button data-event-click="action('librefresh')"><span>Refresh</span></button></div>
-            <div class="row"><span class="dim">{{summary}}</span><div class="spring"/><button data-event-click="action('libprev')"><span>Prev</span></button><button data-event-click="action('libnext')"><span>Next</span></button></div>
-            <button class="card" data-for="item : cards" data-event-click="action('libpick',it_index)">
+            <div class="row pagebar"><span class="dim">{{summary}}</span><div class="spring"/><button data-class-empty="loadingpage || libpage == 0" data-attrif-disabled="loadingpage || libpage == 0" data-event-click="action('libprev')"><span>&lt;</span></button><b>{{libpage + 1}} / {{libpages}}</b><button data-class-empty="loadingpage || libpage + 1 >= libpages" data-attrif-disabled="loadingpage || libpage + 1 >= libpages" data-event-click="action('libnext')"><span>&gt;</span></button></div>
+            <div class="cardgrid row">
+            <button class="card" data-class-chosen="highlight == it_index" data-for="item : cards" data-event-click="action('libpick',it_index)">
                 <img data-attr-src="item.image"/>
-                <div class="caption"><div class="cardname">{{item.name}}</div><div class="dim">{{item.filename}}</div><div>{{item.metadata}}</div></div>
+                <div class="caption"><div class="cardname">{{item.name}}</div><div class="dim">{{item.filename}}</div><div class="cardport">{{item.slot}}</div><div>{{item.metadata}}</div></div>
             </button>
-            <div class="muted" data-if="cards.size == 0">No matches. Browse a saved piece or import a VOX model.</div>
+            </div>
+            <div class="muted tips" data-if="!loadingpage &amp;&amp; cards.size == 0 &amp;&amp; notice == ''">No matching pieces. Clear filters or browse a saved file.</div>
             <div class="row sources"><button data-event-click="action('libfile')"><span>Browse JSON</span></button><button class="primary" data-event-click="action('libvox')"><span>Import VOX</span></button></div>
         </div>
         <div class="review panel">
-            <div class="muted">{{importing ? 'NATIVE VOX' : 'HERO PREVIEW'}}</div>
-            <div class="name">{{piecetitle}}</div>
+            <div class="muted">{{importing ? 'VOX import' : 'Hero preview'}}</div>
+            <div class="name">{{loadingpick ? 'Loading...' : piecetitle}}</div>
             <div class="rule"/>
-            <div class="muted">Target socket</div>
+            <div class="muted">Equipment slot</div>
             <div>{{mount}}</div>
-            <div data-if="!selectedpiece">Choose a piece to check fit or import VOX at this socket. Change the target in Assembly.</div>
-            <div data-if="selectedpiece">
+            <div data-if="!selectedpiece &amp;&amp; !loadingpick">Select a card to check its fit. VOX imports use the slot selected in Equipment.</div>
+            <button class="set" data-if="loadingpick" data-event-click="action('libcancel')"><span>Cancel loading</span></button>
+            <div data-if="selectedpiece &amp;&amp; !loadingpick">
                 <div class="muted">Width x height x depth</div><div>{{dimensions}}</div>
-                <div class="muted">Native grid</div><div>1 cell = 5.678 mm</div>
-                <div>{{orientation}}</div>
+                <div class="row pair"><span>Cell size</span><b>5.678 mm</b></div>
+                <div class="muted">Placement</div><div>{{orientation}}</div>
                 <div data-if="importing">
                     <button class="set" data-event-click="action('libturn')"><span>Rotate VOX +90&#176;</span></button>
-                    <div class="row"><button data-event-click="action('libin')"><span>-5</span></button><span>{{depthlabel}}</span><button data-event-click="action('libout')"><span>+5</span></button></div>
+                    <div class="row depth"><button data-event-click="action('libin')"><span>-5</span></button><span>{{depthlabel}}</span><button data-event-click="action('libout')"><span>+5</span></button></div>
                 </div>
                 <div class="rule"/>
                 <div>{{fitmessage}}</div>
                 <div class="muted">Cyan socket / red body clips</div>
-                <div class="row"><button data-event-click="action('libfront')"><span>Front</span></button><button data-event-click="action('libside')"><span>Side</span></button><button data-event-click="action('librear')"><span>Rear</span></button></div>
+                <div class="row segments"><button data-class-chosen="libangle == 0" data-event-click="action('libfront')"><span>Front</span></button><button data-class-chosen="libangle == 90" data-event-click="action('libside')"><span>Side</span></button><button data-class-chosen="libangle == 180" data-event-click="action('librear')"><span>Rear</span></button></div>
                 <button class="set primary" data-event-click="action('libaccept')"><span>{{importing ? 'Confirm import' : 'Open in Craft'}}</span></button>
                 <button class="set" data-event-click="action('libcancel')"><span>Cancel preview</span></button>
             </div>
-            <div class="alert">{{notice}}</div>
+            <div class="alert" data-if="notice != ''">{{notice}}</div>
         </div>
     </div>
 </body>

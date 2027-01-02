@@ -44,6 +44,11 @@ vec3 field(vec2 p, float haze) {
 }
 void main() {
     vec2 uv=(gl_FragCoord.xy-.5*resolution)/resolution.y;
+    if (environment < 0) {
+        float halo = exp(-3.6 * dot(uv,uv));
+        color = vec4(mix(vec3(.095,.105,.122),vec3(.32,.35,.39),halo),1.);
+        return;
+    }
     vec3 dir=normalize(camera * vec3(uv,-1.35));
     // Continuous direction coordinates keep the sky seamless during a full
     // orbit. Fade between planar star fields before they stretch at the poles.
