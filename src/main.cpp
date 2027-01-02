@@ -204,7 +204,78 @@ class Workstation {
     VoxelMaterialDef original;
     std::optional<VoxelMaterialDef> previewMaterial;
 
-    fs::path preferences;
+    fs::path preferences, recentFile, captureExport;
+    std::vector<fs::path> recent;
+    void refreshRecent() {
+        ui.recent.clear();
+        for (auto& file:recent)
+            ui.recent.push_back({desktop::utf8(file.filename()),desktop::utf8(file.parent_path())});
+        ui.RefreshDialog();
+    }
+    void readRecent() {
+        recent.clear();
+        std::ifstream input(recentFile);
+        std::string line;
+        while (recent.size()<4 && std::getline(input,line)) {
+            try {
+                auto file=fs::u8path(line);
+                auto ext=file.extension();
+                if (file.is_absolute() && (!_wcsicmp(ext.c_str(),L".json") || !_wcsicmp(ext.c_str(),L".wolchar")))
+                    recent.push_back(std::move(file));
+            } catch (const std::exception&) { /* Ignore a damaged local entry. */ }
+        }
+        refreshRecent();
+    }
+    void remember(fs::path file) {
+        if (recentFile.empty()) return;
+        std::error_code ec;
+        file=fs::absolute(file,ec);
+        if (ec) return;
+        std::erase_if(recent,[&](auto& other){return !_wcsicmp(file.c_str(),other.c_str());});
+        recent.insert(recent.begin(),std::move(file));
+        if (recent.size()>4) recent.pop_back();
+        refreshRecent();
+        fs::create_directories(recentFile.parent_path(),ec);
+        if (ec) return;
+        auto temp=recentFile;
+        temp+=L"."+std::to_wstring(GetCurrentProcessId())+L".tmp";
+        std::ofstream stream(temp);
+        for (auto& path:recent) stream<<desktop::utf8(path)<<'\n';
+        stream.close();
+        if (!stream || !MoveFileExW(temp.c_str(),recentFile.c_str(),MOVEFILE_REPLACE_EXISTING))
+            fs::remove(temp,ec);
+    }
+
+    void leaveFocus() {
+        dragging=panning=movingLight=false;
+        path.reset();
+        hover.reset();
+        ui.EndPicker();
+        if (auto* focused=context->GetFocusElement()) focused->Blur();
+    }
+
+    void projectScreen(bool home,bool exporting) {
+        leaveFocus();
+        ui.home=home;
+        ui.exporting=exporting;
+        ui.parkedTitle=parked ? parked->project.asset_name : "";
+        ui.exported=false;
+        ui.exportMessage.clear();
+        ui.RefreshDialog();
+    }
+
+    void publishPair(const fs::path& file) {
+        if (file.empty()) return;
+        ui.exported=core.ExportPair(project,desktop::utf8(file));
+        if (ui.exported) {
+            auto json=file;
+            json.replace_extension(".json");
+            remember(json);
+            ui.exportMessage="Verified four LODs. Saved "+desktop::utf8(json.filename())+" and "+desktop::utf8(file.filename());
+            ui.Status("Exported JSON and WOLC");
+        } else ui.exportMessage=core.LastError();
+        ui.RefreshDialog();
+    }
     bool preference(const wchar_t* key, bool fallback) const {
         return preferences.empty() ? fallback :
             GetPrivateProfileIntW(L"Studio",key,fallback,preferences.c_str())!=0;
@@ -379,12 +450,16 @@ class Workstation {
             return;
         }
         if (next.isPiece()) {
+            if (ui.home && (project.runtimePreview || project.grid!=GridProfile::Hero)) projectScreen(false,false);
             if (project.runtimePreview) return ui.Status("Open editable Hero JSON before loading a piece");
             if (project.grid!=GridProfile::Hero) return ui.Status("Switch to Hero before opening an equipment piece");
+            if (ui.home) projectScreen(false,false);
             return beginCraft(std::move(next));
         }
         if (author) return ui.Status("Return to Hero before opening another character");
         if (!prepareReplacement(next.grid)) return;
+        if (ui.home) projectScreen(false,false);
+        if (!import) remember(path);
         replace(std::move(next),import ? "Model imported" : runtime ? "Runtime base loaded - open JSON for editable layers" : "Project opened");
     }
 
@@ -556,6 +631,7 @@ class Workstation {
         if (candidate) upload(false);
         candidate.reset();
         lib.selected=lib.importing=false;
+        lib.highlight=-1;
         lib.title="Select equipment";
         lib.mount=kSlots.at(controls.slot).socket;
     }
@@ -595,7 +671,8 @@ class Workstation {
     }
 
     LibraryLoader libraryLoader;
-    bool loadingPage=false,loadingPick=false;
+    bool& loadingPage=ui.library.loadingPage;
+    bool& loadingPick=ui.library.loadingPick;
 
     void pollLibrary() {
         auto& lib=ui.library;
@@ -626,10 +703,12 @@ class Workstation {
             if (action=="libaccept") return; // Never accept the previous card while switching.
             libraryLoader.cancelRequest();
             loadingPick=false;
+            clearCandidate();
         }
         lib.notice.clear();
         try {
             if (action=="libclose" || action=="libcancel") {
+                leaveFocus();
                 clearCandidate();
                 lib.open=action!="libclose";
                 if (!lib.open) {
@@ -637,6 +716,7 @@ class Workstation {
                     loadingPage=false;
                 }
             } else if (action=="libaccept" && candidate) {
+                leaveFocus();
                 bool imported=lib.importing;
                 auto next=std::move(*candidate);
                 clearCandidate();
@@ -647,12 +727,23 @@ class Workstation {
                 if (author && imported) history.MarkUnsaved();
             } else if (action.starts_with("libpick")) {
                 if (loadingPage) return;
-                libraryLoader.pick(lib.paths.at(std::stoi(action.substr(7))));
+                clearCandidate();
+                lib.highlight=std::stoi(action.substr(7));
+                libraryLoader.pick(lib.paths.at(lib.highlight));
                 loadingPick=true;
                 lib.notice="Loading piece...";
             } else if (action=="libfile") {
-                auto file=desktop::chooseFile(window,false,false,false,true);
-                if (!file.empty()) previewPiece(EquipmentLibrary::read(core,file),false);
+                auto file=captureMode ? fixture : desktop::chooseFile(window,false,false,false,true);
+                if (!file.empty()) {
+                    clearCandidate();
+                    if (loadingPage) {
+                        loadingPage=false;
+                        lib.summary="Refresh to list pieces";
+                    }
+                    libraryLoader.pick(file);
+                    loadingPick=true;
+                    lib.notice="Loading piece...";
+                }
             } else if ((action=="libin" || action=="libout") && lib.importing && candidate) {
                 auto next=*candidate;
                 if (!core.MoveChest(next,action=="libin" ? -5 : 5)) {
@@ -667,6 +758,7 @@ class Workstation {
                     auto next=core.ImportPieceVox(project,Slot(controls.slot),desktop::utf8(file),turns);
                     if (action=="libturn" && candidate && !core.MoveChest(next,candidate->offsets[0].z))
                         throw std::runtime_error(core.LastError());
+                    lib.highlight=-1;
                     previewPiece(std::move(next),true,turns);
                     voxFile=file;
                 }
@@ -674,11 +766,12 @@ class Workstation {
                 previewCamera.yaw_deg=action=="libside" ? 90.f : action=="librear" ? 180.f : 0.f;
                 previewCamera.pitch_deg=0;
             } else if (action=="library" || action.starts_with("lib")) {
+                clearCandidate();
                 if (action=="library") {
+                    leaveFocus();
                     lib.open=true;
                     lib.filter=-1;
                     lib.query.clear();
-                    clearCandidate();
                 }
                 if (action=="library" || action=="librefresh")
                     libraryLoader.refresh(fixture);
@@ -705,6 +798,7 @@ class Workstation {
         ui.baseNotice.clear();
         try {
             if (action=="basecancel") {
+                leaveFocus();
                 upload(false);
                 bodyPreview.reset();
                 ui.creating=false;
@@ -713,6 +807,7 @@ class Workstation {
                 if (!prepareReplacement(GridProfile::Hero)) return;
                 bodyPreview->asset_name=next.name;
                 ui.creating=false;
+                projectScreen(false,false);
                 replace(std::move(*bodyPreview),"New Hero / Save project to keep this body");
                 bodyPreview.reset();
                 history.MarkUnsaved();
@@ -745,7 +840,7 @@ class Workstation {
                 auto body=core.CreateHeroProject({"Preview",next.chest,next.waist,next.hips});
                 viewport->UploadProjectVoxels(body,LodTier::Lod0_2_5cm);
                 if (!ui.creating) {
-                    dragging=panning=false;
+                    leaveFocus();
                     previewCamera={};
                     previewCamera.orthographic=true;
                     previewCamera.target_m={0,.90f,0};
@@ -767,13 +862,30 @@ class Workstation {
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
         if (ui.creating) return bodyAction(action);
         if (ui.library.open) return libraryAction(action);
+        if (action=="back" && (ui.home || ui.exporting)) return projectScreen(false,false);
+        if (action=="home" && !ui.settings) return projectScreen(true,false);
+        if (ui.exporting) {
+            if (action=="publish" && report && report->IsValidForExport() && report->visible_voxels)
+                publishPair(captureMode ? captureExport : desktop::chooseFile(window,true,false,true));
+            return;
+        }
+        if (ui.home) {
+            if (author || (inspecting() && !project.runtimePreview)) return;
+            if (action.starts_with("recent")) {
+                auto index=std::stoul(action.substr(6));
+                if (index<recent.size()) {
+                    auto file=recent[index];
+                    load(file,false,false);
+                }
+                return;
+            }
+            if (action=="grid") projectScreen(false,false);
+            else if (action!="new" && action!="newclassic" && action!="open" && action!="pair") return;
+        }
         if (action=="settings") {
             ui.settings=!ui.settings;
             ui.preferenceNotice.clear();
-            dragging=panning=movingLight=false;
-            path.reset();
-            hover.reset();
-            if (auto* focused=context->GetFocusElement()) focused->Blur();
+            leaveFocus();
             return ui.Controls(controls);
         }
         if (ui.settings) return changePreference(action);
@@ -990,23 +1102,23 @@ class Workstation {
             ui.Status(project.runtimePreview ? "Runtime preview / Open JSON to edit" : controls.lod ? "Read only / F1 for LOD 0" : "Authored detail");
         } else if (action=="new") return bodyAction(action);
         else if (action=="newclassic") {
-            if (prepareReplacement(GridProfile::Classic))
+            if (prepareReplacement(GridProfile::Classic)) {
+                projectScreen(false,false);
                 replace(core.CreateDefaultPlaceholderProject(),"New Classic");
+            }
         }
         else if (action == "open" || action == "import") {
             auto path = desktop::chooseFile(window,false,action == "import");
             if (!path.empty()) load(path,action == "import",true);
         } else if (action == "pair") {
-            auto path=desktop::chooseFile(window,true,false,true);
-            if (path.empty()) return;
-            if (core.ExportPair(project,desktop::utf8(path))) ui.Status("Exported JSON + WOLC and verified all four LODs");
-            else desktop::error(window,core.LastError());
+            return projectScreen(false,true);
         } else if (action == "save") {
             auto path = desktop::chooseFile(window,true,false,false,author.has_value());
             if (path.empty()) return;
             if (_wcsicmp(path.extension().c_str(),L".json")) return ui.Status("Choose a .json file for projects");
             if (core.SaveProjectJson(project,desktop::utf8(path))) {
                 history.MarkSaved();
+                if (!author) remember(path);
                 ui.Status(author ? "Piece saved independently" : "Project saved");
             }
             else desktop::error(window,core.LastError());
@@ -1490,6 +1602,17 @@ class Workstation {
         dispatch("libnextslot");
         settle();
         verify(lib.cards.size()==2 && lib.pixels[0]!=lib.pixels[1]);
+        libraryAction("libfile",root/"ember.json");
+        settle();
+        verify(candidate && lib.highlight==-1);
+        dispatch("libpick0");
+        dispatch("libaccept");
+        verify(loadingPick && !candidate && !author && lib.open);
+        dispatch("libpick1");
+        settle();
+        verify(candidate && lib.highlight==1 && candidate->asset_name==lib.cards[1].name);
+        dispatch("libcancel");
+        logFile<<"Manual JSON pick, superseded preview and blocked stale acceptance passed."<<std::endl;
         context->Update();
         auto field=context->GetDocument(0)->GetElementById("query");
         field->Focus();
@@ -1564,7 +1687,7 @@ class Workstation {
         }
         else dispatch("libpick0");
         settle();
-        verify(candidate && lib.cards.size()==(weapon ? 4 : 2));
+        verify(candidate && lib.cards.size()==(weapon ? 4 : 2) && lib.highlight==(weapon ? -1 : 0));
         logFile<<"Isolated helmet search, slot filter, preview rollback, failed and successful weapon rotation, rename input, undo/redo, reload and Hero restoration passed.\n";
     }
 
@@ -1682,6 +1805,84 @@ class Workstation {
             }
             click("materials-tab","materials");
             checkColorInput();
+        }
+        if (option.starts_with(L"--ui-home") || option.starts_with(L"--ui-export")) {
+            auto root=fs::temp_directory_path()/("studio-project-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            if (!fs::create_directory(root)) throw std::runtime_error("Cannot isolate project fixtures");
+            struct Cleanup {
+                fs::path folder;
+                ~Cleanup() { std::error_code ec; fs::remove_all(folder,ec); }
+            } cleanup{root};
+            recentFile=root/"recent.txt";
+            auto key=glfwSetKeyCallback(window,nullptr);
+            glfwSetKeyCallback(window,key);
+            auto escape=[&] {
+                key(window,GLFW_KEY_ESCAPE,0,GLFW_PRESS,0);
+                if (pending.empty()) throw std::runtime_error("Missing Escape action");
+                dispatch(std::exchange(pending,{}));
+                context->Update();
+            };
+            auto publish=[&](std::string stem) {
+                auto file=root/(stem+".wolchar");
+                auto json=root/(stem+".json");
+                auto count=history.UndoCount();
+                auto deadline=glfwGetTime()+10;
+                while (!report && glfwGetTime()<deadline) {
+                    pollRig();
+                    glfwWaitEventsTimeout(.002);
+                }
+                context->Update();
+                if (!report || !report->IsValidForExport()) throw std::runtime_error("Preflight unavailable");
+                captureExport.clear();
+                click("publish","publish");
+                if (ui.exported || !ui.exporting || fs::exists(file)) throw std::runtime_error("Export cancel failed");
+                captureExport=file;
+                click("publish","publish");
+                if (!ui.exported || history.UndoCount()!=count) throw std::runtime_error("Pair export failed / "+ui.exportMessage);
+                click("publish","publish");
+                captureExport.clear();
+                if (ui.exported) throw std::runtime_error("Pair collision overwrote files");
+                StudioProject editable,runtime;
+                if (!core.LoadProjectJson(desktop::utf8(json),editable) || !core.LoadRuntime(desktop::utf8(file),runtime) ||
+                    editable.grid!=project.grid || runtime.grid!=project.grid ||
+                    BuildLodPreview(editable,LodTier{}).cells!=BuildLodPreview(runtime,LodTier{}).cells)
+                    throw std::runtime_error("Export pair reload failed");
+            };
+            click("character-tab","details");
+            click("switch-grid","grid");
+            click("export-tab","pair");
+            publish("Classic mannequin");
+            escape();
+            click("home-tab","home");
+            click("recent-0","recent0");
+            if (ui.home || project.grid!=GridProfile::Classic || history.Dirty())
+                throw std::runtime_error("Clean recent project did not reopen");
+            dispatch("assembly");
+            dispatch("equip");
+            dispatch("grid");
+            context->Update();
+            click("equipment-tab","assembly");
+            click("equip-all","set");
+            click("export-tab","pair");
+            publish("Meridian Hero");
+            escape();
+            readRecent();
+            if (recent.size()!=2) throw std::runtime_error("Recent project persistence failed");
+            click("home-tab","home");
+            click("home-new","new");
+            escape();
+            if (!ui.home || ui.creating) throw std::runtime_error("Body preview cancel did not restore Home");
+            click("recent-1","recent1");
+            if (!ui.home || !parked || !parked->history.Dirty() || !history.Dirty() || project.grid!=GridProfile::Hero)
+                throw std::runtime_error("Parked document changed on decline");
+            click("recent-0","recent0");
+            if (!ui.home || !history.Dirty() || !project.equipmentStorage())
+                throw std::runtime_error("Active document changed on decline");
+            escape();
+            if (ui.home || ui.exporting || history.UndoCount()!=1) throw std::runtime_error("Project escape lost history");
+            click("home-tab","home");
+            if (option.starts_with(L"--ui-export")) click("home-export","pair");
+            logFile<<"Hero and Classic pair reload, collisions, recent persistence, Escape, simulated active and parked declines passed."<<std::endl;
         }
         if (option.starts_with(L"--ui-settings")) click("preferences","settings");
         if (option.starts_with(L"--ui-character")) click("character-tab","details");
@@ -1880,7 +2081,7 @@ class Workstation {
                 a.updateSliders(true);
                 a.ui.EndPicker();
             }
-            if (a.ui.settings || a.path || a.ui.creating || a.ui.library.open) return;
+            if (a.ui.Dialog() || a.path || a.ui.creating || a.ui.library.open) return;
             if (action==GLFW_PRESS && button==GLFW_MOUSE_BUTTON_LEFT && !a.inspecting() &&
                 a.ui.BeginPicker(a.context->GetHoverElement(),float(a.lastX),float(a.lastY))) {
                 a.updateSliders(false);
@@ -1949,7 +2150,7 @@ class Workstation {
                 RmlGLFW::ProcessScrollCallback(a.context,y,0);
                 return;
             }
-            if (a.ui.settings || a.ui.creating || a.ui.library.open || a.path) return;
+            if (a.ui.Dialog() || a.ui.creating || a.ui.library.open || a.path) return;
             a.hover.reset();
             float size = a.viewport->FramingHeight();
             a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),12.f*a.project.voxelMeters(),7.f*size);
@@ -1960,11 +2161,12 @@ class Workstation {
         glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
             auto context=app(w).context;
             auto focus=context->GetFocusElement();
-            if (app(w).ui.settings && key==GLFW_KEY_ESCAPE && action==GLFW_PRESS) {
-                app(w).pending="settings";
+            bool dialog=app(w).ui.Dialog() && !app(w).ui.creating;
+            if (dialog && key==GLFW_KEY_ESCAPE && action==GLFW_PRESS) {
+                app(w).pending=app(w).ui.settings ? "settings" : "back";
                 return;
             }
-            if (key==GLFW_KEY_TAB || app(w).ui.settings ||
+            if (key==GLFW_KEY_TAB || dialog ||
                 (focus && focus->GetTagName()=="button" && key==GLFW_KEY_ENTER)) {
                 if (key==GLFW_KEY_ENTER && focus && focus->GetTagName()=="button") {
                     if (action==GLFW_PRESS && !focus->HasAttribute("disabled")) focus->Click();
@@ -1991,7 +2193,7 @@ class Workstation {
                 if (action==GLFW_PRESS && (key==GLFW_KEY_ENTER || key==GLFW_KEY_ESCAPE)) {
                     auto& a=app(w);
                     if (key==GLFW_KEY_ENTER) a.pending=a.ui.library.open ? "libsearch" : "assetname";
-                    else if (a.ui.library.open) a.pending=a.candidate ? "libcancel" : "libclose";
+                    else if (a.ui.library.open) a.pending=(a.candidate || a.loadingPick) ? "libcancel" : "libclose";
                     else a.ui.Project(a.project,"Name unchanged");
                     if (focus) focus->Blur();
                 } else if (focus && (focus->GetId()=="query" || focus->GetId()=="assetname"))
@@ -2037,7 +2239,7 @@ class Workstation {
             }
         });
         glfwSetDropCallback(window, [](GLFWwindow* w, int count, const char** paths) {
-            if (count > 0 && !app(w).ui.settings && !app(w).ui.creating && !app(w).ui.library.open) app(w).dropped = fs::u8path(paths[0]);
+            if (count > 0 && !app(w).ui.Dialog() && !app(w).ui.creating && !app(w).ui.library.open) app(w).dropped = fs::u8path(paths[0]);
         });
     }
 
@@ -2050,7 +2252,7 @@ class Workstation {
 
     void processDrop() {
         if (dropped.empty()) return;
-        if ((inspecting() && !project.runtimePreview) || ui.creating || ui.library.open) dropped.clear();
+        if ((inspecting() && !project.runtimePreview) || ui.Dialog() || ui.creating || ui.library.open) dropped.clear();
         if (!dropped.empty()) openPath(std::exchange(dropped,{}));
     }
 
@@ -2182,7 +2384,13 @@ public:
         thumbnails=&renderer;
         renderer.library=&ui.library;
         captureMode = !capture.empty();
-        if (!captureMode) preferences=desktop::preferenceFile();
+        if (!captureMode) {
+            preferences=desktop::preferenceFile();
+            if (!preferences.empty()) {
+                recentFile=preferences.parent_path()/"recent.txt";
+                readRecent();
+            }
+        }
         else if (input.wstring().starts_with(L"--ui-")) preferences=capture.wstring()+L".ini";
         ui.hints=preference(L"Hints",true);
         ui.telemetry=preference(L"Telemetry",false);
@@ -2235,7 +2443,7 @@ public:
                 }
             }
             else if (captureMode && option.starts_with(L"--base-")) checkBody(option);
-            else if (captureMode && option.starts_with(L"--library")) checkLibrary(option==L"--library-weapon");
+            else if (captureMode && option.starts_with(L"--library")) checkLibrary(option.starts_with(L"--library-weapon"));
             else if (captureMode && option.starts_with(L"--inspect")) checkInspection(option);
             else if (captureMode && option.starts_with(L"--layers")) {
                 dispatch("layers");
@@ -2493,7 +2701,7 @@ public:
             double now = glfwGetTime();
             float dt = float(std::min(.1,now-previous));
             previous = now;
-            if (controls.spin && !ui.settings && !ui.creating && !ui.library.open) camera.yaw_deg += dt * 20;
+            if (controls.spin && !ui.Dialog() && !ui.creating && !ui.library.open) camera.yaw_deg += dt * 20;
             state.preview_lod=LodTier(controls.lod);
             state.matte_background=controls.environment==5;
             state.environment=state.matte_background ? ViewportEnvironment::StarrySpace : ViewportEnvironment(controls.environment);
@@ -2515,7 +2723,9 @@ public:
                 state.show_scale_ruler=state.show_voxel_edges=false;
                 state.show_rig_joints=state.show_sockets=state.show_bones=state.show_bounds=false;
             }
-            viewport->SetCamera(candidate || ui.creating ? previewCamera : camera);
+            auto view=candidate || ui.creating ? previewCamera : camera;
+            if (candidate && width/dp<1120.f && !ui.library.importing) view.distance_m*=1.25f;
+            viewport->SetCamera(view);
             viewport->SetViewportState(state);
             if (captureMode && !warmed && !frames && input==L"--craft7-workspace") checkWorkspace();
             if (captureMode && !warmed && !frames && (input==L"--craft-all-stroke" || input==L"--craft-all2-stroke-edit"))
@@ -2535,7 +2745,7 @@ public:
                 dispatch("guide");
             }
             std::optional<CellHit> hit;
-            if (!ui.settings && !ui.creating && !ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !movingLight && !context->IsMouseInteracting() &&
+            if (!ui.Dialog() && !ui.creating && !ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !movingLight && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             if (input==L"--craft2-limits" && !capture.empty()) {
                 hit=viewport->PickCell(.5f,.5f);
@@ -2636,7 +2846,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
-    if (!capture.empty() && input.wstring().starts_with(L"--ui-") && input.wstring().ends_with(L"-small")) { width=960; height=620; }
+    if (!capture.empty() && (input.wstring().starts_with(L"--ui-") || input.wstring().starts_with(L"--library")) && input.wstring().ends_with(L"-small")) { width=960; height=620; }
     auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - v0.8",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);

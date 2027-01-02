@@ -4,10 +4,10 @@
     <link type="text/rcss" href="workstation.rcss"/>
 </head>
 <body data-model="studio">
-    <div data-if="!browsing &amp;&amp; !creating &amp;&amp; !settings" class="desktop">
+    <div data-if="!browsing &amp;&amp; !creating &amp;&amp; !settings &amp;&amp; !home &amp;&amp; !exporting" class="desktop">
     <div class="header row">
         <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
-        <div class="brand">Voxel Character Studio</div>
+        <button id="home-tab" class="homebtn" data-event-click="action('home')"><i>&#xE80F;</i><span>Project</span></button>
         <div class="vr"/>
         <b>{{hero ? 'Hero' : 'Classic'}} &#183; {{basespacing}}</b>
         <div class="unsaved" data-if="dirty">{{craft ? 'Piece unsaved' : 'Unsaved'}}</div>
@@ -20,7 +20,7 @@
         <button class="history" data-class-empty="undos == 0" data-attrif-disabled="undos == 0" id="undo-action" data-event-click="action('undo')"><i>&#xE7A7;</i><span>Undo {{undos}}</span></button>
         <button class="history" data-class-empty="redos == 0" data-attrif-disabled="redos == 0" data-event-click="action('redo')"><i>&#xE7A6;</i><span>Redo {{redos}}</span></button>
         <div class="vr"/>
-        <button data-if="!craft &amp;&amp; !runtime" data-event-click="action('pair')"><span>Export pair</span></button>
+        <button data-if="!craft &amp;&amp; !runtime" id="export-tab" data-event-click="action('pair')"><span>Export</span></button>
         <button class="primary" data-event-click="action('save')"><i>&#xE74E;</i><span>{{craft ? 'Save piece as' : 'Save as'}}</span></button>
         </div>
         <button class="settingslink" id="preferences" data-event-click="action('settings')"><i>&#xE713;</i><span>Settings</span></button>
@@ -144,7 +144,7 @@
                         <div class="chip" data-style-background-color="palettecolors[it_index]"/><span class="matname">{{label}}</span>
                     </button>
                 </div>
-                <div class="row segments">
+                <div class="row segments" data-if="materials > 6">
                     <button data-event-click="action('pageback')"><span>Previous 6</span></button>
                     <button data-event-click="action('pageahead')"><span>Next 6</span></button>
                 </div>
@@ -299,7 +299,7 @@
                 <button id="hex-apply" data-event-click="action('applyhex')"><span>Apply</span></button>
             </div>
             <div class="alert" data-if="hexerror != ''">{{hexerror}}</div>
-            <div class="muted" data-if="hints &amp;&amp; panel == 2">Edits all uses of this material</div>
+            <div class="muted">Edits every use of this material</div>
         </div>
             <div class="finishes" data-if="panel == 2 &amp;&amp; !readonly">
             <div class="pair row sliderlabel"><span>Red</span><b>{{channel0}}%</b></div>
@@ -466,6 +466,70 @@
         <div>LOD {{lod}} &#183; {{spacing}}</div><div data-if="telemetry" class="vr"/><div data-if="telemetry">{{framestats}}</div>
     </div>
     </div>
+    <div class="browser projects" data-if="home &amp;&amp; !creating">
+        <div class="panel sheetleft">
+            <div class="heading row"><i>&#xE80F;</i><span>Project home</span></div>
+            <div class="muted">Current {{craft ? 'piece' : (hero ? 'Hero' : 'Classic')}}</div>
+            <div class="name">{{title}}</div>
+            <div class="docstate" data-class-warn="dirty">{{runtime ? 'Runtime preview' : (dirty ? 'Unsaved changes' : 'No pending edits')}}</div>
+            <button class="set primary" id="resume" data-event-click="action('back')"><i>&#xE72B;</i><span>{{craft ? 'Return to Craft' : 'Return to workspace'}}</span></button>
+            <div data-if="!craft &amp;&amp; (!readonly || runtime)">
+                <div class="rule"/>
+                <button class="projectaction" id="home-open" data-event-click="action('open')"><i>&#xE8E5;</i><span>Open JSON or WOLC</span></button>
+                <button class="projectaction" id="home-new" data-event-click="action('new')"><i>&#xE710;</i><span>New Hero project</span></button>
+                <button class="projectaction" data-event-click="action('newclassic')"><i>&#xE710;</i><span>New Classic project</span></button>
+                <button class="projectaction" id="home-export" data-if="!runtime" data-event-click="action('pair')"><i>&#xE72A;</i><span>Export pair</span></button>
+            </div>
+            <div class="muted tips" data-if="craft">Exit Craft before opening another project.</div>
+            <div class="muted tips" data-if="readonly &amp;&amp; !runtime">Return to editing to change projects.</div>
+            <div data-if="parentdirty" class="warn">Hero has unsaved changes</div>
+            <div class="rule"/>
+            <div class="muted">{{hero ? 'Classic' : 'Hero'}} workspace</div>
+            <div class="name">{{parkedtitle == '' ? 'No project open' : parkedtitle}}</div>
+            <div class="warn" data-if="parkeddirty">Unsaved changes retained</div>
+            <button class="set" data-if="!craft &amp;&amp; (!readonly || runtime)" data-event-click="action('grid')"><span>{{hero ? 'Switch to Classic' : 'Switch to Hero'}}</span></button>
+        </div>
+        <div class="panel sheetright" data-if="!craft &amp;&amp; (!readonly || runtime)">
+            <div class="heading row"><i>&#xE81C;</i><span>Recent files</span></div>
+            <div class="muted" data-if="recent.size == 0">Projects you open, save or export on this PC will appear here.</div>
+            <button class="recent" data-for="item : recent" data-attr-id="'recent-' + it_index" data-event-click="action('recent',it_index)">
+                <div class="name">{{item.file}}</div><div class="muted">{{item.folder}}</div>
+            </button>
+            <div class="muted tips" data-if="recent.size > 0">Open JSON to edit. Runtime packages open in preview.</div>
+        </div>
+    </div>
+    <div class="browser projects" data-if="exporting">
+        <div class="panel sheetleft">
+            <div class="heading row"><i>&#xE72A;</i><span>Export character</span></div>
+            <div class="name">{{title}}</div>
+            <div class="muted">{{hero ? 'Hero' : 'Classic'}} &#183; {{basespacing}} per cell</div>
+            <div class="rule"/>
+            <b>Preflight</b>
+            <div class="pair row"><span>Body cells</span><b data-class-alert="!budgetok">{{count}} / {{budget}}</b></div>
+            <div class="pair row" data-if="hero"><span>Gear cells</span><b data-class-alert="gearcount > 300000">{{gearcount}} / 300,000</b></div>
+            <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
+            <div class="rule"/>
+            <div class="pair row"><span>Rig</span><b class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</b></div>
+            <div data-if="!rigbusy">
+                <div class="pair row"><span>Valid joints</span><b>{{joints}} / {{requiredjoints}}</b></div>
+                <div class="pair row"><span>Bridges</span><b>{{bridges}}</b></div>
+                <div class="pair row"><span>Detached cells</span><b>{{orphans}}</b></div>
+                <div class="pair row"><span>Visible cells</span><b>{{visiblecells}}</b></div>
+            </div>
+            <div class="muted tips">These checks do not test posed gear fit.</div>
+        </div>
+        <div class="panel sheetright">
+            <div class="heading row"><i>&#xE8E5;</i><span>Two files</span></div>
+            <div class="format"><b>Editable &#183; .json</b><div class="muted">Reopen in Studio to keep editing layers, colors and attachments.</div></div>
+            <div class="format"><b>Runtime &#183; .wolchar</b><div class="muted">WOLC {{hero ? 'v2' : 'v1'}} with LOD 0&#8211;3, materials and rig data. Open for preview.</div></div>
+            <div class="rule"/>
+            <div class="muted">Choose a new name for both files. Existing files are protected.</div>
+            <button class="set primary" data-if="exportready" id="publish" data-event-click="action('publish')"><span>Choose destination</span><i>&#xE72A;</i></button>
+            <div class="warn tips" data-if="!exportready">{{rigbusy ? 'Checking rig...' : 'Resolve budget or rig issues before exporting.'}}</div>
+            <button class="set" id="export-cancel" data-event-click="action('back')"><span>{{exported ? 'Done' : 'Cancel'}}</span></button>
+            <div class="tips" data-class-warn="!exported">{{exportmessage}}</div>
+        </div>
+    </div>
     <div class="browser preferences" data-if="settings">
         <div class="panel sheet">
             <div class="heading row"><i>&#xE713;</i><span>Settings</span><div class="spring"/><button id="done" data-event-click="action('settings')"><span>Done &#183; Esc</span></button></div>
@@ -525,27 +589,31 @@
             <button class="set" id="cancel-base" data-event-click="action('basecancel')"><span>Cancel</span></button>
         </div>
     </div>
-    <div class="browser" data-if="browsing">
+    <div class="browser library" data-if="browsing">
         <div class="shelf panel">
             <div class="row"><div class="brand">Equipment library</div><div class="spring"/><button data-event-click="action('libclose')"><span>Close</span></button></div>
+            <div class="muted">Search by name or filename</div>
             <div class="row naming"><input id="query" type="text" maxlength="64" data-value="query"/><button data-event-click="action('libsearch')"><span>Search</span></button><button data-event-click="action('libclear')"><span>Clear</span></button></div>
             <div class="row"><button data-event-click="action('libprevslot')"><span>&lt;</span></button><b>{{filterlabel}}</b><button data-event-click="action('libnextslot')"><span>&gt;</span></button><div class="spring"/><button data-event-click="action('librefresh')"><span>Refresh</span></button></div>
-            <div class="row"><span class="dim">{{summary}}</span><div class="spring"/><button data-event-click="action('libprev')"><span>Prev</span></button><button data-event-click="action('libnext')"><span>Next</span></button></div>
-            <button class="card" data-for="item : cards" data-event-click="action('libpick',it_index)">
+            <div class="row pagebar"><span class="dim">{{summary}}</span><div class="spring"/><button data-if="!loadingpage &amp;&amp; libpage > 0" data-event-click="action('libprev')"><span>Prev</span></button><button data-if="!loadingpage &amp;&amp; libpage + 1 &lt; libpages" data-event-click="action('libnext')"><span>Next</span></button></div>
+            <div class="cardgrid row">
+            <button class="card" data-class-chosen="highlight == it_index" data-for="item : cards" data-event-click="action('libpick',it_index)">
                 <img data-attr-src="item.image"/>
                 <div class="caption"><div class="cardname">{{item.name}}</div><div class="dim">{{item.filename}}</div><div>{{item.metadata}}</div></div>
             </button>
-            <div class="muted" data-if="cards.size == 0">No matches. Browse a saved piece or import a VOX model.</div>
+            </div>
+            <div class="muted tips" data-if="!loadingpage &amp;&amp; cards.size == 0 &amp;&amp; notice == ''">No matching pieces. Clear filters or browse a saved file.</div>
             <div class="row sources"><button data-event-click="action('libfile')"><span>Browse JSON</span></button><button class="primary" data-event-click="action('libvox')"><span>Import VOX</span></button></div>
         </div>
         <div class="review panel">
-            <div class="muted">{{importing ? 'NATIVE VOX' : 'HERO PREVIEW'}}</div>
-            <div class="name">{{piecetitle}}</div>
+            <div class="muted">{{importing ? 'VOX import' : 'Hero preview'}}</div>
+            <div class="name">{{loadingpick ? 'Loading...' : piecetitle}}</div>
             <div class="rule"/>
             <div class="muted">Target socket</div>
             <div>{{mount}}</div>
-            <div data-if="!selectedpiece">Choose a piece to check fit or import VOX at this socket. Change the target in Assembly.</div>
-            <div data-if="selectedpiece">
+            <div data-if="!selectedpiece &amp;&amp; !loadingpick">Select a card to check its fit. VOX imports use the slot selected in Equipment.</div>
+            <button class="set" data-if="loadingpick" data-event-click="action('libcancel')"><span>Cancel loading</span></button>
+            <div data-if="selectedpiece &amp;&amp; !loadingpick">
                 <div class="muted">Width x height x depth</div><div>{{dimensions}}</div>
                 <div class="muted">Native grid</div><div>1 cell = 5.678 mm</div>
                 <div>{{orientation}}</div>
@@ -560,7 +628,7 @@
                 <button class="set primary" data-event-click="action('libaccept')"><span>{{importing ? 'Confirm import' : 'Open in Craft'}}</span></button>
                 <button class="set" data-event-click="action('libcancel')"><span>Cancel preview</span></button>
             </div>
-            <div class="alert">{{notice}}</div>
+            <div class="alert" data-if="notice != ''">{{notice}}</div>
         </div>
     </div>
 </body>

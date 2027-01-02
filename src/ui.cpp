@@ -35,6 +35,24 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     card.RegisterMember("metadata",&LibraryCard::metadata);
     card.RegisterMember("image",&LibraryCard::image);
     data.RegisterArray<std::vector<LibraryCard>>();
+    auto entry=data.RegisterStruct<Recent>();
+    entry.RegisterMember("file",&Recent::file);
+    entry.RegisterMember("folder",&Recent::folder);
+    data.RegisterArray<std::vector<Recent>>();
+    data.Bind("recent",&recent);
+    data.Bind("parkedtitle",&parkedTitle);
+    data.Bind("home",&home);
+    data.Bind("exporting",&exporting);
+    data.Bind("exported",&exported);
+    data.Bind("exportmessage",&exportMessage);
+    data.Bind("exportready",&exportReady);
+    data.Bind("budgetok",&budgetOk);
+    data.Bind("requiredjoints",&requiredJoints);
+    data.Bind("loadingpage",&library.loadingPage);
+    data.Bind("loadingpick",&library.loadingPick);
+    data.Bind("highlight",&library.highlight);
+    data.Bind("libpage",&library.page);
+    data.Bind("libpages",&library.pageCount);
     data.Bind("creating",&creating);
     data.Bind("basename",&base.name);
     data.Bind("basechest",&base.chest);
@@ -251,6 +269,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     source = runtime ? (hero ? "Hero WOLC v2" : "Classic WOLC v1") : hero ? "Hero Grid · Native authoring" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
              p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
     auto size = p.bodyCells();
+    budgetOk=size<=p.shellBudget() && p.equipmentStorage()<=kEquipmentBudget;
     count = std::to_string(size);
     if (size >= 1000) count.insert(count.size()-3, ",");
     percent = std::format("{:.2f}%", 100.f * size / p.shellBudget());
@@ -441,9 +460,11 @@ void StudioUI::Status(std::string message) {
 }
 void StudioUI::Rig(const RigIntegrityReport* r) {
     rigBusy=!r;
+    exportReady=r && r->IsValidForExport() && r->visible_voxels && budgetOk;
     rigWarning=r && (!r->IsRigValid() || !r->visible_voxels);
     rigStatus=rigBusy ? "Checking rig" : rigWarning ? "Check rig" : runtime ? "Bindings OK" : "Rig OK";
     if (r) {
+        requiredJoints=r->required_joints;
         joints=r->valid_joints;
         bridges=r->joint_bridge_count;
         orphans=r->orphan_voxel_count;

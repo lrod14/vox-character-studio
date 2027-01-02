@@ -30,6 +30,12 @@ public:
     void Initialize(Rml::Context& context, const std::string& file,
                     std::function<void(std::string)> dispatch);
     void Project(const StudioProject& project, std::string status);
+    struct Recent { std::string file,folder; };
+    std::vector<Recent> recent;
+    std::string parkedTitle, exportMessage;
+    bool home=false, exporting=false, exported=false;
+    bool Dialog() const { return home || exporting || settings; }
+    void RefreshDialog() { model.DirtyAllVariables(); }
     EquipmentLibrary library;
     void KitReady() { kitReady=true; model.DirtyVariable("kitready"); }
     bool creating=false, settings=false, hints=true, telemetry=false;
@@ -83,7 +89,8 @@ private:
     std::string spacing, brushWidth, baseSpacing, budget;
     std::string name, source, count, meters, units, percent = "0%", status;
     int joints{}, bridges{}, orphans{}, visibleCells{};
-    bool rigBusy=true, rigWarning=false, floating=false;
+    bool rigBusy=true, rigWarning=false, floating=false, exportReady=false, budgetOk=false;
+    int requiredJoints{};
     std::string bridgeZone, rigStatus="Checking rig";
     std::string poseFit;
     int undoCount{}, redoCount{};

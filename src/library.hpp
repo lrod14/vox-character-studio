@@ -14,13 +14,14 @@ struct LibraryPage {
     std::vector<LibraryCard> cards;
     std::vector<std::filesystem::path> paths;
     std::string summary;
-    int page=0;
+    int page=0, pageCount=1;
     static constexpr int size=160;
     std::array<std::vector<uint8_t>,4> pixels;
 };
 struct EquipmentLibrary : LibraryPage {
     std::string query,filterLabel,notice,title,dimensions,mount,orientation,fit,depthLabel;
-    int filter=-1,turns=0;
+    int filter=-1,turns=0,highlight=-1;
+    bool loadingPage=false,loadingPick=false;
     bool open=false,selected=false,importing=false;
 
     static StudioProject read(StudioCore& core,const std::filesystem::path& file) {
@@ -113,6 +114,7 @@ struct LibraryIndex : LibraryPage {
         for (auto& item:items) if ((filter<0 || int(item.slot)==filter) &&
             fold(item.name+" "+desktop::utf8(item.file.filename())).find(key)!=std::string::npos) matches.push_back(&item);
         int pages=std::max(1,(int(matches.size())+3)/4);
+        pageCount=pages;
         page=std::clamp(requested,0,pages-1);
         summary=std::format("{} found   /   {} skipped   /   {} of {}",matches.size(),skipped,page+1,pages);
         for (int i=4*page;i<std::min(int(matches.size()),4*page+4);++i) {

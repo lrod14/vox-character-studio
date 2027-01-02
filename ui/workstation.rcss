@@ -394,3 +394,68 @@ scrollbarvertical sliderbar:hover { background-color: #9cebdc; }
     .brushes .matnav button { height: 30dp; }
     .shapes button { height: 48dp; }
 }
+
+/* Project and delivery screens */
+.header .homebtn { color: #b5f1e7; background-color: #25363c; }
+.header .homebtn i { color: #a4edde; }
+.projects, .library { background-color: #10121628; }
+.projects .panel, .library .panel { background-color: #191d23fc; padding: 0 20dp 20dp; top: 9%; line-height: 20dp; }
+.projects .sheetleft { left: 3%; width: 264dp; }
+.projects .sheetright { right: 3%; width: 264dp; }
+.projects .name { margin: 6dp 0; line-height: 23dp; }
+.projects .set.primary { color: #112321; }
+.projects .set.primary span + i { margin: 0 0 0 8dp; }
+.projectaction { width: 100%; box-sizing: border-box; padding: 0 9dp; justify-content: flex-start; margin-bottom: 3dp; }
+.projects .warn { color: #ffc380; }
+.projects .format, .projects .recent { box-sizing: border-box; width: 100%; background-color: #242b33;
+    border-radius: 9dp; border: 1dp #ffffff14; margin-bottom: 10dp; padding: 11dp; }
+.projects .format b { color: #adeddf; }
+.format .muted { margin-top: 4dp; }
+.projects .recent { display: block; height: 72dp; text-align: left; }
+.recent .name { margin: 0 0 3dp; font-size: 15dp; }
+.recent .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: normal; }
+.projects .recent:hover { border-color: #85d9ca; background-color: #283d44; }
+.library .panel { top: 6%; padding: 15dp; }
+.library .shelf { width: 340dp; }
+.library .shelf button { padding: 0 9dp; }
+.library .pagebar { height: 31dp; }
+.library .pagebar button { height: 28dp; }
+.library .cardgrid { flex-wrap: wrap; justify-content: space-between; }
+.library .cardgrid .card { width: 49%; height: 161dp; flex-direction: column; border: 1dp #ffffff1c;
+    background-color: #242b33; padding: 7dp 5dp; border-radius: 9dp; }
+.library .cardgrid .card:hover { border-color: #82afa7; background-color: #33414a; }
+.library .cardgrid .card.chosen { border-color: #a3f3dd; background-color: #27464b; }
+.library .card img { width: 81dp; height: 81dp; background-color: transparent; }
+.library .caption { width: 100%; margin: 4dp 0 0; text-align: center; line-height: 18dp; }
+.library .caption .dim { margin: 0; }
+.library .caption .cardname { font-size: 14dp; color: #d9f1f4; }
+.library .caption div { font-size: 12dp; }
+.library .review button { padding: 0 10dp; }
+.library .review .alert { color: #ffcd92; margin-top: 8dp; }
+.library .review .muted { margin-top: 8dp; }
+.library .review .set { margin-top: 8dp; }
+@media (max-width: 1130dp) {
+    .header .homebtn i { display: none; }
+    .projects .sheetleft { left: 12dp; width: 236dp; }
+    .projects .sheetright { right: 12dp; width: 236dp; }
+    .library .shelf { left: 10dp; width: 289dp; }
+    .library .shelf button { padding: 0 6dp; font-size: 13dp; }
+    .library .shelf .naming input { width: 157dp; }
+    .library .review { right: 10dp; width: 224dp; }
+    .library .caption div { font-size: 11dp; }
+}
+@media (max-height: 790dp) {
+    .projects .panel, .library .panel { top: 4%; max-height: 86%; }
+    .projects .heading { height: 43dp; margin-bottom: 12dp; }
+    .projects .pair { height: 26dp; }
+    .projects .rule { margin: 10dp 0; }
+    .projects .set { margin-top: 8dp; }
+    .library .review { line-height: 18dp; }
+    .library .panel { box-shadow: 0 4dp 10dp #02061444; }
+    .library .review .rule { margin: 9dp 0; }
+    .library .review .muted { margin-top: 6dp; }
+    .library .cardgrid .card { height: 127dp; padding: 4dp; }
+    .library .card img { width: 62dp; height: 62dp; }
+    .library .shelf .row { margin-bottom: 2dp; }
+    .library .shelf .sources { margin-top: 8dp; }
+}
