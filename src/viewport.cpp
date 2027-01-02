@@ -111,6 +111,7 @@ class Viewport final : public WorkstationViewport {
     std::array<std::optional<CellVolume>,kStandardRigJointCount> boneBounds;
     struct PoseDisplay {
         std::vector<Vec3i> joints,sockets;
+        std::array<glm::vec4,4> contacts{}; // XZ center and half extents in floor units
         std::array<glm::vec4,kStandardRigJointCount> rigid{};
     };
     PoseDisplay primary,combat;
@@ -154,6 +155,7 @@ class Viewport final : public WorkstationViewport {
 
     void draw(GLuint id, const glm::mat4& transform) {
         glUseProgram(id);
+        glProgramUniform1i(id,glGetUniformLocation(id,"softStudio"),state.backdrop==StudioBackdrop::Soft);
         matrix(id,"viewProj",transform);
         glProgramUniform1i(id,glGetUniformLocation(id,"posed"),posed);
         if (posed) glProgramUniform4fv(id,glGetUniformLocation(id,"rigid[0]"),GLsizei(display().rigid.size()),glm::value_ptr(display().rigid[0]));
@@ -208,7 +210,7 @@ class Viewport final : public WorkstationViewport {
         glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_COLOR);
         glBindTextureUnit(1,glow);
         glUseProgram(bloom);
-        glUniform1f(glGetUniformLocation(bloom,"intensity"),state.matte_background ? .26f : 1.f);
+        glUniform1f(glGetUniformLocation(bloom,"intensity"),state.backdrop!=StudioBackdrop::Environment ? .26f : 1.f);
         glUniform2f(glGetUniformLocation(bloom,"resolution"),float(width),float(height));
         glDrawArrays(GL_TRIANGLES,0,3);
         glBindTextureUnit(1,0);
@@ -253,7 +255,7 @@ public:
     void SetCamera(const CameraOrbitState& c) override { orbit = c; updateCamera(); }
     void SetViewportState(const StudioViewportState& s) override {
         bool changed = (posed && s.pose!=state.pose) || s.environment != state.environment ||
-                       s.matte_background != state.matte_background ||
+                       s.backdrop != state.backdrop ||
                        s.lightYawDegrees != state.lightYawDegrees || s.lightLift != state.lightLift;
         state = s;
         if (changed) updateShadow();
@@ -369,6 +371,10 @@ public:
         if (posed) AddInspectionCaps(preview);
         // Walk and Combat share the same capped geometry. Cache both sets
         // of grounded transforms and markers until the next voxel upload.
+        // Each flat foot and toe can land independently. Keep only the
+        // lowest occupied slice of each binding, including fitted boots.
+        constexpr uint8_t soles[]={17,18,21,22};
+        std::array<std::optional<CellVolume>,4> footprints{};
         auto prepare=[&](PoseDisplay& out,const HeroPose& pose) {
             out.joints.clear();
             out.sockets.clear();
@@ -382,6 +388,15 @@ public:
                 out.joints.push_back(marker(i,{}));
                 auto& t=pose[i];
                 out.rigid[i]={t.cosine,t.sine,t.translation.y*nativeSize,t.translation.z*nativeSize};
+            }
+            out.contacts={};
+            for (size_t i=0;i<footprints.size();++i) {
+                if (!footprints[i]) continue;
+                auto [a,b]=*footprints[i];
+                auto t=out.rigid[soles[i]];
+                if (std::abs(a.y*cellSize+t.z)>.001f*cellSize) continue;
+                out.contacts[i]=glm::vec4((a.x+b.x)*.5f*cellSize,(a.z+b.z)*.5f*cellSize+t.w,
+                                         (b.x-a.x)*.5f*cellSize,(b.z-a.z)*.5f*cellSize)*(70.f/frameHeight);
             }
             for (auto& s:p.sockets) if (s.parent_bone_id<out.joints.size()) {
                 out.sockets.push_back(marker(s.parent_bone_id,s.local_voxel_offset));
@@ -413,6 +428,16 @@ public:
             if (posed && value.bone_id<lowest.size()) {
                 auto& bottom=lowest[value.bone_id];
                 if (!bottom || pos.y<bottom->y) bottom=pos;
+            }
+            auto sole=std::ranges::find(soles,value.bone_id);
+            if (!piece && sole!=std::end(soles)) {
+                auto& foot=footprints[sole-soles];
+                if (!foot || pos.y<foot->low.y) foot=CellVolume{pos,{pos.x+1,pos.y+1,pos.z+1}};
+                if (pos.y==foot->low.y) {
+                    auto& [a,b]=*foot;
+                    a.x=std::min(a.x,pos.x); a.z=std::min(a.z,pos.z);
+                    b.x=std::max(b.x,pos.x+1); b.z=std::max(b.z,pos.z+1);
+                }
             }
             visibleMaterials.set(value.material_id);
             if (EquipmentFit::pickable(p,value.material_id) && value.bone_id<boneBounds.size()) {
@@ -477,7 +502,8 @@ public:
     void updateShadow() {
         static const glm::vec3 keys[] = {{.65f,.92f,.80f},{-.55f,1.f,.65f},{.9f,.32f,.54f},
                                          {-.25f,1.f,.32f},{-.84f,.35f,.66f}};
-        light=glm::normalize(state.matte_background ? glm::vec3(.58f,.74f,.98f) : keys[int(state.environment)]);
+        light=glm::normalize(state.backdrop==StudioBackdrop::Soft ? glm::vec3(-.56f,1.15f,1.f) :
+                             state.backdrop==StudioBackdrop::Matte ? glm::vec3(.58f,.74f,.98f) : keys[int(state.environment)]);
         if (state.lightYawDegrees!=0 || state.lightLift!=0) {
             const float yaw=glm::atan(light.x,light.z)+glm::radians(state.lightYawDegrees);
             // Stay clear of the shadow camera's vertical up vector.
@@ -490,6 +516,8 @@ public:
         glm::mat4 lightProj = glm::ortho(-r,r,-r,r,.01f,6*r) *
                               glm::lookAt(center+light*(3*r),center,glm::vec3(0,1,0));
         matrix(surface,"lightProj",lightProj);
+        if (state.backdrop==StudioBackdrop::Soft)
+            matrix(sky,"floorProj",lightProj*glm::scale(glm::mat4(1),glm::vec3(frameHeight/70)));
         glBindFramebuffer(GL_FRAMEBUFFER,fbo);
         glViewport(0,0,shadowSize,shadowSize);
         glEnable(GL_DEPTH_TEST);
@@ -506,14 +534,18 @@ public:
         glDisable(GL_DEPTH_TEST);
         glBindVertexArray(vao);
         glUseProgram(sky);
-        glUniform1i(glGetUniformLocation(sky,"environment"),state.matte_background ? -1 : int(state.environment));
-        if (state.matte_background) {
+        const bool soft=state.backdrop==StudioBackdrop::Soft;
+        const bool studio=state.backdrop!=StudioBackdrop::Environment;
+        glBindTextureUnit(0,shadow);
+        glUniform1i(glGetUniformLocation(sky,"environment"),soft ? -2 : studio ? -1 : int(state.environment));
+        if (soft) glUniform4fv(glGetUniformLocation(sky,"contacts[0]"),4,glm::value_ptr(display().contacts[0]));
+        if (studio) {
             // Reconstruct floor rays in turntable cells for both camera projections.
             auto origin=eye*(70.f/frameHeight);
             glUniform3fv(glGetUniformLocation(sky,"origin"),1,glm::value_ptr(origin));
             glUniform2f(glGetUniformLocation(sky,"lens"),2.f/projection[1][1],orbit.orthographic ? 70.f/frameHeight : 0.f);
         }
-        glProgramUniform1i(surface,glGetUniformLocation(surface,"studio"),state.matte_background);
+        glProgramUniform1i(surface,glGetUniformLocation(surface,"studio"),studio);
         glProgramUniform1i(surface,glGetUniformLocation(surface,"environment"),int(state.environment));
         glUniform2f(glGetUniformLocation(sky,"resolution"),float(width),float(height));
         auto rotation = glm::transpose(glm::mat3(view));
@@ -521,7 +553,6 @@ public:
         glDrawArrays(GL_TRIANGLES,0,3);
         glEnable(GL_CULL_FACE);
         glEnable(GL_DEPTH_TEST);
-        glBindTextureUnit(0,shadow);
         glProgramUniform3fv(surface,glGetUniformLocation(surface,"eye"),1,glm::value_ptr(eye));
         glProgramUniform3fv(surface,glGetUniformLocation(surface,"key"),1,glm::value_ptr(light));
         glProgramUniform1i(surface,glGetUniformLocation(surface,"edges"),state.show_voxel_edges);

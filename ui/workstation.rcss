@@ -113,6 +113,8 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .mid { top: 50%; width: 10dp; }
 .last { top: 100%; }
 .measurement { background-color: #091221b0; border-radius: 6dp; padding: 5dp 8dp; position: absolute; right: 13dp; top: 50%; margin-top: -22dp; width: 78dp; text-align: right; }
+#scale.bright, #scale.bright .mark { background-color: #34455a99; }
+#scale.bright .measurement { background-color: #121c2bee; }
 .measurement b { font-size: 18dp; }
 .measurement div { color: #b4c9e2; font-size: 13dp; margin-top: 3dp; }
 .dock {
@@ -241,6 +243,7 @@ button:active { background-color: #3d5861; }
 .camera .chosen, .dock .chosen, .dock .chosen i { background-color: #afeadd; color: #122529; }
 .dock button { height: 34dp; padding: 0 10dp; }
 .dock button i { color: #a9bfd0; }
+.env6 { decorator: linear-gradient(135deg, #fff8ec, #c9cdd2); }
 .env5 { decorator: linear-gradient(135deg, #eeeeee, #58616d); }
 .quick { margin-top: 8dp; }
 .quick button { width: 36dp; height: 36dp; padding: 0; }

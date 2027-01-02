@@ -440,6 +440,7 @@
         <div class="muted">Environment</div>
         <div class="lights">
             <button id="studio-matte" class="slot" data-class-chosen="environment == 5" data-event-click="action('light5')"><div class="orb env5"/><span>Matte studio</span><div class="spring"/><i data-if="environment == 5">&#xE73E;</i></button>
+            <button id="studio-soft" class="slot" data-class-chosen="environment == 6" data-event-click="action('light6')"><div class="orb env6"/><span>Soft studio</span><div class="spring"/><i data-if="environment == 6">&#xE73E;</i></button>
             <button id="studio-starry" class="slot" data-class-chosen="environment == 0" data-event-click="action('light0')"><div class="orb env0"/><span>Starry Space</span><div class="spring"/><i data-if="environment == 0">&#xE73E;</i></button>
             <button class="slot" data-if="morelights || environment == 1" data-class-chosen="environment == 1" data-event-click="action('light1')"><div class="orb env1"/><span>Daylight</span><div class="spring"/><i data-if="environment == 1">&#xE73E;</i></button>
             <button class="slot" data-if="morelights || environment == 2" data-class-chosen="environment == 2" data-event-click="action('light2')"><div class="orb env2"/><span>Dungeon</span><div class="spring"/><i data-if="environment == 2">&#xE73E;</i></button>
@@ -457,7 +458,7 @@
     </div>
 
     </div>
-    <div id="scale">
+    <div id="scale" data-class-bright="environment == 6">
         <div class="mark first"/><div class="mark" style="top:10%"/><div class="mark" style="top:20%"/>
         <div class="mark" style="top:30%"/><div class="mark" style="top:40%"/><div class="mark mid"/>
         <div class="mark" style="top:60%"/><div class="mark" style="top:70%"/><div class="mark" style="top:80%"/>
