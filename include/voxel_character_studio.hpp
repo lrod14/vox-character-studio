@@ -449,6 +449,8 @@ public:
     const std::string& LastError() const { return last_error; }
 
 private:
+    struct FitCache;
+    std::shared_ptr<const FitCache> fitCache;
     mutable std::string last_error;
 };
 

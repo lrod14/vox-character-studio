@@ -346,6 +346,10 @@ void bodyFitTests(StudioCore& core) {
     hero.layers.push_back({"Carve",VoxelLayerKind::CustomSculpt});
     hero.layers.back().cuts={{3,227,3},{1,227,3}};
     check(!probe("Masked opening"),"Carved tunnel must pass");
+    hero.layers.back().visible=false;
+    check(probe("Hide tunnel")==1,"Visibility change must invalidate cached exterior air");
+    hero.layers.back().visible=true;
+    check(!probe("Restore tunnel"),"Restored cuts must vent the shell again");
     hero.layers.back().cuts={{3,227,3},{1,225,1}};
     check(probe("Diagonal gap")==1,"Diagonal contact cannot vent a sealed shell");
     hero.layers.back().visible=false;

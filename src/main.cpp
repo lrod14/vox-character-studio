@@ -1217,6 +1217,9 @@ class Workstation {
         auto start=Clock::now();
         refreshSculpt("Continuous seam stroke / Undo and redo verified");
         logFile<<"Refresh CPU us "<<elapsed(start)<<"\n";
+        indexed.clear();
+        sample(indexed,false);
+        if (reference!=indexed) throw std::runtime_error("Paint refresh changed indexed picks.");
 
         // Replay registered callbacks without moving the desktop pointer.
         auto move=glfwSetCursorPosCallback(window,nullptr);

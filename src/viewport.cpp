@@ -8,13 +8,18 @@
 #include <bit>
 #include <bitset>
 #include <fstream>
-#include <map>
+#include <unordered_map>
 #include <numeric>
 #include <stdexcept>
 
 namespace wol::studio {
 namespace {
 constexpr int shadowSize = 1024;
+struct BrickHash {
+    size_t operator()(Vec3i c) const noexcept {
+        return uint32_t(c.x)*73856093u ^ uint32_t(c.y)*19349663u ^ uint32_t(c.z)*83492791u;
+    }
+};
 struct Brick {
     glm::ivec4 base;
     uint32_t cell[512]{};
@@ -382,12 +387,12 @@ public:
         };
         bodyHeight=p.height_voxels*p.voxelMeters();
         frameHeight=preview.framing_height_m;
-        std::map<Vec3i, int> index;
+        std::unordered_map<Vec3i, int, BrickHash> index;
         std::vector<Brick> bricks;
         size_t occupied = 0;
         auto write = [&](int x, int y, int z, uint32_t material) {
             Vec3i c{x>>3,y>>3,z>>3};
-            auto [it,added] = index.emplace(c,int(bricks.size()));
+            auto [it,added] = index.try_emplace(c,int(bricks.size()));
             if (added) {
                 auto& b = bricks.emplace_back();
                 b.base = {8*c.x,8*c.y,8*c.z,0};
@@ -396,7 +401,8 @@ public:
             if (!dst) ++occupied;
             dst = material;
         };
-        visibleCells.clear();
+        std::vector<Vec3i> pickable;
+        if (tier==LodTier::Lod0_2_5cm) pickable.reserve(visibleCells.size());
         visibleMaterials.reset();
         // Both inspected poses keep feet flat. Collect each binding's lowest
         // cell during upload so grounding doesn't rescan the entire grid twice.
@@ -415,20 +421,25 @@ public:
                 b={std::max(b.x,pos.x+1),std::max(b.y,pos.y+1),std::max(b.z,pos.z+1)};
             }
             if (tier==LodTier::Lod0_2_5cm && EquipmentFit::pickable(p,value.material_id))
-                visibleCells.push_back(pos);
+                pickable.push_back(pos);
             // Reserve two GPU-only flags for the turntable and selection tint.
             bool selected=tier==LodTier::Lod0_2_5cm && p.selection.contains(pos) && EquipmentFit::pickable(p,value.material_id);
             write(pos.x,pos.y,pos.z,(std::bit_cast<uint32_t>(value)&0x3fffffffu)|(selected ? 0x40000000u : 0u));
+        }
+        // Paint and selection often leave the pick tree unchanged. Compare the
+        // full ordered positions so equal-depth hits retain their tie breaks.
+        if (pickable!=visibleCells) {
+            visibleCells=std::move(pickable);
+            nodes.clear();
+            order.resize(visibleCells.size());
+            std::iota(order.begin(),order.end(),size_t{});
+            if (!order.empty()) partitionCells(0,order.size());
         }
         LodPreview support{cellSize,frameHeight,{}};
         if (posed) for (uint8_t i=0;i<lowest.size();++i)
             if (lowest[i]) support.cells.emplace(*lowest[i],preview.cells.at(*lowest[i]));
         prepare(primary,posed ? InspectHeroPose(support,ViewportPose::Walk) : HeroPose{});
         if (posed) prepare(combat,InspectHeroPose(support,ViewportPose::Combat));
-        nodes.clear();
-        order.resize(visibleCells.size());
-        std::iota(order.begin(),order.end(),size_t{});
-        if (!order.empty()) partitionCells(0,order.size());
         // Stepped, three-course turntable. Its display scale follows framing.
         for (int y=-3; y<0; ++y)
             for (int x=-27; x<27; ++x)
