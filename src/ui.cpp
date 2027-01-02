@@ -130,6 +130,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("percent", &percent);
     data.Bind("sockets", &sockets);
     data.Bind("materials", &materials);
+    data.Bind("viewing",&viewing);
+    data.Bind("statsopen",&statsOpen);
+    data.Bind("morelights",&moreLights);
     data.Bind("swatches", &swatches);
     data.Bind("ortho",&ortho);
     data.Bind("volume",&volume);
@@ -308,15 +311,29 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     units = std::to_string(p.height_voxels);
     sockets = int(p.sockets.size());
     materials = int(p.material_lut.size());
+    // Greedy farthest-point sampling keeps large palettes useful even when
+    // adjacent entries are near-identical shades of the same surface.
+    featured.clear();
     swatches.clear();
-    for (auto& m : p.material_lut) {
-        if (swatches.size() >= 6) break;
-        auto rgb = m.albedo_rgb;
-        auto channel = [](float c) { return int(std::round(255 * std::clamp(c,0.f,1.f))); };
-        swatches.push_back(std::format("#{:02x}{:02x}{:02x}",channel(rgb[0]),channel(rgb[1]),channel(rgb[2])));
+    std::vector<float> distance(materials,4.f);
+    for (int i=0;i<std::min(materials,10);++i) {
+        auto pick=std::max_element(distance.begin(),distance.end());
+        if (*pick<0) break;
+        int index=int(pick-distance.begin());
+        featured.push_back(index);
+        auto rgb=p.material_lut[index].albedo_rgb;
+        auto byte=[](float c) { return int(std::round(255*std::clamp(c,0.f,1.f))); };
+        swatches.push_back(std::format("#{:02x}{:02x}{:02x}",byte(rgb[0]),byte(rgb[1]),byte(rgb[2])));
+        *pick=-1;
+        for (int j=0;j<materials;++j) {
+            float d=0;
+            for (int c=0;c<3;++c) {
+                float delta=rgb[c]-p.material_lut[j].albedo_rgb[c];
+                d+=delta*delta;
+            }
+            distance[j]=std::min(distance[j],d);
+        }
     }
-    // Keep bound chip indices valid across draft-to-Hero palette changes.
-    swatches.resize(6,"#000000");
     status = std::move(message);
     model.DirtyAllVariables();
 }
@@ -359,7 +376,8 @@ void StudioUI::SyncColor(const VoxelMaterialDef& m,bool fromPicker) {
     sample=hexText=swatch(m);
     hexError.clear();
     paletteColors.at(materialIndex-pageStart)=sample;
-    if (materialIndex<int(swatches.size())) swatches[materialIndex]=sample;
+    for (size_t i=0;i<featured.size();++i)
+        if (featured[i]==materialIndex) swatches[i]=sample;
 }
 
 bool StudioUI::BeginPicker(Rml::Element* target,float x,float y) {

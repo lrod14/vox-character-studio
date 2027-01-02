@@ -42,6 +42,8 @@ public:
     std::string preferenceNotice;
     HeroBase base, proportions;
     int baseView=0;
+    bool viewing=false,statsOpen=false,moreLights=false;
+    std::vector<int> featured;
     bool colorOpen=true,stackOpen=true, cameraOpen=true;
     int baseCells=0;
     std::string baseNotice;

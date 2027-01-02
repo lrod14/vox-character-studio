@@ -877,7 +877,18 @@ class Workstation {
     }
 
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
+        if (action=="viewonly" && !ui.Dialog() && !ui.creating && !ui.library.open) {
+            leaveFocus();
+            ui.viewing=!ui.viewing;
+            return ui.RefreshDialog();
+        }
+        if (ui.viewing && action!="spin") return;
         if (ui.creating) return bodyAction(action);
+        if (action=="stats" || action=="environments") {
+            auto& open=action=="stats" ? ui.statsOpen : ui.moreLights;
+            open=!open;
+            return ui.RefreshDialog();
+        }
         if (action=="foldcolor" || action=="foldstack" || action=="foldcamera") {
             bool& open=action=="foldcolor" ? ui.colorOpen : action=="foldstack" ? ui.stackOpen : ui.cameraOpen;
             open=!open;
@@ -989,6 +1000,21 @@ class Workstation {
         }
         if (action=="applyhex") {
             if (ui.ApplyHex()) updateSliders(true);
+            return;
+        }
+        if (action.starts_with("featured")) {
+            auto index=std::stoul(action.substr(8));
+            if (index<ui.featured.size()) {
+                selectMaterial(ui.featured[index]);
+                ui.colorOpen=true;
+                dispatch("materials");
+            }
+            return;
+        }
+        if (action=="portrait" || action=="paintbody") {
+            dispatch("sculpt");
+            dispatch(action=="portrait" ? "tool0" : "tool2");
+            if (action=="portrait") dispatch("face");
             return;
         }
         if (action.starts_with("choosemat")) {
@@ -1783,17 +1809,57 @@ class Workstation {
             ui.History(history,parked && parked->history.Dirty(),author && author->history.Dirty());
             context->Update();
         };
+        if (option.starts_with(L"--ui-view")) {
+            auto key=glfwSetKeyCallback(window,nullptr);
+            glfwSetKeyCallback(window,key);
+            auto press=[&](int code) {key(window,code,0,GLFW_PRESS,0); key(window,code,0,GLFW_RELEASE,0);};
+            click("featured-1","featured1");
+            if (materialIndex!=ui.featured[1] || controls.panel!=2) throw std::runtime_error("Palette routing failed");
+            context->GetDocument(0)->GetElementById("swatchname")->Focus();
+            press(GLFW_KEY_F10);
+            if (!pending.empty()) throw std::runtime_error("View shortcut during typing");
+            click("character-tab","details");
+            click("portrait","portrait");
+            if (controls.panel!=3 || controls.focus!=2) throw std::runtime_error("Portrait route failed");
+            click("add-layer","stacknew");
+            auto edits=history.UndoCount();
+            auto distance=camera.distance_m;
+            press(GLFW_KEY_F10);
+            if (pending!="viewonly") throw std::runtime_error("F10 shortcut failed");
+            dispatch(std::exchange(pending,{}));
+            context->Update();
+            press(GLFW_KEY_ESCAPE);
+            if (!ui.viewing || pending!="viewonly") throw std::runtime_error("Escape shortcut failed");
+            dispatch(std::exchange(pending,{}));
+            context->Update();
+            click("view-toggle","viewonly");
+            click("restore","viewonly");
+            if (ui.viewing || !history.Dirty() || history.UndoCount()!=edits || camera.distance_m!=distance)
+                throw std::runtime_error("View failed to preserve workspace");
+            click("preferences","settings");
+            press(GLFW_KEY_F10);
+            if (!pending.empty() || ui.viewing || !ui.settings) throw std::runtime_error("View shortcut inside Settings");
+            click("done","settings");
+            click("undo-action","undo");
+            if (history.UndoCount()!=edits-1) throw std::runtime_error("Undo lost after viewing");
+            click("character-tab","details");
+            click("studio-starry","light0");
+            click("studio-matte","light5");
+            click("stats-toggle","stats");
+            logFile<<"View round trip, palette, portrait, typing, history and lighting passed."<<std::endl;
+        }
         click("sculpt-tab","sculpt");
         click("paint-tool","tool2");
         click("mirror-toggle","mirror");
         if (!controls.layersOpen || !controls.mirror || controls.tool!=2)
             throw std::runtime_error("Sculpt routing failed");
         click("preferences","settings");
-        bool previous=ui.telemetry;
+        bool previous=ui.telemetry, dirtyBefore=history.Dirty();
         click("timing","prefstats");
-        if (preference(L"Telemetry",previous)==previous || history.Dirty())
+        if (preference(L"Telemetry",previous)==previous || history.Dirty()!=dirtyBefore)
             throw std::runtime_error("Preference persistence failed");
         click("timing","prefstats");
+        if (preference(L"Telemetry",!previous)!=previous || history.Dirty()!=dirtyBefore) throw std::runtime_error("Settings restoration failed");
         click("done","settings");
         if (option.starts_with(L"--ui-close") || option.starts_with(L"--ui-materials") || option.starts_with(L"--ui-layers")) {
             click("width-5","size5");
@@ -2178,6 +2244,12 @@ class Workstation {
             if (action == GLFW_PRESS && !a.context->IsMouseInteracting()) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
+            if (a.ui.viewing) {
+                a.dragging=button==GLFW_MOUSE_BUTTON_LEFT;
+                a.panning=button==GLFW_MOUSE_BUTTON_RIGHT;
+                if ((a.dragging || a.panning) && a.controls.spin) a.dispatch("spin");
+                return;
+            }
             if (button==GLFW_MOUSE_BUTTON_RIGHT && (mods&GLFW_MOD_SHIFT) && !a.dragging) {
                 a.movingLight=true;
                 return;
@@ -2249,6 +2321,12 @@ class Workstation {
         glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
             auto context=app(w).context;
             auto focus=context->GetFocusElement();
+            auto& studio=app(w);
+            if (studio.ui.viewing) {
+                if (action==GLFW_PRESS && (key==GLFW_KEY_ESCAPE || key==GLFW_KEY_F10)) studio.pending="viewonly";
+                if (action==GLFW_PRESS && key==GLFW_KEY_F12) studio.screenshot=true;
+                return;
+            }
             bool dialog=app(w).ui.Dialog() && !app(w).ui.creating;
             if (dialog && key==GLFW_KEY_ESCAPE && action==GLFW_PRESS) {
                 app(w).pending=app(w).ui.settings ? "settings" : "back";
@@ -2309,6 +2387,8 @@ class Workstation {
             }
             if (action != GLFW_PRESS) return;
             auto& a = app(w);
+            if (key==GLFW_KEY_F10 && !mods && !a.path && !a.dragging && !a.panning && !a.movingLight &&
+                glfwGetMouseButton(w,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS && a.pending.empty()) a.pending="viewonly";
             if (key==GLFW_KEY_ESCAPE) a.path.reset();
             if (mods & GLFW_MOD_CONTROL) {
                 if (key == GLFW_KEY_Z) a.pending = (mods&GLFW_MOD_SHIFT) ? "redo" : "undo";
@@ -2334,7 +2414,7 @@ class Workstation {
             }
         });
         glfwSetDropCallback(window, [](GLFWwindow* w, int count, const char** paths) {
-            if (count > 0 && !app(w).ui.Dialog() && !app(w).ui.creating && !app(w).ui.library.open) app(w).dropped = fs::u8path(paths[0]);
+            if (count > 0 && !app(w).ui.viewing && !app(w).ui.Dialog() && !app(w).ui.creating && !app(w).ui.library.open) app(w).dropped = fs::u8path(paths[0]);
         });
     }
 
@@ -2347,7 +2427,7 @@ class Workstation {
 
     void processDrop() {
         if (dropped.empty()) return;
-        if ((inspecting() && !project.runtimePreview) || ui.Dialog() || ui.creating || ui.library.open) dropped.clear();
+        if (ui.viewing || (inspecting() && !project.runtimePreview) || ui.Dialog() || ui.creating || ui.library.open) dropped.clear();
         if (!dropped.empty()) openPath(std::exchange(dropped,{}));
     }
 
@@ -2475,7 +2555,7 @@ public:
         }
     }
 
-    void run(StudioRenderer& renderer, const fs::path& capture, const fs::path& input) {
+    void run(StudioRenderer& renderer, const fs::path& capture, const fs::path& input, const std::wstring& captureView) {
         thumbnails=&renderer;
         renderer.library=&ui.library;
         captureMode = !capture.empty();
@@ -2756,6 +2836,18 @@ public:
             } else if (!input.empty() && input!=L"--hero") openPath(input);
         }
         int width = 0, height = 0, frames = 0;
+        if (captureMode && !captureView.empty()) {
+            logFile<<"Project "<<project.asset_name<<" / body "<<project.bodyCells()<<" / gear "<<project.equipmentStorage()
+                   <<" / materials "<<project.material_lut.size()<<std::endl;
+            if (captureView.starts_with(L"face")) dispatch("face");
+            if (captureView.starts_with(L"details")) dispatch("stats");
+            if (captureView.find(L"starry")!=std::wstring::npos) dispatch("light0");
+            if (captureView.starts_with(L"walk") || captureView.starts_with(L"combat") || captureView.starts_with(L"neutral")) {
+                dispatch("rig");
+                dispatch(captureView.starts_with(L"walk") ? "pose2" : captureView.starts_with(L"combat") ? "pose4" : "pose0");
+            }
+            if (captureView.find(L"clean")!=std::wstring::npos) dispatch("viewonly");
+        }
         float dp = 1;
         double previous = glfwGetTime(), start = previous;
         bool warmed = false;
@@ -2812,6 +2904,11 @@ public:
             state.show_bounds=controls.rigOpen && !controls.pose && controls.bounds;
             state.volume.reset();
             if (author && showVolume) state.volume=core.PieceVolume(Slot(controls.slot),controls.equipmentSide);
+            if (ui.viewing) {
+                state.show_scale_ruler=state.show_voxel_edges=state.show_rig_joints=false;
+                state.show_sockets=state.show_bones=state.show_bounds=false;
+                state.volume.reset();
+            }
             if (candidate) {
                 state.show_sockets=true;
                 state.show_scale_ruler=state.show_rig_joints=state.show_bones=state.show_bounds=false;
@@ -2842,7 +2939,7 @@ public:
                 dispatch("guide");
             }
             std::optional<CellHit> hit;
-            if (!ui.Dialog() && !ui.creating && !ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !movingLight && !context->IsMouseInteracting() &&
+            if (!ui.viewing && !ui.Dialog() && !ui.creating && !ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !movingLight && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             if (input==L"--craft2-limits" && !capture.empty()) {
                 hit=viewport->PickCell(.5f,.5f);
@@ -2857,7 +2954,7 @@ public:
             } else if (hit) {
                 if (hit!=hover) previewStroke({&*hit,1});
                 hover=hit;
-            } else if (!ui.creating && !ui.library.open && !controls.lod && marker) {
+            } else if (!ui.viewing && !ui.creating && !ui.library.open && !controls.lod && marker) {
                 SculptBrushState warning;
                 warning.active_tool=SculptTool::SubtractChisel;
                 viewport->SetBrushPreview(warning,{*marker});
@@ -2932,7 +3029,7 @@ public:
     }
 };
 
-void launch(const fs::path& root, const fs::path& capture, const fs::path& input) {
+void launch(const fs::path& root, const fs::path& capture, const fs::path& input, const std::wstring& captureView) {
     if (!glfwInit()) throw std::runtime_error("Could not initialize GLFW.");
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,4);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,6);
@@ -2943,6 +3040,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
+    if (!capture.empty() && captureView.ends_with(L"-small")) { width=960; height=620; }
     if (!capture.empty() && (input.wstring().starts_with(L"--ui-") || input.wstring().starts_with(L"--library")) && input.wstring().ends_with(L"-small")) { width=960; height=620; }
     auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - v0.8",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
@@ -2967,7 +3065,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
         auto* context = Rml::CreateContext("studio",{width,height});
         if (!context) throw std::runtime_error("Could not create studio UI context.");
         Workstation host(window,context,root);
-        host.run(renderer,capture,input);
+        host.run(renderer,capture,input,captureView);
         Rml::Shutdown();
     }
     glfwDestroyWindow(window);
@@ -2979,15 +3077,17 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) {
     int argc;
     auto args = CommandLineToArgvW(GetCommandLineW(),&argc);
     fs::path root = fs::absolute(args[0]).parent_path(), capture, input;
+    std::wstring captureView;
     for (int i=1; i<argc; ++i) {
         if (!wcscmp(args[i],L"--capture") && i+1<argc) capture = args[++i];
+        else if (!wcscmp(args[i],L"--capture-view") && i+1<argc) captureView=args[++i];
         else input = args[i];
     }
     LocalFree(args);
     CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     if (!capture.empty()) logFile.open(capture.wstring()+L".log");
     try {
-        launch(root,capture,input);
+        launch(root,capture,input,captureView);
         CoUninitialize();
         return 0;
     } catch (const std::exception& e) {

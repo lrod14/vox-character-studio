@@ -550,3 +550,27 @@ scrollbarvertical sliderbar { background-color: #8d9caa; }
     .footer { bottom: 2dp; padding: 3dp 8dp; }
     .dock { bottom: 24dp; height: 38dp; }
 }
+
+.creator { margin-top: 14dp; }
+.route { width: 100%; box-sizing: border-box; height: 38dp; padding: 0 10dp; margin: 5dp 0; background-color: #252d36; border: 1dp #ffffff12; }
+.route i { color: #9cdccc; }
+.route:hover { background-color: #33434a; border-color: #89c4ba; }
+.route.allcolors, .route.stats { padding: 0 3dp; background-color: transparent; border-color: transparent; height: 29dp; }
+.route.allcolors span { color: #97e1d4; }
+.route.stats { color: #afc3d0; font-weight: normal; }
+.route.stats:hover, .route.allcolors:hover { background-color: #2d3b43; color: white; }
+.featured { flex-wrap: wrap; }
+.featured button { width: 20%; height: 37dp; padding: 0; }
+.featured button div { width: 82%; height: 29dp; border-radius: 6dp; border: 1dp #ffffff35; }
+.featured button:hover div { border-color: white; }
+.camera { width: 448dp; margin-left: -224dp; }
+#view-toggle { color: #abeddf; }
+#restore { position: absolute; top: 16dp; right: 18dp; background-color: #161d25ce; border: 1dp #ffffff36; color: #e0eeee; }
+#restore:hover { background-color: #324851; }
+@media (max-height: 795dp) {
+    .creator { margin-top: 7dp; }
+    .creator .route { height: 32dp; margin: 3dp 0; }
+    .creator .allcolors { height: 25dp; }
+    .featured button { height: 32dp; }
+    .featured button div { height: 25dp; }
+}

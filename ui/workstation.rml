@@ -4,7 +4,7 @@
     <link type="text/rcss" href="workstation.rcss"/>
 </head>
 <body data-model="studio">
-    <div data-if="!browsing &amp;&amp; !creating &amp;&amp; !settings &amp;&amp; !home &amp;&amp; !exporting" class="desktop">
+    <div data-if="!viewing &amp;&amp; !browsing &amp;&amp; !creating &amp;&amp; !settings &amp;&amp; !home &amp;&amp; !exporting" class="desktop">
     <div class="header row">
         <div class="logo"><div class="top"/><div class="left"/><div class="right"/></div>
         <button id="home-tab" class="homebtn" data-event-click="action('home')"><i>&#xE80F;</i><span>Project</span></button>
@@ -170,21 +170,32 @@
             </div>
         </div>
         </div>
-        <div data-if="panel == 1 || (readonly &amp;&amp; !rigopen)">
+        <div data-if="!rigopen &amp;&amp; (panel == 1 || readonly)">
         <div class="name" data-if="!readonly">{{title}}</div>
         <div class="row naming" data-if="craft &amp;&amp; !readonly">
             <input id="assetname" type="text" maxlength="64" data-value="assettext"/>
             <button data-event-click="action('assetname')"><span>Rename</span></button>
         </div>
         <div class="muted">{{source}}</div>
+        <div class="creator" data-if="!craft &amp;&amp; !readonly">
+            <button id="portrait" class="route" data-event-click="action('portrait')"><i>&#xE77B;</i><span>Sculpt face</span><div class="spring"/><span>&#x203A;</span></button>
+            <button class="route" data-event-click="action('paintbody')"><i>&#xE790;</i><span>Paint voxels</span><div class="spring"/><span>&#x203A;</span></button>
+            <button class="route" data-event-click="action('assembly')"><i>&#xE7B8;</i><span>Edit equipment</span><div class="spring"/><span>&#x203A;</span></button>
+            <div class="rule"/>
+            <button class="route allcolors" data-event-click="action('materials')"><b>Materials</b><div class="spring"/><span>All {{materials}} &#x203A;</span></button>
+            <div class="featured row">
+                <button data-for="color : swatches" data-attr-id="'featured-' + it_index" data-event-click="action('featured',it_index)"><div data-style-background-color="color"/></button>
+            </div>
+        </div>
+        <div class="rule"/>
             <div data-if="!craft &amp;&amp; (!readonly || runtime)">
                 <button class="set" id="new-body" data-event-click="action('new')"><i>&#xE710;</i><span>New Hero project</span></button>
-                <div class="muted bodyhint">Preview chest, waist and hip proportions</div>
                 <button class="set" data-if="!hero" data-event-click="action('newclassic')"><span>New Classic</span></button>
                 <button class="set" data-if="!hero &amp;&amp; !readonly" data-event-click="action('import')"><span>Import .vox</span></button>
                 <button class="set" id="switch-grid" data-event-click="action('grid')"><span>{{hero ? 'Switch to Classic' : 'Switch to Hero'}}</span></button>
             </div>
-        <div class="rule"/>
+        <button class="route stats" id="stats-toggle" data-if="!readonly &amp;&amp; !craft" data-event-click="action('stats')"><span>Model details</span><div class="spring"/><b>{{statsopen ? '-' : '+'}}</b></button>
+        <div data-if="statsopen || readonly || craft">
         <div class="pair row"><span>Height</span><b>{{meters}}</b></div>
         <div class="pair row"><span>LOD 0 voxel</span><b>{{basespacing}}</b></div>
         <div class="pair row" data-if="hero"><span>Height in voxels</span><b>{{units}}</b></div>
@@ -195,11 +206,7 @@
         <div class="track budget" data-if="hero &amp;&amp; !craft"><div class="fill" data-style-width="gearpercent"/></div>
         <div class="pair row"><span data-if="!craft">Body</span><span data-if="craft">Piece</span><div class="row"><b>{{count}}</b><span class="dim"> / {{budget}}</span></div></div>
         <div class="track budget"><div class="fill" data-style-width="percent"/></div>
-        <div class="rule"/>
-        <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
-        <div class="row palette">
-            <div class="chip" data-for="swatch : swatches" data-if="it_index &lt; materials" data-style-background-color="swatch"><span/></div>
-            <span class="dim" data-if="materials > 6">+{{materials - 6}}</span>
+            <div class="pair row" data-if="readonly || craft"><span>Materials</span><b>{{materials}}</b></div>
         </div>
         </div>
         <div data-if="!readonly">
@@ -432,12 +439,13 @@
         </div>
         <div class="muted">Environment</div>
         <div class="lights">
-            <button class="slot" data-class-chosen="environment == 5" data-event-click="action('light5')"><div class="orb env5"/><span>Matte studio</span><div class="spring"/><i data-if="environment == 5">&#xE73E;</i></button>
-            <button class="slot" data-class-chosen="environment == 0" data-event-click="action('light0')"><div class="orb env0"/><span>Starry Space</span><div class="spring"/><i data-if="environment == 0">&#xE73E;</i></button>
-            <button class="slot" data-class-chosen="environment == 1" data-event-click="action('light1')"><div class="orb env1"/><span>Daylight</span><div class="spring"/><i data-if="environment == 1">&#xE73E;</i></button>
-            <button class="slot" data-class-chosen="environment == 2" data-event-click="action('light2')"><div class="orb env2"/><span>Dungeon</span><div class="spring"/><i data-if="environment == 2">&#xE73E;</i></button>
-            <button class="slot" data-class-chosen="environment == 3" data-event-click="action('light3')"><div class="orb env3"/><span>Underwater</span><div class="spring"/><i data-if="environment == 3">&#xE73E;</i></button>
-            <button class="slot" data-class-chosen="environment == 4" data-event-click="action('light4')"><div class="orb env4"/><span>Biolume</span><div class="spring"/><i data-if="environment == 4">&#xE73E;</i></button>
+            <button id="studio-matte" class="slot" data-class-chosen="environment == 5" data-event-click="action('light5')"><div class="orb env5"/><span>Matte studio</span><div class="spring"/><i data-if="environment == 5">&#xE73E;</i></button>
+            <button id="studio-starry" class="slot" data-class-chosen="environment == 0" data-event-click="action('light0')"><div class="orb env0"/><span>Starry Space</span><div class="spring"/><i data-if="environment == 0">&#xE73E;</i></button>
+            <button class="slot" data-if="morelights || environment == 1" data-class-chosen="environment == 1" data-event-click="action('light1')"><div class="orb env1"/><span>Daylight</span><div class="spring"/><i data-if="environment == 1">&#xE73E;</i></button>
+            <button class="slot" data-if="morelights || environment == 2" data-class-chosen="environment == 2" data-event-click="action('light2')"><div class="orb env2"/><span>Dungeon</span><div class="spring"/><i data-if="environment == 2">&#xE73E;</i></button>
+            <button class="slot" data-if="morelights || environment == 3" data-class-chosen="environment == 3" data-event-click="action('light3')"><div class="orb env3"/><span>Underwater</span><div class="spring"/><i data-if="environment == 3">&#xE73E;</i></button>
+            <button class="slot" data-if="morelights || environment == 4" data-class-chosen="environment == 4" data-event-click="action('light4')"><div class="orb env4"/><span>Biolume</span><div class="spring"/><i data-if="environment == 4">&#xE73E;</i></button>
+            <button class="route stats" data-event-click="action('environments')"><span>{{morelights ? 'Fewer environments' : 'More environments'}}</span><div class="spring"/><b>{{morelights ? '-' : '+'}}</b></button>
         </div>
         <div class="rule"/>
         <button class="switch" data-class-on="spin" data-event-click="action('spin')">
@@ -460,6 +468,7 @@
     <div class="camera row" data-class-folded="!cameraopen">
         <button id="camera-fold" data-event-click="action('foldcamera')"><i>&#xE722;</i><span data-if="!cameraopen">Views +</span><span data-if="cameraopen">&#x2212;</span></button>
         <div class="row" data-if="cameraopen">
+            <button id="view-toggle" data-event-click="action('viewonly')"><span>Hide UI &#183; F10</span></button>
             <button data-class-chosen="focus == 0" data-event-click="action('body')"><span>Full body</span></button>
             <button data-class-chosen="focus == 1" data-event-click="action('torso')"><span>Torso</span></button>
             <button data-class-chosen="focus == 2" id="face-view" data-event-click="action('face')"><span>Face</span></button>
@@ -481,6 +490,7 @@
         <div>LOD {{lod}} &#183; {{spacing}}</div><div data-if="telemetry" class="vr"/><div data-if="telemetry">{{framestats}}</div>
     </div>
     </div>
+    <button id="restore" data-if="viewing" data-event-click="action('viewonly')"><i>&#xE72B;</i><span>Return to Studio &#183; Esc</span></button>
     <div class="browser projects" data-if="home &amp;&amp; !creating">
         <div class="panel sheetleft">
             <div class="heading row"><i>&#xE80F;</i><span>Project home</span></div>
