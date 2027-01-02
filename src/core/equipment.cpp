@@ -24,13 +24,14 @@ NamedSocket anchor(const StudioProject& p,Slot slot,bool right=false) {
 }
 
 uint8_t binding(Slot slot,Vec3i c) {
+    if (slot==Slot::Chest && c.y<165) return 1;
     if (slot==Slot::Arms) return c.x<0 ? 12 : 8;
     if (slot==Slot::Legs) return c.x<0 ? 20 : 16;
     return kSlots.at(size_t(slot)).bone;
 }
 
 Vec3i translate(Vec3i pos,uint8_t bone,Slot slot,const StudioProject& from,const StudioProject& to) {
-    bool right=slot==Slot::Arms && bone==12;
+    bool right=slot==Slot::Arms && (bone==12 || bone==13);
     auto a=anchor(from,slot,right).local_voxel_offset;
     auto b=anchor(to,slot,right).local_voxel_offset;
     return {pos.x+b.x-a.x,pos.y+b.y-a.y,pos.z+b.z-a.z};
@@ -280,7 +281,8 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
     auto maskPosition=[&](Vec3i c) {
         auto bone=binding(slot,c);
         auto dst=translate(c,bone,slot,piece,hero);
-        require(StudioCore::PieceCell(slot,dst,bone),"Mask crosses the center or slot boundary.");
+        require(StudioCore::PieceCell(slot,dst,slot==Slot::Chest ? binding(slot,dst) : bone),
+                "Mask crosses the center or slot boundary.");
         return dst;
     };
     for (auto c:piece.selection) maskPosition(c);
@@ -298,7 +300,10 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
             if (!v.material_id) continue;
             require(v.material_id<=32 && seen[v.material_id],"Unknown piece material.");
             auto [x,y,z]=b.brick_coord;
-            auto pos=translate({8*x+i%8,8*y+i/8%8,8*z+i/64},v.bone_id,slot,piece,hero);
+            Vec3i source{8*x+i%8,8*y+i/8%8,8*z+i/64};
+            auto pos=translate(source,v.bone_id,slot,piece,hero);
+            if (slot==Slot::Legs && v.bone_id==1)
+                require((source.x<0)==(pos.x<0),"Belt crosses the paired placement center.");
             require(StudioCore::PieceCell(slot,pos,v.bone_id),"Outside equipment bounds or wrong rigid bone.");
             if (sculpt) require(++stored<=kEquipmentBudget,"Piece exceeds equipment capacity.");
             if (!layer.visible) continue;
@@ -441,14 +446,23 @@ Slot StudioCore::PieceSlot(const StudioProject& p) {
 }
 
 CellVolume StudioCore::PieceVolume(Slot slot,int side) {
-    if (slot==Slot::Chest) return {{-72,165,-80},{72,271,81}};
+    if (slot==Slot::Chest) return {{-72,154,-80},{72,271,81}};
     if (slot!=Slot::Arms && slot!=Slot::Legs) side=0;
     return {{side>0 ? 0 : -200,0,-160},{side<0 ? 0 : 200,400,161}};
 }
 
 bool StudioCore::PieceCell(Slot slot,Vec3i pos,uint8_t bone) {
     if (!PieceVolume(slot).contains(pos)) return false;
-    return bone==binding(slot,pos);
+    if (slot==Slot::Chest) {
+        // Existing plates use the chest mount throughout their original volume.
+        if (bone==4) return pos.y>=165;
+        return bone==(pos.y<172 ? 1 : pos.y<195 ? 2 : pos.y<215 ? 3 : 4);
+    }
+    // Explicit cell IDs opt in. Generated and imported pieces keep their defaults.
+    auto primary=binding(slot,pos);
+    if (slot==Slot::Arms) return bone==primary || bone==primary+1;
+    if (slot==Slot::Legs) return bone==1 || (bone>=primary-1 && bone<=primary+1);
+    return bone==primary;
 }
 
 StudioProject StudioCore::ImportPieceVox(const StudioProject& hero,Slot slot,const std::string& file,int yawTurns) {
@@ -722,16 +736,17 @@ bool StudioCore::MovePiece(StudioProject& piece,Vec3i delta,int side,bool reset,
             next.sockets={anchor(*alignTo,slot)};
             if (slot==Slot::Arms) next.sockets.push_back(anchor(*alignTo,slot,true));
         }
-        auto destination=[&](Vec3i c,uint8_t bone) {
+        auto destination=[&](Vec3i c,uint8_t bone,bool mask=false) {
             auto d=shifts[paired && c.x<0];
             auto dst=translate({c.x+d.x,c.y+d.y,c.z+d.z},bone,slot,piece,next);
-            require(PieceCell(slot,dst,bone),"Move crosses the center or slot boundary.");
+            if (paired) require((c.x<0)==(dst.x<0),"Move crosses the center.");
+            require(PieceCell(slot,dst,mask ? binding(slot,dst) : bone),"Move crosses the center or slot boundary.");
             return dst;
         };
         auto moveMask=[&](std::set<Vec3i>& mask) {
             std::set<Vec3i> moved;
             for (auto c:mask) {
-                require(moved.insert(destination(c,binding(slot,c))).second,"Mask collision.");
+                require(moved.insert(destination(c,binding(slot,c),true)).second,"Mask collision.");
             }
             mask.swap(moved);
         };

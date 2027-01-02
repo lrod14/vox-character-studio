@@ -187,6 +187,17 @@ void heroBaseTests(StudioCore& core,const fs::path& temp) {
             auto capped=stored;
             AddInspectionCaps(capped);
             poseTests(capped);
+            auto worn=stored;
+            AddInspectionCaps(worn,runtime,LodTier(i));
+            for (auto stance:{ViewportPose::Walk,ViewportPose::Combat}) {
+                auto before=InspectHeroPose(stored,stance),after=InspectHeroPose(worn,stance);
+                for (size_t j=0;j<before.size();++j) {
+                    auto a=before[j],b=after[j];
+                    check(a.sine==b.sine && a.cosine==b.cosine && a.translation.x==b.translation.x &&
+                          a.translation.y==b.translation.y && a.translation.z==b.translation.z,
+                          "Inspection caps preserve exact transforms");
+                }
+            }
             if (!i) {
                 check(capped.cells.size()>stored.cells.size(),"Stepped preview caps");
                 for (auto& [p,v]:stored.cells) check(capped.cells.at(p)==v,"Caps preserve authored cells");
@@ -197,6 +208,16 @@ void heroBaseTests(StudioCore& core,const fs::path& temp) {
             }
             check(stored.meters_per_voxel==.005678f*(1<<i) &&
                   stored.cells==BuildLodPreview(body,LodTier(i)).cells,"Hero runtime level");
+            auto articulated=BuildArticulatedLod(runtime,LodTier(i));
+            check(articulated.shell.cells==stored.cells &&
+                  articulated.joints==BuildArticulatedLod(reopened,LodTier(i)).joints,
+                  "Identical runtime and editable rigid joint layers");
+            for (auto& [pos,v]:articulated.joints) {
+                auto it=stored.cells.find(pos);
+                check(v.material_id && v.bone_id<24 &&
+                      (it==stored.cells.end() || it->second.bone_id!=v.bone_id),
+                      "A joint may interlock with another binding only");
+            }
         }
         check(!core.ExportPair(body,package.string()) && !core.SaveProjectJson(runtime,file),"Protect existing pair");
         std::ifstream input(package,std::ios::binary);
@@ -360,6 +381,171 @@ void bodyFitTests(StudioCore& core) {
     piece.layers.front().bricks.front().voxels[0]={1,128,16};
     piece.layers.front().bricks.front().occupied_count=piece.integrity.total_shell_voxels=1;
     check(!probe("Hero shin gap"),"Free space between the mannequin legs");
+}
+
+void capSectionTests() {
+    StudioProject hero;
+    hero.grid=GridProfile::Hero;
+    hero.height_voxels=kHeroHeight;
+    hero.layers.resize(2);
+    auto& body=hero.layers.front();
+    body.kind=VoxelLayerKind::CustomSculpt;
+    auto& gear=hero.layers.back();
+    gear.kind=VoxelLayerKind::ModularOutfit;
+    // Thin, off-center upper arm below a steel plate at the shoulder pivot.
+    SparseBrick8x8x8 arm{{4,29,0}},plate{{5,30,0}};
+    for (int x=2;x<8;++x) for (int z=0;z<6;++z) {
+        if (x==2 || x==7 || z==0 || z==5) {
+            arm.voxels[x+8*3+64*z]={1,128,8};
+            ++arm.occupied_count;
+        }
+        plate.voxels[x+64*z]={2,128,8};
+        ++plate.occupied_count;
+    }
+    body.bricks={arm};
+    gear.bricks={plate};
+    auto original=BuildLodPreview(hero,LodTier(0));
+    auto view=original;
+    AddInspectionCaps(view,hero,LodTier(0));
+    check(view.cells.size()>original.cells.size(),"Shoulder section filled");
+    for (auto& [pos,v]:view.cells) {
+        if (original.cells.contains(pos)) check(original.cells.at(pos)==v,"Cap preserves armor and body");
+        else check(v.bone_id==8 && v.material_id==1 && pos.y<=235 && pos.x>=34 && pos.x<=39 &&
+                   pos.z>=0 && pos.z<=5,"Cap stays inside underlying arm and uses its finish");
+    }
+    check(BuildLodPreview(hero,LodTier(0)).cells==original.cells,"Caps leave source unchanged");
+
+    // A covered knee needs lining on both segments. The authored shell
+    // and the shape of the cap remain identical when the finish changes.
+    body.bricks.clear();
+    gear.bricks.clear();
+    hero.material_lut={{1,"skin","Skin","organic"},{2,"pad","Pad","cloth"}};
+    auto ring=[](VoxelLayer& layer,int y,int radius,uint8_t material,uint8_t bone) {
+        for (int x:{22-radius,23+radius}) for (int z:{-1-radius,radius}) {
+            SparseBrick8x8x8 b{{x>>3,y>>3,z>>3}};
+            b.voxels[(x&7)+8*(y&7)+64*(z&7)]={material,128,bone};
+            b.occupied_count=1;
+            layer.bricks.push_back(b);
+        }
+    };
+    auto knee=[&] {
+        auto result=BuildLodPreview(hero,LodTier(0));
+        AddInspectionCaps(result,hero,LodTier(0));
+        return result.cells.at({23,82,0});
+    };
+    ring(body,80,5,1,16);
+    check(knee().material_id==1,"Bare knee retains skin");
+    ring(gear,80,8,2,16);
+    check(knee().material_id==1,"Greave alone cannot cover a joint");
+    ring(gear,84,8,2,15);
+    check(knee().material_id==2 && knee().bone_id==16,"Wrapped cloth lines rigid knee");
+    auto covered=BuildArticulatedLod(hero,LodTier(0));
+    check(covered.joints.at({23,82,0}).material_id==2,"Runtime knee uses the cloth lining");
+    hero.material_lut.back().metallic=.5f;
+    check(knee().material_id==1,"Metal cannot supply lining");
+    hero.material_lut.back().metallic=0;
+    gear.visible=false;
+    check(knee().material_id==1,"Hidden gear cannot supply lining");
+
+    // A hollow hip splits below the pivot and turns down at the inner thigh.
+    body.bricks.clear();
+    for (int x=8;x<=12;++x) for (int y=136;y<=140;++y) for (int z:{-6,5}) {
+        SparseBrick8x8x8 b{{x>>3,y>>3,z>>3}};
+        b.voxels[(x&7)+8*(y&7)+64*(z&7)]={1,128,uint8_t(y==140 || x==8 ? 1 : 15)};
+        b.occupied_count=1;
+        body.bricks.push_back(b);
+    }
+    auto articulated=BuildArticulatedLod(hero,LodTier(0));
+    for (int z=-5;z<5;++z) {
+        check(articulated.joints.at({12,139,z}).bone_id==15 &&
+              articulated.joints.at({12,140,z}).bone_id==1,"Closed hip end faces");
+        check(articulated.joints.at({8,137,z}).bone_id==1 &&
+              articulated.joints.at({9,137,z}).bone_id==15,"Inner thigh return");
+    }
+    check(articulated.joints.at({12,137,0}).bone_id==1,"Inset pelvis overlaps thigh");
+}
+
+void rigidEquipmentTests(StudioCore& core,const fs::path& temp) {
+    auto hero=core.CreateHeroProject();
+    {
+        auto shirt=core.CreatePiece(hero,Slot::Chest,2,0,true);
+        auto& parts=shirt.layers.front().bricks;
+        parts.clear();
+        for (int i=0;i<4;++i) {
+            SparseBrick8x8x8 b{{0,20+i*3,6}};
+            b.voxels[0]={1,128,uint8_t(i+1)};
+            b.occupied_count=1;
+            parts.push_back(b);
+        }
+        check(core.ValidateRig(shirt).IsValidForExport(),"All four torso segments mount");
+        parts[0].voxels[5]={1,128,1};
+        ++parts[0].occupied_count;
+        check(core.ValidateRig(shirt).orphan_voxel_count==1,"Detached shirt island is still reported");
+    }
+    auto draft=(temp/"rigid-draft.json").string();
+    auto cells=[](const StudioProject& p){return BuildLodPreview(p,LodTier(0)).cells;};
+    for (auto slot:{Slot::Arms,Slot::Legs}) {
+        auto piece=core.CreatePiece(hero,slot,2,0,true);
+        auto& bricks=piece.layers.front().bricks;
+        bricks.clear();
+        auto add=[&](int x,int y,uint8_t bone) {
+            SparseBrick8x8x8 b{{x,y,6}};
+            b.voxels[0]={1,128,bone};
+            b.occupied_count=1;
+            bricks.push_back(b);
+        };
+        if (slot==Slot::Arms) {
+            add(8,21,9); add(-8,21,13);
+            check(!core.PieceCell(slot,{0,168,48},13) && !core.PieceCell(slot,{-1,168,48},9),"Forearm side");
+            auto target=hero;
+            std::ranges::find(target.sockets,"socket_shoulder_r",&NamedSocket::socket_id)->local_voxel_offset.x--;
+            auto moved=piece;
+            check(core.MovePiece(moved,{},0,false,&target) && cells(moved).contains({-65,168,48}) &&
+                  cells(moved).contains({64,168,48}),"Forearms use their own shoulder");
+        } else {
+            add(0,19,1);
+            add(3,14,15); add(-3,14,19);
+            add(3,6,16); add(-3,6,20);
+            add(3,1,17); add(-3,1,21);
+            check(!core.PieceCell(slot,{0,8,48},21) && !core.PieceCell(slot,{-1,112,48},15) &&
+                  !core.MovePiece(piece,{-1,0,0},1),"Paired leg placement");
+        }
+        piece.integrity=core.ValidateRig(piece);
+        check(piece.integrity.IsValidForExport(),"Mounted rigid panels");
+        piece.layers.back().bricks={bricks.front()};
+        auto& paint=piece.layers.back().bricks.front().voxels[0];
+        paint.material_id=4;
+        paint.bone_id=slot==Slot::Arms ? 8 : 16;
+        check(!core.AttachChest(hero,piece),"Reject paint on a different allowed bone");
+        paint.bone_id=bricks.front().voxels[0].bone_id;
+        StudioProject loaded;
+        check(core.SaveProjectJson(piece,draft) && core.LoadProjectJson(draft,loaded) &&
+              core.AttachChest(hero,loaded),core.LastError());
+        auto edited=core.EditEquipped(hero,slot);
+        check(cells(edited)==cells(piece) && core.Equip(hero,slot,0) && !core.Equipped(hero,slot) &&
+              core.AttachChest(hero,edited),"Remove and re-equip painted panels");
+    }
+    auto path=(temp/"rigid.wolchar").string();
+    StudioProject runtime,json;
+    check(core.ExportPair(hero,path) && core.LoadRuntime(path,runtime) &&
+          core.LoadProjectJson((temp/"rigid.json").string(),json),core.LastError());
+    for (int i=0;i<4;++i)
+        check(BuildLodPreview(runtime,LodTier(i)).cells==BuildLodPreview(json,LodTier(i)).cells,"Rigid LOD round trip");
+    auto preview=BuildLodPreview(runtime,LodTier(0));
+    for (auto stance:{ViewportPose::Walk,ViewportPose::Combat}) {
+        auto pose=InspectHeroPose(preview,stance);
+        auto verify=[&](Vec3i pos,int bone,int legacy) {
+            check(preview.cells.at(pos).bone_id==bone && pose[bone].sine!=pose[legacy].sine,"Independent rigid pose");
+        };
+        verify({64,168,48},9,8); verify({-64,168,48},13,12);
+        verify({24,8,48},17,16); verify({-24,8,48},21,20);
+        verify({24,112,48},15,16); verify({-24,112,48},19,20);
+        if (stance==ViewportPose::Combat) verify({0,152,48},1,4);
+    }
+    fs::remove(draft);
+    fs::remove(path);
+    fs::remove(temp/"rigid.json");
+    std::cout<<"Rigid limb and pelvis bindings, paired placement, paint, re-equip and export passed.\n";
 }
 
 void placementTests(StudioCore& core,const fs::path& temp) {
@@ -708,6 +894,7 @@ void poseFitLimitTest() {
 }
 
 int main() try {
+    capSectionTests();
     poseFitTests();
     poseFitLimitTest();
     StudioCore core;
@@ -797,6 +984,7 @@ int main() try {
 
     auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(temp);
+    rigidEquipmentTests(core,temp);
     heroBaseTests(core,temp);
     libraryTests(core,temp);
     bodyFitTests(core);
@@ -1018,10 +1206,16 @@ int main() try {
             auto arms=core.CreatePiece(hero,Slot::Arms,2,0,true);
             auto chest=core.CreateChest(hero,2,0,true);
             auto volume=core.PieceVolume(Slot::Chest);
-            check(volume.contains({-72,165,-80}) && volume.contains({71,270,80}) &&
-                  !volume.contains({72,270,80}) && !volume.contains({-72,164,-80}) &&
+            check(volume.contains({-72,154,-80}) && volume.contains({71,270,80}) &&
+                  !volume.contains({72,270,80}) && !volume.contains({-72,153,-80}) &&
                   !volume.contains({0,200,81}) && !core.PieceVolume(Slot::Arms,1).contains({-1,200,0}) &&
                   !core.PieceVolume(Slot::Legs,-1).contains({0,200,0}),"Slot and paired limits");
+            for (int y=153;y<=271;++y) for (uint8_t bone=0;bone<24;++bone) {
+                bool segment=bone==(y<172 ? 1 : y<195 ? 2 : y<215 ? 3 : 4);
+                bool legacy=bone==4 && y>=165;
+                check(core.PieceCell(Slot::Chest,{0,y,0},bone)==(y>=154 && y<=270 && (segment || legacy)),
+                      "Chest allows torso segments and legacy plates only");
+            }
             auto seed=BuildLodPreview(chest,LodTier::Lod0_2_5cm).cells.begin()->first;
             CommandHistory edits;
             while (seed.z<79) {

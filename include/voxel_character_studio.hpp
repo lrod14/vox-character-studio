@@ -273,6 +273,15 @@ struct LodPreview {
 
 LodPreview BuildLodPreview(const StudioProject&, LodTier);
 
+// A posed mesh has a second rigid layer. Its plugs can share a bind-space
+// coordinate with the opposite segment. Transform both layers with the same
+// rig, deriving ground contact from the authored shell only.
+struct ArticulatedLod {
+    LodPreview shell;
+    std::map<Vec3i,PackedVoxel> joints;
+};
+ArticulatedLod BuildArticulatedLod(const StudioProject&,LodTier);
+
 // Sagittal rigid transforms in native Hero cell units. No authored data changes.
 struct PoseTransform {
     float cosine=1, sine=0;
@@ -290,6 +299,7 @@ struct PoseFit {
 };
 PoseFit InspectHeroFit(const StudioProject&,ViewportPose);
 void AddInspectionCaps(LodPreview&);
+void AddInspectionCaps(LodPreview&,const StudioProject&,LodTier);
 
 // Command Pattern Interface for uniform Undo/Redo across all studio tools
 class IStudioCommand {

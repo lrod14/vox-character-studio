@@ -18,7 +18,8 @@ inline void require(bool ok, const char* message) {
 }
 
 Grid readVox(const std::string&,bool zUp,std::array<VoxelMaterialDef,256>&);
-LodPreview buildLod(const StudioProject&, LodTier, bool legacyDirect, std::set<Vec3i>* equipment=nullptr);
+LodPreview buildLod(const StudioProject&, LodTier, bool legacyDirect, std::set<Vec3i>* equipment=nullptr,
+                    bool bodyOnly=false);
 void validateSwatchName(const VoxelMaterialDef&);
 void validatePieceSource(const StudioProject&,const VoxelLayer&);
 void validateMaterial(const VoxelMaterialDef&);
