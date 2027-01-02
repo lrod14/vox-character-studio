@@ -1,8 +1,8 @@
 # NOW · World of Legend M04 preparation
 - **Locked** — [Game main at 91bed29](https://github.com/lrod14/world-of-legend/blob/91bed29/NOW.md) confirms Hero at 5.678 mm per cell, Alden 317 cells (≈1.80 m). No rescaling. Only Classic uses 25 mm.
-- **Goal** — Prepare the [game importer trial](docs/WOLC.md#world-of-legend-m04-handoff) on `docs/wol-integration-prep` (draft PR).
-- **Done when** — The handoff identifies reproducible package expectations and visible checks for bare Alden followed by Casual.
-- **Skip for now** — Game implementation and verification. Studio M4 covers export, four LODs and Studio reload.
+- **Game report** — Unmerged [M04 trial #29](https://github.com/lrod14/world-of-legend/pull/29) at `46f7007` off `df3daf8` loaded both Aldens opt-in in Neutral at LOD 0. All four stored counts matched without a format mismatch.
+- **Goal** — Document [trial limits and next checks](docs/WOLC.md#world-of-legend-m04-handoff) on `docs/wol-integration-prep` · [draft #40](https://github.com/lrod14/vox-character-studio/pull/40). Studio M4 remains export, four LODs and Studio reload.
+- **Guidance** — Treat Alden paint as sRGB. Compound Euler order remains proposed pending a noncommuting fixture. Poses, rotated attachments and runtime LOD switching remain unverified.
 
 ## [Preview 8 Alden closeout](https://github.com/lrod14/vox-character-studio/blob/675a411/NOW.md)
 - **Decision** — User approved the inspected Casual result and all five PRs for merge.
@@ -13,7 +13,7 @@
 - **Outfit** — [#39 fitted white tee and gray cargos](https://github.com/lrod14/vox-character-studio/pull/39) supersedes further Iron Guard refinement. Keep the earlier work in history.
 - **Dependency** — [#36 segmented equipment and joint coverage](https://github.com/lrod14/vox-character-studio/pull/36) supplies the [Casual reader and posed rendering contract](docs/WOLC.md#preview-8-casual-compatibility). Check bare and dressed Alden in Neutral, Walk and Combat with and without rig debug.
 - **Accepted cosmetics** — Minor sleeve, shoulder and cuff exposure, stepped heel, olive fabric at the rear and specks in Walk remain.
-- **Unverified** — Physical input, native file dialogs and World of Legend integration. Similar Hero pitch alone does not establish runtime compatibility.
+- **Unverified at Preview 8 closeout** — Physical input, native file dialogs and World of Legend integration. Similar Hero pitch alone does not establish runtime compatibility.
 - **Keep** — Hero 317 cells at 5.678 mm, 125,000 body cells maximum, Classic 25 mm, 24 rigid joints and sockets, editable JSON and WOLC v1/v2.
 - **History** — [Preview 7 results and review notes](https://github.com/lrod14/vox-character-studio/blob/40deabf/NOW.md) stand. Meridian missed fit and sizing with 129 blocked at rest and 39 new Walk clips. The painted crest left just 155 editable cells.
 - **Carry forward** — [Earlier risks and refresh misses](https://github.com/lrod14/vox-character-studio/blob/0641f53/NOW.md) include cross-grid initialization, discard prompts, near-limit errors, slider flush ordering and unused entries counting toward 255 material IDs.
