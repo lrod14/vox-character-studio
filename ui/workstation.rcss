@@ -319,3 +319,78 @@ scrollbarvertical sliderbar:hover { background-color: #9cebdc; }
     .bodybuilder .review { width: 232dp; right: 10dp; }
     .bodybuilder .review button { padding: 0 10dp; }
 }
+
+/* Sculpt stamps, color editor and layers */
+.toolcards { flex-wrap: wrap; justify-content: space-between; }
+.toolcards button, .stamps button { box-sizing: border-box; background-color: #252c34; border: 1dp #ffffff15; font-weight: normal; font-size: 13dp; }
+.toolcards button { width: 49%; padding: 0 7dp; justify-content: flex-start; margin-bottom: 5dp; }
+.toolcards #tool-5 { width: 100%; }
+.toolcards i { margin-right: 6dp; font-size: 14dp; }
+.toolcards button:hover, .stamps button:hover { background-color: #33404b; border-color: #81939b; }
+.toolcards .chosen, .stamps .chosen, .stacktools .layerrow.chosen, .swatchlist .chosen {
+    color: #baffef; background-color: #23454a; border-color: #94ead8;
+}
+.toolcards .chosen i, .layername i.current { color: #aeffeb; }
+.brushes .quick { margin: 4dp 0 7dp; }
+.brushes .quick button { width: 16.6%; }
+.stamps { justify-content: space-between; margin: 5dp 0 8dp; }
+.stamps button { flex-direction: column; width: 19%; height: 52dp; padding: 0; }
+.stamp { height: 25dp; display: flex; align-items: center; justify-content: center; }
+.stamp div { background-color: #c9d7e5; border-radius: 1dp; }
+.shapes button { width: 32%; height: 58dp; }
+.shapes button > div { width: 21dp; height: 21dp; margin-bottom: 5dp; }
+.sphere { decorator: radial-gradient(circle at 30% 25%, #ffffff, #93aabe, #475866); border-radius: 12dp; }
+.cube { decorator: linear-gradient(90deg, #b4c6d8 50%, #73889b 50%); }
+.cube div { height: 7dp; background-color: #dae8f0; }
+.cylinder { decorator: linear-gradient(90deg, #758a9d, #ceddea, #657989); border-radius: 8dp; }
+.cylinder div { height: 7dp; background-color: #dfedf7; border-radius: 6dp; }
+.switch.on .track { background-color: #99ecd9; }
+.picker { margin-top: 12dp; }
+.picker .dim { font-size: 12dp; }
+.spectrum { justify-content: space-between; margin: 7dp 0 11dp; }
+#sv, #hue { position: relative; height: 128dp; pointer-events: auto; cursor: pointer; }
+#sv { width: 83%; }
+#hue { width: 10%; decorator: linear-gradient(180deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000); }
+.spectrum div div { pointer-events: none; position: absolute; }
+.wash, .shade { left: 0; top: 0; width: 100%; height: 100%; }
+.wash { decorator: linear-gradient(90deg, #ffffffff, #ffffff00); }
+.shade { decorator: linear-gradient(180deg, #00000000, #000000ff); }
+.point { width: 8dp; height: 8dp; border: 2dp #ffffff; border-radius: 8dp; margin: -6dp 0 0 -6dp; box-shadow: 0 0 2dp 1dp #000000; }
+.tick { left: -3dp; right: -3dp; border: 2dp #ffffff; height: 3dp; margin-top: -3dp; box-shadow: 0 0 2dp 1dp #000000; }
+.hex input { width: 90dp; height: 22dp; }
+.hex button { flex: 1; padding: 0 5dp; }
+.picker .alert { color: #ffb9a6; font-size: 13dp; }
+.picker + .finishes { margin-top: 14dp; }
+.finishes .range sliderprogress { background-color: #90dace; }
+.finishes .swatchlist { height: auto; }
+.swatchlist button { height: 36dp; padding: 0 6dp; border: 1dp transparent; box-sizing: border-box; }
+.swatchlist .chip { width: 22dp; height: 22dp; }
+.stacktools .layerrow { height: 36dp; margin: 2dp 0; border: 1dp #ffffff12; background-color: #232930; }
+.layername i { margin-right: 5dp; color: #a0afc2; font-size: 13dp; }
+.stacktools .danger { margin-top: 8dp; justify-content: space-between; }
+.danger button:hover { background-color: #582f35; }
+.fitnav { margin: 0 0 10dp; justify-content: space-between; }
+.fitnav b { background-color: #a1e9dc; color: #102228; padding: 5dp 10dp; border-radius: 6dp; }
+.fitnav .stacklink { background-color: transparent; padding: 0 5dp; }
+.fitnav .stacklink:hover { background-color: #39454d; }
+.meridian .segments .chosen { color: #acffec; box-shadow: inset 0 0 0 1dp #93decc; }
+.bodyhint { margin-top: 6dp; }
+@media (max-height: 795dp) {
+    .toolcards button { height: 29dp; margin-bottom: 3dp; }
+    .stamps button { height: 46dp; }
+    .brushes .rule { margin: 5dp 0; }
+    .brushes .pair { height: 24dp; }
+    .brushes .quick { margin: 3dp 0; }
+    .stacktools .layerrow { height: 31dp; }
+    #sv, #hue { height: 92dp; }
+    .picker { margin-top: 4dp; }
+    .view .tabs { margin: 7dp 0; }
+}
+
+@media (max-height: 795dp) {
+    .asset .heading { height: 42dp; margin-bottom: 10dp; }
+    .brushes .switch { height: 30dp; }
+    .brushes .segments { margin: 3dp 0; }
+    .brushes .matnav button { height: 30dp; }
+    .shapes button { height: 48dp; }
+}

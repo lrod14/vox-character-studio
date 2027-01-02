@@ -853,11 +853,15 @@ class Workstation {
             presetIndex=(presetIndex+n+(action=="presetprev" ? -1 : 1))%n;
             return ui.ShowPreset(presets[presetIndex]);
         }
-        if (action=="channels" || action=="swatches") {
-            ui.manage=action=="swatches";
-            return ui.Controls(controls);
+        if (action=="applyhex") {
+            if (ui.ApplyHex()) updateSliders(true);
+            return;
         }
-        if (action.starts_with("choosemat")) return selectMaterial(std::stoi(action.substr(9)));
+        if (action.starts_with("choosemat")) {
+            selectMaterial(std::stoi(action.substr(9)));
+            if (controls.panel==3 && controls.tool!=2) dispatch("tool2");
+            return;
+        }
         if (action=="pageahead" || action=="pageback") {
             int pages=(int(project.material_lut.size())+5)/6;
             return selectMaterial(6*((materialIndex/6+pages+(action=="pageahead" ? 1 : -1))%pages));
@@ -1069,7 +1073,7 @@ class Workstation {
         } else if (action=="sculpt") {
             controls.panel=3;
             controls.spin=false;
-            if (!author) dispatch("layers");
+            dispatch("layers");
             ui.Status("Click or drag on the model to sculpt");
         } else if (action.starts_with("stroke")) {
             controls.strokeMode=action.at(6)-'0';
@@ -1114,6 +1118,7 @@ class Workstation {
         } else if (action == "details" || action == "assembly" || action == "materials") {
             if (action!="materials" && !author) dispatch("viewport");
             controls.panel = action=="assembly" ? 0 : action=="details" ? 1 : 2;
+            if (action=="assembly") ui.Project(project,"Choose a slot or a kit piece");
         } else if (action.starts_with("light")) {
             controls.environment=action.at(5)-'0';
             state.lightYawDegrees=state.lightLift=0;
@@ -1563,6 +1568,57 @@ class Workstation {
         logFile<<"Isolated helmet search, slot filter, preview rollback, failed and successful weapon rotation, rename input, undo/redo, reload and Hero restoration passed.\n";
     }
 
+    void checkColorInput() {
+        auto* doc=context->GetDocument(0);
+        auto move=glfwSetCursorPosCallback(window,nullptr);
+        auto button=glfwSetMouseButtonCallback(window,nullptr);
+        auto key=glfwSetKeyCallback(window,nullptr);
+        auto type=glfwSetCharCallback(window,nullptr);
+        glfwSetCursorPosCallback(window,move);
+        glfwSetMouseButtonCallback(window,button);
+        glfwSetKeyCallback(window,key);
+        glfwSetCharCallback(window,type);
+        auto count=history.UndoCount();
+        auto before=project.material_lut.at(materialIndex);
+        for (auto id:{"sv","hue"}) {
+            auto* field=doc->GetElementById(id);
+            auto origin=field->GetAbsoluteOffset();
+            auto point=[&](float t){move(window,origin.x+field->GetClientWidth()*.65f,origin.y+field->GetClientHeight()*t);};
+            point(.4f);
+            button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_PRESS,0);
+            point(.5f);
+            point(.23f);
+            if (!previewMaterial || history.UndoCount()!=count || path || dragging)
+                throw std::runtime_error("Color drag did not stay in preview");
+            button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_RELEASE,0);
+            context->Update();
+            if (history.UndoCount()!=++count || previewMaterial) throw std::runtime_error("Color drag history failed");
+        }
+        auto after=project.material_lut.at(materialIndex);
+        auto enter=[&](const char* value,int accept) {
+            doc->GetElementById("hex-input")->Focus();
+            key(window,GLFW_KEY_A,0,GLFW_PRESS,GLFW_MOD_CONTROL);
+            for (;*value;++value) type(window,*value);
+            key(window,accept,0,GLFW_PRESS,0);
+            if (!pending.empty()) dispatch(std::exchange(pending,{}));
+            context->Update();
+        };
+        enter("badHEX",GLFW_KEY_ENTER);
+        if (history.UndoCount()!=count || ui.hexText!="badHEX") throw std::runtime_error("Invalid hex accepted");
+        enter("#123abc",GLFW_KEY_ESCAPE);
+        if (history.UndoCount()!=count || ui.hexText=="#123abc") throw std::runtime_error("Hex cancel failed");
+        enter("#26B6CD",GLFW_KEY_ENTER);
+        auto expected=before;
+        expected.albedo_rgb={38/255.f,182/255.f,205/255.f};
+        if (project.material_lut.at(materialIndex)!=expected || ui.hexText!="#26b6cd" || history.UndoCount()!=count+1)
+            throw std::runtime_error("Hex precision or material preservation failed");
+        dispatch("undo");
+        if (project.material_lut.at(materialIndex)!=after) throw std::runtime_error("Hex undo failed");
+        dispatch("redo");
+        if (project.material_lut.at(materialIndex)!=expected) throw std::runtime_error("Hex redo failed");
+        logFile<<"SV and hue drag preview, one edit per release, hex validation, cancel, exact RGB and undo/redo passed."<<std::endl;
+    }
+
     void checkWorkspaceInput(const std::wstring& option) {
         auto click=[&](const char* id,const char* expected) {
             auto* button=context->GetDocument(0)->GetElementById(id);
@@ -1590,6 +1646,43 @@ class Workstation {
             throw std::runtime_error("Preference persistence failed");
         click("timing","prefstats");
         click("done","settings");
+        if (option.starts_with(L"--ui-close") || option.starts_with(L"--ui-materials") || option.starts_with(L"--ui-layers")) {
+            click("width-5","size5");
+            click("sphere","shape1");
+            if (brush.brush_size_voxels!=5 || brush.shape!=BrushShape::Sphere) throw std::runtime_error("Brush choices failed");
+            if (option.starts_with(L"--ui-layers")) {
+                click("tool-0","tool0");
+                auto n=project.layers.size();
+                click("add-layer","stacknew");
+                if (project.layers.size()!=n+1 || controls.layer!=project.sculptIndex()) throw std::runtime_error("Layer creation failed");
+                click("undo-action","undo");
+                if (project.layers.size()!=n) throw std::runtime_error("Layer undo failed");
+                dispatch("redo");
+            } else {
+                showDetail();
+                context->Update();
+                click("quick-4","choosemat4");
+                click("quick-5","choosemat5");
+                if (materialIndex!=5 || brush.active_material_id!=project.material_lut[5].id) throw std::runtime_error("Quick palette failed");
+                if (option.starts_with(L"--ui-materials")) click("materials-tab","materials");
+                else click("face-view","face");
+                checkColorInput();
+            }
+            context->GetDocument(0)->GetElementById("tools")->SetScrollTop(0);
+            context->GetDocument(0)->GetElementById("inspector")->SetScrollTop(0);
+        }
+        if (option.starts_with(L"--ui-color")) {
+            if (option.starts_with(L"--ui-color-classic")) {
+                click("character-tab","details");
+                click("switch-grid","grid");
+            } else {
+                click("equipment-tab","assembly");
+                click("kit2","slot2");
+                click("new-draft","draft");
+            }
+            click("materials-tab","materials");
+            checkColorInput();
+        }
         if (option.starts_with(L"--ui-settings")) click("preferences","settings");
         if (option.starts_with(L"--ui-character")) click("character-tab","details");
         if (option.starts_with(L"--ui-classic")) {
@@ -1717,7 +1810,7 @@ class Workstation {
         dispatch("redo");
         if (project.material_lut.at(materialIndex)!=renamed) throw std::runtime_error("Rename redo failed");
         dispatch("undo");
-        dispatch("channels");
+        doc->GetElementById("inspector")->SetScrollTop(0);
         context->Update();
         auto slider=doc->QuerySelector(".c0");
         auto origin=slider->GetAbsoluteOffset(Rml::BoxArea::Border);
@@ -1743,12 +1836,18 @@ class Workstation {
                 auto& a=app(w);
                 a.path.reset();
                 a.dragging=a.panning=a.movingLight=false;
+                a.ui.EndPicker();
             }
         });
         glfwSetWindowSizeCallback(window, [](GLFWwindow* w,int,int){ app(w).path.reset(); });
         glfwSetCursorPosCallback(window, [](GLFWwindow* w, double x, double y) {
             auto& a = app(w);
             RmlGLFW::ProcessCursorPosCallback(a.context,w,x,y,0);
+            if (a.ui.DragPicker(float(x),float(y))) {
+                a.updateSliders(false);
+                a.lastX=x; a.lastY=y;
+                return;
+            }
             if (a.path) a.extendStroke(x,y);
             if (a.dragging || a.panning || a.movingLight) a.hover.reset();
             if (a.movingLight) {
@@ -1779,8 +1878,14 @@ class Workstation {
             if (button==GLFW_MOUSE_BUTTON_LEFT && action==GLFW_RELEASE) {
                 a.finishStroke();
                 a.updateSliders(true);
+                a.ui.EndPicker();
             }
             if (a.ui.settings || a.path || a.ui.creating || a.ui.library.open) return;
+            if (action==GLFW_PRESS && button==GLFW_MOUSE_BUTTON_LEFT && !a.inspecting() &&
+                a.ui.BeginPicker(a.context->GetHoverElement(),float(a.lastX),float(a.lastY))) {
+                a.updateSliders(false);
+                return;
+            }
             if (action == GLFW_PRESS && !a.context->IsMouseInteracting()) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
@@ -1863,6 +1968,14 @@ class Workstation {
                 (focus && focus->GetTagName()=="button" && key==GLFW_KEY_ENTER)) {
                 if (key==GLFW_KEY_ENTER && focus && focus->GetTagName()=="button") {
                     if (action==GLFW_PRESS && !focus->HasAttribute("disabled")) focus->Click();
+                } else RmlGLFW::ProcessKeyCallback(context,key,action,mods);
+                return;
+            }
+            if (focus && focus->GetId()=="hex-input") {
+                if (action==GLFW_PRESS && (key==GLFW_KEY_ENTER || key==GLFW_KEY_ESCAPE)) {
+                    if (key==GLFW_KEY_ENTER) app(w).pending="applyhex";
+                    else app(w).ui.CancelHex();
+                    focus->Blur();
                 } else RmlGLFW::ProcessKeyCallback(context,key,action,mods);
                 return;
             }
@@ -2314,8 +2427,10 @@ public:
                 camera.distance_m=5.3f;
                 camera.yaw_deg=input==L"--meridian-coral" ? 22.f : -12.f;
                 ui.Controls(controls);
-            } else if (input==L"--detail") showDetail();
-            else if (captureMode && input==L"--light-test") {
+            } else if (input==L"--detail") {
+                dispatch("sculpt");
+                showDetail();
+            } else if (captureMode && input==L"--light-test") {
                 auto move=glfwSetCursorPosCallback(window,nullptr);
                 auto button=glfwSetMouseButtonCallback(window,nullptr);
                 auto key=glfwSetKeyCallback(window,nullptr);
@@ -2344,7 +2459,10 @@ public:
         for (;;) {
             const double frameStart = glfwGetTime();
             glfwPollEvents();
-            if (!pending.empty() || !dropped.empty() || glfwWindowShouldClose(window)) path.reset();
+            if (!pending.empty() || !dropped.empty() || glfwWindowShouldClose(window)) {
+                path.reset();
+                ui.EndPicker();
+            }
             if (path && glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS) finishStroke();
             updateSliders(!pending.empty() || !dropped.empty() ||
                           glfwGetMouseButton(window,GLFW_MOUSE_BUTTON_LEFT)!=GLFW_PRESS);
@@ -2447,6 +2565,21 @@ public:
             ui.History(history,parked && parked->history.Dirty(),author && author->history.Dirty());
             context->Update();
             if (captureMode && !warmed && !frames && input.wstring().starts_with(L"--ui-")) checkWorkspaceInput(input.wstring());
+            if (captureMode && !warmed && frames==1 && input.wstring().starts_with(L"--ui-close")) {
+                auto move=glfwSetCursorPosCallback(window,nullptr);
+                auto button=glfwSetMouseButtonCallback(window,nullptr);
+                glfwSetCursorPosCallback(window,move);
+                glfwSetMouseButtonCallback(window,button);
+                auto count=history.UndoCount();
+                move(window,width*.47,height*.34);
+                button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_PRESS,0);
+                move(window,width*.495,height*.30);
+                button(window,GLFW_MOUSE_BUTTON_LEFT,GLFW_RELEASE,0);
+                if (history.UndoCount()!=count+1) throw std::runtime_error("Close-up paint stroke failed");
+                dispatch("undo");
+                dispatch("redo");
+                logFile<<"Close-up mirrored paint stroke and history passed."<<std::endl;
+            }
             if (captureMode && !warmed && !frames && input==L"--layers-input") checkLayerInput();
             if (captureMode && !warmed && !frames && input==L"--craft2-material-input") checkMaterialInput();
             renderer.BeginFrame();
@@ -2464,7 +2597,7 @@ public:
                 } catch (const std::exception& e) { desktop::error(window,e.what()); }
             }
             ++frames;
-            if (!warmed && now-start > .35) {
+            if (!warmed && frames>=2 && now-start > .35) {
                 frames = 0; start = now; warmed = true;
             } else if (warmed && now-start >= 1.) {
                 double fps=frames/(now-start);

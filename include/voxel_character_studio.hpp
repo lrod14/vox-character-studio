@@ -325,6 +325,12 @@ class StudioCore;
 enum class Slot;
 
 enum class HeroFinish { Gold, Coral, Teal, Violet, Ice, Ember };
+struct HeroFinishDef { const char* key; std::array<float,3> rgb; };
+inline constexpr std::array<HeroFinishDef,6> kHeroFinishes{{
+    {"meridian_trim",{1,.63f,.2f}}, {"meridian_trim",{1,.12f,.25f}},
+    {"meridian_blue",{.055f,.36f,.46f}}, {"meridian_blue",{.36f,.16f,.62f}},
+    {"meridian_light",{.14f,.94f,1}}, {"meridian_light",{1,.33f,.04f}}
+}};
 
 class CommandHistory {
     std::vector<std::unique_ptr<IStudioCommand>> done, undone;

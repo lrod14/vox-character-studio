@@ -43,7 +43,12 @@ public:
     std::string layerText;
     int maskCount{};
     std::string renameText, presetName, presetColor="#000000";
-    bool manage=true;
+    bool BeginPicker(Rml::Element* target,float x,float y);
+    bool DragPicker(float x,float y);
+    void EndPicker() { picker=nullptr; }
+    bool ApplyHex();
+    void CancelHex();
+    std::string hexText;
     void ShowPreset(const VoxelMaterialDef&);
     void SelectMaterial(const StudioProject&, int index);
     bool ApplySliders(VoxelMaterialDef&);
@@ -61,12 +66,14 @@ private:
     Rml::ElementDocument* doc{};
     struct LayerRow {
         std::string label;
-        int index;
+        int index, kind;
+        bool active;
         bool visible, locked;
     };
     std::vector<LayerRow> layers;
     std::vector<std::string> layerStats, socketNames;
-    std::string layerStat, socketName;
+    std::string layerStat, socketName, layerType;
+    bool selectedSculpt=false;
     int page{}, pages{};
     ViewControls controls;
     bool dirty=false, parkedDirty=false, parentDirty=false, readOnly=false;
@@ -91,7 +98,12 @@ private:
     std::array<int,8> sliders{}, previous{};
     int materialIndex{}, freeCount{}, pageStart{};
     std::vector<std::string> paletteNames, paletteColors;
-    std::string materialName, sample;
+    std::string materialName, sample, hexError, hueColor, huePos, satPos, valuePos, hsvLabel;
+    float hue=0, saturation=0, brightness=1;
+    Rml::Element* picker{};
+    std::optional<std::array<float,3>> pickedColor;
+    void SyncColor(const VoxelMaterialDef&,bool fromPicker=false);
+    std::array<bool,6> finishSelected{};
     std::string first, second, anchor;
 };
 } // namespace wol::studio

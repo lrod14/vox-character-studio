@@ -1,6 +1,7 @@
 #include "ui.hpp"
 #include <algorithm>
 #include <cmath>
+#include <charconv>
 #include <format>
 #include <stdexcept>
 
@@ -16,10 +17,14 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
         for (int j=0;j<2;++j) classicImages.push_back("kit-preview-"+std::to_string(8+i*2+j));
     }
     sample="#ffffff";
+    hueColor="#ff0000";
+    huePos=satPos=valuePos="0%";
     auto data = context.CreateDataModel("studio");
     data.RegisterArray<std::vector<std::string>>();
     auto row=data.RegisterStruct<LayerRow>();
     row.RegisterMember("label",&LayerRow::label);
+    row.RegisterMember("kind",&LayerRow::kind);
+    row.RegisterMember("active",&LayerRow::active);
     row.RegisterMember("index",&LayerRow::index);
     row.RegisterMember("visible",&LayerRow::visible);
     row.RegisterMember("locked",&LayerRow::locked);
@@ -73,6 +78,8 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("layersopen",&controls.layersOpen);
     data.Bind("selectedlayer",&controls.layer);
     data.Bind("layerstat",&layerStat);
+    data.Bind("layertype",&layerType);
+    data.Bind("selectedsculpt",&selectedSculpt);
     data.Bind("socketname",&socketName);
     data.Bind("page",&page);
     data.Bind("pages",&pages);
@@ -139,7 +146,14 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("renameinput",&renameText);
     data.Bind("presetname",&presetName);
     data.Bind("presetcolor",&presetColor);
-    data.Bind("manage",&manage);
+    data.Bind("hextext",&hexText);
+    data.Bind("hexerror",&hexError);
+    data.Bind("huecolor",&hueColor);
+    data.Bind("huepos",&huePos);
+    data.Bind("satpos",&satPos);
+    data.Bind("valuepos",&valuePos);
+    data.Bind("hsvlabel",&hsvLabel);
+    for (int i=0;i<6;++i) data.Bind("finish"+std::to_string(i),&finishSelected[i]);
     data.Bind("freecount",&freeCount);
     data.Bind("pagestart",&pageStart);
     data.Bind("palettenames",&paletteNames);
@@ -203,7 +217,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     for (auto& l:p.layers) {
         int count=0;
         for (auto& b:l.bricks) count+=b.occupied_count;
-        layers.push_back({(hero && layers.size()==p.sculptIndex() ? "> " : "")+l.name,int(layers.size()),l.visible,l.locked});
+        layers.push_back({l.name,int(layers.size()),int(l.kind),layers.size()==p.sculptIndex(),l.visible,l.locked});
         auto stat=std::to_string(count)+(l.kind==VoxelLayerKind::VoxelPaint ? " painted" : " voxels");
         if (l.source) stat=std::to_string(l.source->bodyCells())+" stored";
         if (!l.cuts.empty()) stat+=" / "+std::to_string(l.cuts.size())+" cuts";
@@ -211,6 +225,11 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     }
     std::reverse(layers.begin(),layers.end());
     pages=(int(layers.size())+5)/6;
+    for (int i=0;i<6;++i) {
+        auto& preset=kHeroFinishes[i];
+        auto item=std::ranges::find(p.material_lut,preset.key,&VoxelMaterialDef::key);
+        finishSelected[i]=item!=p.material_lut.end() && item->albedo_rgb==preset.rgb;
+    }
     worn.clear();
     emptySlots=meridian=false;
     for (size_t i=0;i<kSlots.size();++i) {
@@ -258,6 +277,81 @@ std::string swatch(const VoxelMaterialDef& m) {
     auto rgb=m.albedo_rgb;
     return std::format("#{:02x}{:02x}{:02x}",byte(rgb[0]),byte(rgb[1]),byte(rgb[2]));
 }
+
+std::array<float,3> hsv(float h,float s,float v) {
+    auto channel=[&](float offset) {
+        float k=std::fmod(offset+h*6,6.f);
+        return v*(1-s*std::clamp(std::min(k,4-k),0.f,1.f));
+    };
+    return {channel(5),channel(3),channel(1)};
+}
+}
+
+void StudioUI::SyncColor(const VoxelMaterialDef& m,bool fromPicker) {
+    if (!fromPicker) {
+        auto [r,g,b]=m.albedo_rgb;
+        brightness=std::max({r,g,b});
+        float range=brightness-std::min({r,g,b});
+        saturation=brightness>0 ? range/brightness : 0;
+        if (range>0) {
+            float sector=brightness==r ? (g-b)/range : brightness==g ? 2+(b-r)/range : 4+(r-g)/range;
+            hue=(sector<0 ? sector+6 : sector)/6;
+        }
+    }
+    VoxelMaterialDef tint;
+    tint.albedo_rgb=hsv(hue,1,1);
+    hueColor=swatch(tint);
+    auto position=[](float v){return std::format("{:.2f}%",100*v);};
+    huePos=position(hue);
+    satPos=position(saturation);
+    valuePos=position(1-brightness);
+    hsvLabel=std::format("{:.0f}°  /  {:.0f}%  /  {:.0f}%",360*hue,100*saturation,100*brightness);
+    sample=hexText=swatch(m);
+    hexError.clear();
+    paletteColors.at(materialIndex-pageStart)=sample;
+    if (materialIndex<int(swatches.size())) swatches[materialIndex]=sample;
+}
+
+bool StudioUI::BeginPicker(Rml::Element* target,float x,float y) {
+    if (!target || (target->GetId()!="sv" && target->GetId()!="hue")) return false;
+    picker=target;
+    return DragPicker(x,y);
+}
+
+bool StudioUI::DragPicker(float x,float y) {
+    if (!picker) return false;
+    auto origin=picker->GetAbsoluteOffset();
+    float u=std::clamp((x-origin.x)/std::max(1.f,picker->GetClientWidth()-1),0.f,1.f);
+    float v=std::clamp((y-origin.y)/std::max(1.f,picker->GetClientHeight()-1),0.f,1.f);
+    if (picker->GetId()=="hue") hue=v;
+    else { saturation=u; brightness=1-v; }
+    pickedColor=hsv(hue,saturation,brightness);
+    return true;
+}
+
+bool StudioUI::ApplyHex() {
+    std::string_view text=hexText;
+    if (text.starts_with('#')) text.remove_prefix(1);
+    unsigned rgb=0;
+    auto [end,ec]=std::from_chars(text.data(),text.data()+text.size(),rgb,16);
+    if (text.size()!=6 || ec!=std::errc{} || end!=text.data()+text.size()) {
+        hexError="Use six hex digits, e.g. #48b6cf";
+        model.DirtyVariable("hexerror");
+        return false;
+    }
+    if (std::format("#{:06x}",rgb)==sample) {
+        CancelHex();
+        return false;
+    }
+    pickedColor=std::array<float,3>{(rgb>>16)/255.f,((rgb>>8)&255)/255.f,(rgb&255)/255.f};
+    return true;
+}
+
+void StudioUI::CancelHex() {
+    hexText=sample;
+    hexError.clear();
+    model.DirtyVariable("hextext");
+    model.DirtyVariable("hexerror");
 }
 
 void StudioUI::ShowPreset(const VoxelMaterialDef& m) {
@@ -279,7 +373,8 @@ void StudioUI::SelectMaterial(const StudioProject& p,int index) {
         paletteNames.push_back(p.material_lut[i].display_name);
         paletteColors.push_back(swatch(p.material_lut[i]));
     }
-    sample=swatch(m);
+    pickedColor.reset();
+    SyncColor(m);
     auto rgb=m.albedo_rgb;
     auto percent=[](float v){ return int(std::round(std::clamp(v,0.f,4.f)*100)); };
     sliders={percent(rgb[0]),percent(rgb[1]),percent(rgb[2]),percent(m.roughness),
@@ -289,23 +384,27 @@ void StudioUI::SelectMaterial(const StudioProject& p,int index) {
 }
 
 bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
-    if (previous==sliders) return false;
+    if (previous==sliders && !pickedColor) return false;
     float* channels[]={&m.albedo_rgb[0],&m.albedo_rgb[1],&m.albedo_rgb[2],&m.roughness,
                        &m.metallic,&m.emissive,&m.translucency,&m.color_jitter};
     for (int i=0;i<8;++i)
         if (sliders[i]!=previous[i]) *channels[i]=sliders[i]*.01f;
+    if (pickedColor) {
+        m.albedo_rgb=*pickedColor;
+        for (int i=0;i<3;++i) sliders[i]=int(std::round(100*m.albedo_rgb[i]));
+    }
     previous=sliders;
-    sample=swatch(m);
-    paletteColors.at(materialIndex-pageStart)=sample;
-    if (materialIndex<int(swatches.size())) swatches[materialIndex]=sample;
+    SyncColor(m,picker!=nullptr);
+    pickedColor.reset();
     model.DirtyAllVariables();
     return true;
 }
 
 void StudioUI::Controls(const ViewControls& c) {
     bool nextReadOnly=runtime || c.lod || c.rigOpen || c.previewOpen;
+    if (controls.panel!=c.panel || controls.tool!=c.tool || readOnly!=nextReadOnly) CancelHex();
     if (controls.panel!=c.panel || readOnly!=nextReadOnly) doc->GetElementById("tools")->SetScrollTop(0);
-    if (controls.layersOpen!=c.layersOpen || controls.rigOpen!=c.rigOpen || readOnly!=nextReadOnly)
+    if (controls.panel!=c.panel || controls.tool!=c.tool || controls.layersOpen!=c.layersOpen || controls.rigOpen!=c.rigOpen || readOnly!=nextReadOnly)
         doc->GetElementById("inspector")->SetScrollTop(0);
     controls = c;
     readOnly=nextReadOnly;
@@ -313,6 +412,10 @@ void StudioUI::Controls(const ViewControls& c) {
     spacing=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*(1<<c.lod)) : std::format("{} cm",kBaseVoxelSizeCm*(1<<c.lod));
     page=1+std::max(0,int(layers.size())-1-c.layer)/6;
     layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";
+    auto selected=std::ranges::find(layers,c.layer,&LayerRow::index);
+    constexpr std::array kinds{"Base","Face","Hair","Outfit","Sculpt","Paint"};
+    selectedSculpt=selected!=layers.end() && selected->kind==int(VoxelLayerKind::CustomSculpt);
+    layerType=selected==layers.end() ? "" : selected->active ? "Active sculpt" : kinds.at(selected->kind);
     socketName=hero ? kSlots.at(c.slot).socket : size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
     auto& def=kSlots.at(c.slot);
     slotName=def.label;
