@@ -5,3 +5,4 @@
 - **Open** — Native dialogs and physical input unverified. Meridian Walk had 39 new clips and 129 blocked at rest. Carry forward risk notes from 0641f53.
 - **Skip** — Game integration, freeze and merge.
 - **Branch** — t3/hero-art-direction-original-character stacked on [draft #29](https://github.com/lrod14/vox-character-studio/pull/29) at 5f9376a.
+- **Sample** — [Draft #30](https://github.com/lrod14/vox-character-studio/pull/30) adds [Rowan of the Hollow](assets/Rowan.json). Use Open, then Face or Full body. Body 120,673 and gear 57,040. Neutral, Walk and Combat passed the shell fit check.
