@@ -1,6 +1,8 @@
 #version 460 core
 uniform vec2 resolution;
 uniform mat3 camera;
+uniform vec3 origin;
+uniform vec2 lens;
 uniform int environment;
 out vec4 color;
 
@@ -45,8 +47,18 @@ vec3 field(vec2 p, float haze) {
 void main() {
     vec2 uv=(gl_FragCoord.xy-.5*resolution)/resolution.y;
     if (environment < 0) {
-        float halo = exp(-3.6 * dot(uv,uv));
-        color = vec4(mix(vec3(.095,.105,.122),vec3(.32,.35,.39),halo),1.);
+        vec2 d=(uv-vec2(-.045,.095))*vec2(1.35,1.);
+        vec3 wall=mix(vec3(.105,.115,.135),vec3(.385,.393,.40),exp(-3.7*dot(d,d)));
+        wall+=vec3(.065,.061,.055)*smoothstep(.19,.5,-uv.y);
+        // The turntable ends three cells below the soles.
+        vec3 offset=camera*vec3(uv*lens.x,0.);
+        vec3 eye=origin+offset*lens.y;
+        vec3 ray=lens.y>0. ? -camera[2] : offset-camera[2];
+        if (eye.y>-3. && ray.y<0.) {
+            float radius=length(eye.xz-ray.xz*((eye.y+3.)/ray.y));
+            wall*=.55+.45*smoothstep(24.,39.,radius);
+        }
+        color=vec4(wall+(hash(gl_FragCoord.xy)-.5)/255.,1.);
         return;
     }
     vec3 dir=normalize(camera * vec3(uv,-1.35));
