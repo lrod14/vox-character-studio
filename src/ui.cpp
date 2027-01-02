@@ -61,6 +61,21 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("libpages",&library.pageCount);
     data.Bind("creating",&creating);
     data.Bind("basename",&base.name);
+    data.Bind("chestslider",&proportions.chest);
+    data.Bind("waistslider",&proportions.waist);
+    data.Bind("hipsslider",&proportions.hips);
+    data.Bind("baseview",&baseView);
+    data.Bind("coloropen",&colorOpen);
+    data.Bind("stackopen",&stackOpen);
+    data.Bind("cameraopen",&cameraOpen);
+    data.Bind("gearpercent",&gearPercent);
+    data.Bind("painttarget",&paintTarget);
+    data.Bind("sculpttarget",&sculptTarget);
+    for (auto& f:kHeroFinishes) {
+        auto byte=[](float c){return int(std::round(c*255));};
+        finishColors.push_back(std::format("#{:02x}{:02x}{:02x}",byte(f.rgb[0]),byte(f.rgb[1]),byte(f.rgb[2])));
+    }
+    data.Bind("finishcolors",&finishColors);
     data.Bind("basechest",&base.chest);
     data.Bind("basewaist",&base.waist);
     data.Bind("basehips",&base.hips);
@@ -222,6 +237,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     runtime=p.runtimePreview;
     craft=p.isPiece();
     gearCount=int(p.equipmentStorage());
+    gearPercent=std::format("{:.2f}%",std::min(100.f,100.f*gearCount/kEquipmentBudget));
     clearance=p.clearance;
     fitWidth=p.widthAdjustment;
     auto value=[](int a,int b){return a==b ? std::to_string(a) : std::format("{} / {}",a,b);};
@@ -235,6 +251,11 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     maskCount=int(p.selection.size());
     layers.clear();
     layerStats.clear();
+    paintTarget="No paint layer";
+    sculptTarget="No sculpt layer";
+    for (auto& layer:p.layers) if (layer.kind==VoxelLayerKind::VoxelPaint)
+        paintTarget=layer.name+(layer.locked ? " (locked)" : !layer.visible ? " (hidden)" : "");
+    if (p.sculptIndex()<p.layers.size()) sculptTarget=p.layers[p.sculptIndex()].name;
     socketNames.clear();
     for (auto& s:p.sockets) {
         auto label=s.socket_id;
@@ -437,7 +458,7 @@ void StudioUI::Controls(const ViewControls& c) {
         doc->GetElementById("inspector")->SetScrollTop(0);
     controls = c;
     readOnly=nextReadOnly;
-    brushWidth=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*c.brushSize) : std::format("{} cm",kBaseVoxelSizeCm*c.brushSize);
+    brushWidth=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*c.brushSize) : std::format("{} mm",10*kBaseVoxelSizeCm*c.brushSize);
     spacing=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*(1<<c.lod)) : std::format("{} cm",kBaseVoxelSizeCm*(1<<c.lod));
     page=1+std::max(0,int(layers.size())-1-c.layer)/6;
     layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";

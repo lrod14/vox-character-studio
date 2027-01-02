@@ -324,7 +324,7 @@ scrollbarvertical sliderbar:hover { background-color: #9cebdc; }
 .toolcards { flex-wrap: wrap; justify-content: space-between; }
 .toolcards button, .stamps button { box-sizing: border-box; background-color: #252c34; border: 1dp #ffffff15; font-weight: normal; font-size: 13dp; }
 .toolcards button { width: 49%; padding: 0 7dp; justify-content: flex-start; margin-bottom: 5dp; }
-.toolcards #tool-5 { width: 100%; }
+.toolcards #tool-5 { width: 49%; }
 .toolcards i { margin-right: 6dp; font-size: 14dp; }
 .toolcards button:hover, .stamps button:hover { background-color: #33404b; border-color: #81939b; }
 .toolcards .chosen, .stamps .chosen, .stacktools .layerrow.chosen, .swatchlist .chosen {
@@ -471,8 +471,6 @@ scrollbarvertical sliderbar:hover { background-color: #9cebdc; }
 .library .pagebar button:hover, .library .search:hover, .proportion button:hover { background-color: #44615f; }
 .library .pagebar button.empty, .proportion button.empty { pointer-events: none; tab-index: none; background-color: #20262d; color: #71808e; cursor: default; }
 .proportion > span { width: 54dp; }
-.proportion .track { flex-grow: 1; margin: 0 12dp 0 0; }
-.proportion .fill { background-color: #95e6d6; }
 .proportion b { width: 52dp; text-align: center; }
 .proportion button { height: 28dp; width: 28dp; box-sizing: border-box; }
 .projects .recent:focus, .projects .recent:hover { height: auto; min-height: 72dp; border-color: #85d9ca; }
@@ -480,3 +478,75 @@ scrollbarvertical sliderbar:hover { background-color: #9cebdc; }
 .recent:hover .fullpath, .recent:focus .fullpath { display: block; width: 100%; white-space: normal; word-break: break-all; color: #b6e4dc; font-size: 12dp; font-weight: normal; }
 .recent .muted { font-size: 12dp; }
 button.chosen:focus, .library .card:focus, .projects .recent:focus { box-shadow: inset 0 0 0 2dp #d9fff8; }
+
+/* Workspace sections and compact controls */
+.stock .tile { width: 32%; }
+.stock .tile img { width: 56dp; height: 56dp; }
+.stock { justify-content: flex-start; }
+.stock .tile { margin-right: 1%; }
+.toolcards .switch { padding: 0 4dp; }
+.slots { flex-wrap: wrap; justify-content: space-between; }
+.slots .socket { width: 48%; height: 60dp; padding: 0 4dp; flex-direction: column; box-sizing: border-box; justify-content: center; }
+.slots .socket b { width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.slots .socket i { display: none; }
+.slots .chosen span, .target { color: #a9ede2; }
+.catalog .remove.separated { margin-left: 10dp; }
+.catalog .remove { color: #ffbaa9; border-color: #804d48; }
+.catalog .remove:hover { background-color: #633632; }
+.catalog .segments button { padding: 0 4dp; }
+.catalog .segments > span { width: 38dp; }
+.finishchip { width: 16dp; height: 16dp; border-radius: 9dp; margin-right: 5dp; border: 1dp #ffffff66; }
+.finishchip i { color: #071521; font-size: 14dp; margin: 1dp; }
+.catalog .segments .chosen { background-color: #39535a; }
+.track.budget { margin: 2dp 0 6dp; }
+.budget .fill { background-color: #94e4d5; }
+.proportion .range { width: auto; flex: 1; margin-right: 10dp; }
+.proportion .range sliderprogress { background-color: #95e6d6; }
+.bodybuilder .review .segments button { padding: 0 6dp; }
+.toolgroup { width: 100%; margin: 3dp 0 6dp; color: #9cb6ca; font-weight: bold; }
+.toolcards button i { font-size: 16dp; color: #b3daf3; }
+.fold, .depth button, .finishes .naming button, .hex button, .stacktools .naming button { background-color: #28333e; border: 1dp #41505d; padding: 0 7dp; height: 28dp; }
+.fold:hover, .depth button:hover, .naming button:hover { background-color: #3a5058; }
+.depth { justify-content: space-between; margin-top: 6dp; }
+.picker .fold { width: 100%; box-sizing: border-box; margin-bottom: 5dp; }
+.picker .fold .chip { width: 16dp; height: 16dp; }
+.target { margin: 6dp 0; }
+.finishes .c0 sliderprogress { background-color: #fa8783; }
+.finishes .c1 sliderprogress { background-color: #83e79d; }
+.finishes .c2 sliderprogress { background-color: #79baff; }
+.camera { width: 348dp; margin-left: -174dp; }
+.camera.folded { width: 108dp; margin-left: -54dp; }
+.camera button { padding: 0 9dp; }
+.desktop button:focus, .desktop button.chosen:focus, .browser button:focus, .desktop input:focus, .bodybuilder input:focus { box-shadow: inset 0 0 0 2dp #ffc578; }
+scrollbarvertical sliderbar { background-color: #8d9caa; }
+@media (max-height: 795dp) {
+    .slots .socket { height: 47dp; margin-top: 4dp; }
+    .stock .tile { height: 58dp; }
+    .stock .tile img { width: 38dp; height: 38dp; }
+    .catalog .heading { height: 39dp; margin-bottom: 5dp; }
+    .catalog .rule, .asset .rule { margin: 7dp 0; }
+    .catalog .segments { margin: 2dp 0; padding: 1dp; }
+    .catalog .segments button { height: 26dp; }
+    .catalog .pair, .asset .pair { height: 25dp; }
+    .asset .bodyhint { display: none; }
+    .asset .heading { margin-bottom: 7dp; }
+    .asset .set { height: 31dp; margin-top: 5dp; }
+    .picker { margin-top: 5dp; }
+    .spectrum { margin: 5dp 0; }
+    .hex { margin: 3dp 0; }
+    .view .tabs { margin: 5dp 0; }
+    .view .finishes .range { height: 16dp; }
+    .view .finishes .sliderlabel { height: 17dp; }
+    .view .finishes { margin-top: 5dp; }
+    .stacktools .layerrow { height: 27dp; margin: 1dp 0; }
+    .stacktools .layerrow button { height: 27dp; }
+    .target { margin: 3dp 0; }
+    #sv, #hue { height: 84dp; }
+    .view .tabs button { height: 26dp; }
+    .view .tabs { padding: 2dp; }
+    .brushes .stamps { margin: 4dp 0; }
+    .library .review .pair { height: 23dp; }
+    .toolgroup { margin: 0 0 3dp; }
+    .footer { bottom: 2dp; padding: 3dp 8dp; }
+    .dock { bottom: 24dp; height: 38dp; }
+}

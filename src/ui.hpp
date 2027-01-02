@@ -40,10 +40,12 @@ public:
     void KitReady() { kitReady=true; model.DirtyVariable("kitready"); }
     bool creating=false, settings=false, hints=true, telemetry=false;
     std::string preferenceNotice;
-    HeroBase base;
+    HeroBase base, proportions;
+    int baseView=0;
+    bool colorOpen=true,stackOpen=true, cameraOpen=true;
     int baseCells=0;
     std::string baseNotice;
-    void RefreshBase() { model.DirtyAllVariables(); }
+    void RefreshBase() { proportions=base; model.DirtyAllVariables(); }
     std::string assetText;
     void RefreshLibrary() { model.DirtyAllVariables(); }
     std::string layerText;
@@ -110,6 +112,8 @@ private:
     Rml::Element* picker{};
     std::optional<std::array<float,3>> pickedColor;
     void SyncColor(const VoxelMaterialDef&,bool fromPicker=false);
+    std::vector<std::string> finishColors;
+    std::string gearPercent="0%",paintTarget,sculptTarget;
     std::array<bool,6> finishSelected{};
     std::string first, second, anchor;
 };

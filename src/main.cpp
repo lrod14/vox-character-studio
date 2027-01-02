@@ -47,7 +47,7 @@ KitImages renderKit() {
             isolated.grid=dressed.grid;
             isolated.material_lut=std::move(dressed.material_lut);
             isolated.layers.push_back(std::move(*layer));
-            EquipmentLibrary::render(isolated,&images[hero ? i : kSlots.size()+2*i+variant-1]);
+            EquipmentLibrary::render(isolated,&images[hero ? i : kSlots.size()+2*i+variant-1],i==size_t(Slot::Arms));
         }
     }
     return images;
@@ -824,6 +824,7 @@ class Workstation {
             } else if (action=="basefront" || action=="baseside" || action=="baseturn") {
                 previewCamera.yaw_deg=action=="basefront" ? 0.f :
                     action=="baseside" ? 90.f : previewCamera.yaw_deg+30;
+                ui.baseView=int(previewCamera.yaw_deg)%360;
             } else {
                 if (action=="basesave" || action=="baseload") {
                     bool save=action=="basesave";
@@ -836,6 +837,11 @@ class Workstation {
                     }
                     if (!core.LoadHeroBase(desktop::utf8(file),next)) throw std::runtime_error(core.LastError());
                 } else if (action=="new" || action=="standard") next={};
+                else if (action=="proportions") {
+                    next.chest=ui.proportions.chest;
+                    next.waist=ui.proportions.waist;
+                    next.hips=ui.proportions.hips;
+                }
                 else if (action=="slender") next={"Slender",85,75,85};
                 else if (action=="broad") next={"Broad",110,120,115};
                 else {
@@ -852,6 +858,7 @@ class Workstation {
                 if (!ui.creating) {
                     leaveFocus();
                     previewCamera={};
+                    ui.baseView=0;
                     previewCamera.orthographic=true;
                     previewCamera.target_m={0,.90f,0};
                     previewCamera.distance_m=viewport->FramingHeight()*2.9f;
@@ -871,6 +878,11 @@ class Workstation {
 
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
         if (ui.creating) return bodyAction(action);
+        if (action=="foldcolor" || action=="foldstack" || action=="foldcamera") {
+            bool& open=action=="foldcolor" ? ui.colorOpen : action=="foldstack" ? ui.stackOpen : ui.cameraOpen;
+            open=!open;
+            return ui.RefreshDialog();
+        }
         if (ui.library.open) return libraryAction(action);
         if (action=="back" && (ui.home || ui.exporting)) return projectScreen(false,false);
         if (action=="home" && !ui.settings) return projectScreen(true,false);
@@ -1788,6 +1800,12 @@ class Workstation {
             click("sphere","shape1");
             if (brush.brush_size_voxels!=5 || brush.shape!=BrushShape::Sphere) throw std::runtime_error("Brush choices failed");
             if (option.starts_with(L"--ui-layers")) {
+                click("color-fold","foldcolor");
+                click("stack-fold","foldstack");
+                click("stack-fold","foldstack");
+                if (ui.colorOpen || !ui.stackOpen) throw std::runtime_error("Section toggle failed");
+                click("color-fold","foldcolor");
+                if (!ui.colorOpen) throw std::runtime_error("Cannot restore material editor");
                 click("tool-0","tool0");
                 auto n=project.layers.size();
                 click("add-layer","stacknew");
@@ -1795,6 +1813,26 @@ class Workstation {
                 click("undo-action","undo");
                 if (project.layers.size()!=n) throw std::runtime_error("Layer undo failed");
                 dispatch("redo");
+                context->Update();
+                auto doc=context->GetDocument(0);
+                auto last=doc->GetElementById("delete-layer");
+                auto key=glfwSetKeyCallback(window,nullptr);
+                glfwSetKeyCallback(window,key);
+                doc->GetElementById("clear-layer")->Focus();
+                key(window,GLFW_KEY_TAB,0,GLFW_PRESS,0);
+                key(window,GLFW_KEY_TAB,0,GLFW_RELEASE,0);
+                context->Update();
+                if (!last || context->GetFocusElement()!=last) throw std::runtime_error("Last layer action not reachable");
+                context->ProcessMouseMove(int(last->GetAbsoluteLeft()+12),int(last->GetAbsoluteTop()+12),0);
+                if (!last->IsPseudoClassSet("hover")) throw std::runtime_error("Layer action outside scroll area");
+                click("camera-fold","foldcamera");
+                click("camera-fold","foldcamera");
+                if (!ui.cameraOpen) throw std::runtime_error("Cannot restore camera");
+                if (option.starts_with(L"--ui-layers-folded")) {
+                    click("stack-fold","foldstack");
+                    click("camera-fold","foldcamera");
+                }
+                logFile<<"Layer controls, section restoration and keyboard scroll passed.\n";
             } else {
                 showDetail();
                 context->Update();
@@ -1921,6 +1959,24 @@ class Workstation {
             click("broad-base","broad");
             click("waist-less","waistless");
             if (ui.base.waist!=115 || history.Dirty()) throw std::runtime_error("Proportion preview failed");
+            auto slider=context->GetDocument(0)->GetElementById("waist-slider");
+            context->ProcessMouseMove(int(slider->GetAbsoluteLeft()+4),int(slider->GetAbsoluteTop()+8),0);
+            context->ProcessMouseButtonDown(0,0);
+            context->ProcessMouseButtonUp(0,0);
+            context->Update();
+            if (ui.proportions.waist>=115) throw std::runtime_error("Slider pointer input failed");
+            bodyAction("proportions");
+            context->Update();
+            int before=ui.base.waist;
+            slider->Focus();
+            auto key=glfwSetKeyCallback(window,nullptr);
+            glfwSetKeyCallback(window,key);
+            key(window,GLFW_KEY_RIGHT,0,GLFW_PRESS,0);
+            key(window,GLFW_KEY_RIGHT,0,GLFW_RELEASE,0);
+            context->Update();
+            bodyAction("proportions");
+            if (ui.base.waist!=before+5 || history.Dirty()) throw std::runtime_error("Slider keyboard input failed");
+            logFile<<"Pointer and keyboard proportion preview passed.\n";
         }
         if (option.starts_with(L"--ui-equipment") || option.starts_with(L"--ui-fit") || option.starts_with(L"--ui-lock") ||
             option.starts_with(L"--ui-outfit") || option.starts_with(L"--ui-pose")) {
@@ -1946,6 +2002,15 @@ class Workstation {
                     click("equip-all","set");
                     for (int i=0;i<int(kSlots.size());++i)
                         if (core.Equipped(project,Slot(i))!=1) throw std::runtime_error("Incomplete outfit");
+                    if (option.starts_with(L"--ui-outfit")) {
+                        click("ember-finish","finish5");
+                        auto& ember=kHeroFinishes[5];
+                        auto glow=std::ranges::find(project.material_lut,ember.key,&VoxelMaterialDef::key);
+                        if (glow==project.material_lut.end() || glow->albedo_rgb!=ember.rgb)
+                            throw std::runtime_error("Finish chip did not apply Ember");
+                        click("undo-action","undo");
+                        if (history.UndoCount()!=1) throw std::runtime_error("Finish undo failed");
+                    }
                     if (option.starts_with(L"--ui-lock")) {
                         auto layer=std::ranges::find(project.layers,"Studio Chest",&VoxelLayer::name);
                         if (layer==project.layers.end() || !history.EditLayer(project,layer-project.layers.begin(),LayerAction::Lock))
@@ -2189,7 +2254,14 @@ class Workstation {
                 app(w).pending=app(w).ui.settings ? "settings" : "back";
                 return;
             }
-            if (key==GLFW_KEY_TAB || dialog ||
+            if (key==GLFW_KEY_TAB || (focus && focus->IsClassSet("range") &&
+                    (key==GLFW_KEY_LEFT || key==GLFW_KEY_RIGHT))) {
+                RmlGLFW::ProcessKeyCallback(context,key,action,mods);
+                if (key==GLFW_KEY_TAB && action!=GLFW_RELEASE && context->GetFocusElement())
+                    context->GetFocusElement()->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
+                return;
+            }
+            if (dialog ||
                 (focus && focus->GetTagName()=="button" && key==GLFW_KEY_ENTER)) {
                 if (key==GLFW_KEY_ENTER && focus && focus->GetTagName()=="button") {
                     if (action==GLFW_PRESS && !focus->HasAttribute("disabled")) focus->Click();
@@ -2703,6 +2775,8 @@ public:
                     desktop::confirmDiscard(window,L"Close Studio and discard unsaved character and equipment edits?")) break;
                 glfwSetWindowShouldClose(window,GLFW_FALSE);
             }
+            if (ui.creating && (ui.proportions.chest!=ui.base.chest || ui.proportions.waist!=ui.base.waist ||
+                                ui.proportions.hips!=ui.base.hips)) bodyAction("proportions");
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
             if (loadingPage || loadingPick) pollLibrary();
             try { processDrop(); }

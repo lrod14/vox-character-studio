@@ -39,15 +39,22 @@ struct EquipmentLibrary : LibraryPage {
     }
 
     // Orthographic projection with a depth buffer. Use composed colors after cuts and paint.
-    static std::string render(const StudioProject& piece,std::vector<uint8_t>* image=nullptr) {
+    static std::string render(const StudioProject& piece,std::vector<uint8_t>* image=nullptr,bool compactPair=false) {
         auto lod=BuildLodPreview(piece,LodTier{});
         if (lod.cells.empty()) throw std::runtime_error("No visible geometry.");
+        // Close the empty shoulder span only in the stock guards thumbnail.
+        int inset=0;
+        if (compactPair) {
+            int gap=INT_MAX;
+            for (auto& [p,v]:lod.cells) gap=std::min(gap,std::abs(p.x));
+            inset=std::max(0,gap-3);
+        }
         auto lo=lod.cells.begin()->first,hi=lo;
         for (auto& [p,v]:lod.cells) {
             lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
             hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
         }
-        int w=hi.x-lo.x+1,h=hi.y-lo.y+1,d=hi.z-lo.z+1;
+        int w=hi.x-lo.x+1-2*inset,h=hi.y-lo.y+1,d=hi.z-lo.z+1;
         if (!image) return std::format("{:.1f} x {:.1f} x {:.1f} mm",w*kHeroVoxelMeters*1000,h*kHeroVoxelMeters*1000,d*kHeroVoxelMeters*1000);
         image->assign(size*size*4,0);
         std::vector<float> depth(size*size,-1e9f);
@@ -55,7 +62,7 @@ struct EquipmentLibrary : LibraryPage {
         for (auto& m:piece.material_lut) colors[m.id]=m.albedo_rgb;
         float scale=(size-14)/std::max(.92f*w+.39f*d,h+.12f*w+.28f*d);
         for (auto& [p,v]:lod.cells) {
-            float x=p.x-(lo.x+hi.x)*.5f,y=p.y-(lo.y+hi.y)*.5f,z=p.z-(lo.z+hi.z)*.5f;
+            float x=p.x+(p.x<0 ? inset : -inset)-(lo.x+hi.x)*.5f,y=p.y-(lo.y+hi.y)*.5f,z=p.z-(lo.z+hi.z)*.5f;
             float u=size*.5f+scale*(.92f*x-.39f*z), t=size*.5f+scale*(-y+.12f*x+.28f*z);
             float distance=.39f*x+.3f*y+.92f*z;
             float radius=std::max(.6f,scale*.68f);
