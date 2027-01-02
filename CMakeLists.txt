@@ -105,6 +105,8 @@ target_link_libraries(StandaloneHost PRIVATE StudioViewport StudioUI StudioBacke
 set_target_properties(StandaloneHost PROPERTIES OUTPUT_NAME VoxelCharacterStudio
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
 add_custom_target(StudioAssets
+    COMMAND ${CMAKE_COMMAND} "-Ddest=${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/presets"
+        "-Dlocal=${CMAKE_CURRENT_BINARY_DIR}/local-presets" -P "${PROJECT_SOURCE_DIR}/cmake/PackageHeroes.cmake"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/data"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PROJECT_SOURCE_DIR}/data/materials_palette.json" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/data/"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/ui" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/ui"

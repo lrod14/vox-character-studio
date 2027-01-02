@@ -18,3 +18,5 @@ docs/equipment-conflicts.png filter=lfs diff=lfs merge=lfs -text
 docs/equipment-fit.png filter=lfs diff=lfs merge=lfs -text
 docs/pose-*.png filter=lfs diff=lfs merge=lfs -text
 docs/light-*.png filter=lfs diff=lfs merge=lfs -text
+docs/hero-chooser.png filter=lfs diff=lfs merge=lfs -text
+docs/hero-portrait.png filter=lfs diff=lfs merge=lfs -text

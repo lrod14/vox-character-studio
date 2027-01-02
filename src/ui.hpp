@@ -41,7 +41,8 @@ public:
     bool creating=false, settings=false, hints=true, telemetry=false;
     std::string preferenceNotice;
     HeroBase base, proportions;
-    int baseView=0;
+    int baseView=0, heroChoice=-1, direction=-1;
+    std::vector<LibraryCard> heroes;
     bool viewing=false,statsOpen=false,moreLights=false;
     std::vector<int> featured;
     bool colorOpen=true,stackOpen=true, cameraOpen=true;
