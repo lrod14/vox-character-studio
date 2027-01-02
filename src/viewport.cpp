@@ -208,6 +208,7 @@ class Viewport final : public WorkstationViewport {
         glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_COLOR);
         glBindTextureUnit(1,glow);
         glUseProgram(bloom);
+        glUniform1f(glGetUniformLocation(bloom,"intensity"),state.matte_background ? .26f : 1.f);
         glUniform2f(glGetUniformLocation(bloom,"resolution"),float(width),float(height));
         glDrawArrays(GL_TRIANGLES,0,3);
         glBindTextureUnit(1,0);
@@ -252,6 +253,7 @@ public:
     void SetCamera(const CameraOrbitState& c) override { orbit = c; updateCamera(); }
     void SetViewportState(const StudioViewportState& s) override {
         bool changed = (posed && s.pose!=state.pose) || s.environment != state.environment ||
+                       s.matte_background != state.matte_background ||
                        s.lightYawDegrees != state.lightYawDegrees || s.lightLift != state.lightLift;
         state = s;
         if (changed) updateShadow();
@@ -475,7 +477,7 @@ public:
     void updateShadow() {
         static const glm::vec3 keys[] = {{.65f,.92f,.80f},{-.55f,1.f,.65f},{.9f,.32f,.54f},
                                          {-.25f,1.f,.32f},{-.84f,.35f,.66f}};
-        light=glm::normalize(keys[int(state.environment)]);
+        light=glm::normalize(state.matte_background ? glm::vec3(.58f,.74f,.98f) : keys[int(state.environment)]);
         if (state.lightYawDegrees!=0 || state.lightLift!=0) {
             const float yaw=glm::atan(light.x,light.z)+glm::radians(state.lightYawDegrees);
             // Stay clear of the shadow camera's vertical up vector.
@@ -505,6 +507,13 @@ public:
         glBindVertexArray(vao);
         glUseProgram(sky);
         glUniform1i(glGetUniformLocation(sky,"environment"),state.matte_background ? -1 : int(state.environment));
+        if (state.matte_background) {
+            // Reconstruct floor rays in turntable cells for both camera projections.
+            auto origin=eye*(70.f/frameHeight);
+            glUniform3fv(glGetUniformLocation(sky,"origin"),1,glm::value_ptr(origin));
+            glUniform2f(glGetUniformLocation(sky,"lens"),2.f/projection[1][1],orbit.orthographic ? 70.f/frameHeight : 0.f);
+        }
+        glProgramUniform1i(surface,glGetUniformLocation(surface,"studio"),state.matte_background);
         glProgramUniform1i(surface,glGetUniformLocation(surface,"environment"),int(state.environment));
         glUniform2f(glGetUniformLocation(sky,"resolution"),float(width),float(height));
         auto rotation = glm::transpose(glm::mat3(view));
