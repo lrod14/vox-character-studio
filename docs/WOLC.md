@@ -72,6 +72,51 @@ no authored cells, stored bricks or changes to the JSON or WOLC wire format.
 A shell-only consumer can read the package but will miss the joint closure.
 World of Legend rendering remains unverified.
 
+## World of Legend M04 handoff
+
+[Studio M4](../ROADMAP.md#v050) covers paired export, four LODs and Studio
+reload. [Game M04](https://github.com/lrod14/world-of-legend/blob/91bed29/NOW.md)
+still needs a runtime importer. The following is a proposed game trial.
+
+### Reproduce the inputs
+
+At Studio `675a411`, open each project below unchanged and [export a pair](QUICKSTART.md#deliver-and-inspect-a-hero)
+to a fresh absolute path outside Git. Keep the source stem and reopen each
+`.wolchar` in Studio. Casual already embeds its pieces. The separate sources
+are `assets/Casual/Tee.json`, `assets/Casual/Sleeves.json` and `assets/Casual/Cargos.json`.
+
+| Project | Materials | Visible equipment at LOD 0 | Stored shell cells at LOD 0 / 1 / 2 / 3 |
+| --- | ---: | ---: | --- |
+| `assets/Alden.json` | 20 | 0 | 120,787 / 29,941 / 7,061 / 1,583 |
+| `assets/Alden-Casual.json` | 33 | 72,300 | 193,087 / 40,335 / 8,517 / 1,778 |
+
+These expectations come from the visible JSON layers. Count unique occupied
+XYZ coordinates after composition, flooring each axis by two per reduction.
+Equipment is included in the shell. Both have 120,787 body cells, inclusive
+bounds `(-63, 0, -38)` through `(62, 316, 33)`, height 317, 24 joints and
+10 sockets. Expect WOLC v2, flags `2` and pitches 5.678 / 11.356 / 22.712 /
+45.424 mm. Compare each decoded level with Studio's `BuildLodPreview`.
+
+### Proposed game checks
+
+1. Load `Alden.wolchar` using [Hero v2](#hero-v2) and the [shared layout](#classic-v1-wire-format).
+   Follow [StudioCore::LoadRuntime](../src/core/runtime.cpp) for bounded raw LZ4
+   decoding, validation and rejection of malformed data. Preserve material IDs,
+   bone bindings and socket transforms. Mask off equipment bit 9 before indexing.
+2. Draw bare Alden in Neutral beside a known metre reference on flat ground.
+   Verify ≈1.80 m at LOD 0, feet at Y = 0, +Y up and +Z facing in model space.
+   Switch through all four levels without rescaling the rig or snapping to terrain cells.
+3. Repeat with `Alden-Casual.wolchar`. Check the white tee, sleeves and gray
+   cargos against Studio. For both models compare Neutral, Walk and Combat
+   with rig overlays on and off. Follow [posed rendering](#posed-hero-rendering)
+   and [rig.cpp](../src/core/rig.cpp). Check joint closure, foot contact and
+   socket alignment against matching Studio views. Record new gaps separately
+   from [known Preview 8 cosmetics](https://github.com/lrod14/vox-character-studio/blob/675a411/NOW.md).
+
+Capture matching game and Studio views and record decoded counts. Game-side
+asset delivery, coordinate mapping, D3D11 material rendering and pose parity
+remain unverified. The packages contain neither animation clips nor joint caps.
+
 ## Classic v1 wire format
 
 Little-endian scalars, no struct padding. Float means IEEE binary32.

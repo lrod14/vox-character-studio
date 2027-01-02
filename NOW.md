@@ -1,4 +1,10 @@
-# NOW · Preview 8 Alden closeout
+# NOW · World of Legend M04 preparation
+- **Locked** — [Game main at 91bed29](https://github.com/lrod14/world-of-legend/blob/91bed29/NOW.md) confirms Hero at 5.678 mm per cell, Alden 317 cells (≈1.80 m). No rescaling. Only Classic uses 25 mm.
+- **Goal** — Prepare the [game importer trial](docs/WOLC.md#world-of-legend-m04-handoff) on `docs/wol-integration-prep` (draft PR).
+- **Done when** — The handoff identifies reproducible package expectations and visible checks for bare Alden followed by Casual.
+- **Skip for now** — Game implementation and verification. Studio M4 covers export, four LODs and Studio reload.
+
+## [Preview 8 Alden closeout](https://github.com/lrod14/vox-character-studio/blob/675a411/NOW.md)
 - **Decision** — User approved the inspected Casual result and all five PRs for merge.
 - **Freeze** — Combined tree `bedac952` passed a clean x64 Release build, CTest (1/1) and ten hidden launches with absolute paths. JSON and WOLC matched on shells and joints across all four LODs for Alden, Casual and Rowan.
 - **Known issue** — Four checks fail with bare filenames.
