@@ -1,5 +1,7 @@
 # NOW · Preview 8 Alden closeout
-- **Decision** — User approved the inspected Casual result and all five PRs for merge. Freeze verification and merge results are pending.
+- **Decision** — User approved the inspected Casual result and all five PRs for merge.
+- **Freeze** — Combined tree `bedac952` passed a clean x64 Release build, CTest (1/1) and ten hidden launches with absolute paths. JSON and WOLC matched on shells and joints across all four LODs for Alden, Casual and Rowan.
+- **Known issue** — Four checks fail with bare filenames.
 - **Character** — [#34 Alden](https://github.com/lrod14/vox-character-studio/pull/34) on `t3/preview-8-sculpt-the-reference-human`. Rowan guided proportions and stepped anatomy. Neutral skin replaces painted lighting.
 - **Studio** — [#35 Soft studio and floor](https://github.com/lrod14/vox-character-studio/pull/35) and [#37 preset picker and four views](https://github.com/lrod14/vox-character-studio/pull/37).
 - **Outfit** — [#39 fitted white tee and gray cargos](https://github.com/lrod14/vox-character-studio/pull/39) supersedes further Iron Guard refinement. Keep the earlier work in history.
