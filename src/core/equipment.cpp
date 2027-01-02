@@ -317,6 +317,36 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
 }
 } // namespace
 
+// Only the visible non-outfit stack contributes to BodyFit. Keep an exact
+// snapshot because projects can be edited in place without a revision counter.
+struct StudioCore::FitCache {
+    struct Layer {
+        VoxelLayerKind kind;
+        std::vector<SparseBrick8x8x8> bricks;
+        std::set<Vec3i> cuts;
+    };
+    BodyFit body;
+    std::vector<Layer> layers;
+
+    static bool contributes(const VoxelLayer& l) {
+        return l.visible && l.kind!=VoxelLayerKind::ModularOutfit;
+    }
+    explicit FitCache(const StudioProject& hero) : body(hero) {
+        for (const auto& l:hero.layers) if (contributes(l))
+            layers.push_back({l.kind,l.bricks,l.cuts});
+    }
+    bool matches(const StudioProject& hero) const {
+        if (hero.isPiece()) return false;
+        auto it=layers.begin();
+        for (const auto& l:hero.layers) if (contributes(l)) {
+            if (it==layers.end() || it->kind!=l.kind || it->cuts!=l.cuts || it->bricks!=l.bricks)
+                return false;
+            ++it;
+        }
+        return it==layers.end();
+    }
+};
+
 void detail::validatePieceSource(const StudioProject& hero,const VoxelLayer& layer) {
     auto& piece=*layer.source;
     auto palette=piece.material_lut;
@@ -670,7 +700,8 @@ bool StudioCore::FitChest(const StudioProject& hero,const StudioProject& piece,S
                           bool ghost,int& clips,EquipmentFit* report,bool conflictsOnly) {
     try {
         auto cells=aligned(hero,piece);
-        BodyFit body(hero);
+        if (!fitCache || !fitCache->matches(hero)) fitCache=std::make_shared<FitCache>(hero);
+        const auto& body=fitCache->body;
         const auto target=PieceSlot(piece);
         EquipmentFit fit;
         std::set<Vec3i> masked;

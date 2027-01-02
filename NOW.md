@@ -1,20 +1,13 @@
-# NOW · v0.8.12 Hero delivery and motion
-- **Workflow** — User authorized background implementation of FEATURE-REVIEW rows with hidden builds and captures, no visual inspection pauses, freeze QA and PRs. PM queues each next row. Merge still requires approval.
-- **Base** — feat/v0.8.11-hero-proportions at fae3420 (#22).
-- **Goal** — Export editable Hero JSON and WOLC, reload four native levels and inspect rigid poses.
-- **Done when** — Both builds round-trip, pose inspection leaves edits untouched and Classic fixtures pass.
-- **Branch** — feat/v0.8.12-hero-delivery-motion · [#23](https://github.com/lrod14/vox-character-studio/pull/23)
-- **Skip** — Engine loading and posed collision validation. Rest-pose fit cannot predict posed clipping.
-- **Keep** — Native 317-cell Hero at 5.678 mm, 125,000 body and 300,000 equipment cells, rigid sockets, layer order, masks, undo, reload and Classic.
-- **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. The painted crest left just 155 cells for edits.
-- **Carry forward** — Extra initialization on cross-grid open, conservative discard prompts, near-limit error wording and slider flush ordering. Cross-grid drag/drop remains unverified.
-- **Prior QA** — Rig accounting, JSON limits, overlap order and draft switching fixed. Unused palette entries still count toward 255 shared material IDs.
-- **Unverified** — Native refit and discard dialogs. Hidden checks simulated No for active and parked unsaved Heroes.
-- **v0.8.4 Dense Hero** — 158,913 visible cells. Mean linear/indexed pick 1,184/1.32 µs. Mean hover incl. width-5 preview 117 µs over 141 pixels. Mean 140 px sampling + commit 1.83 ms over 10 trials after warmup. Separate refresh 67 ms, chest refresh 112 ms.
-- **Input** — Physical input, native refit and cross-grid drops remain unverified. Hidden RmlUi text entry and slider commit, undo and redo passed.
-- **Regression** — 1,271 rays each for Hero and draft, 135 guide comparisons, stroke, fill, limits and weapon views passed. Refresh latency remains open at 76/111 ms in v0.8.6 and 63/96 ms in v0.8.7. v0.8.8 measured 82/114 ms. Row 8 measured 65/124 ms on Hero/chest.
-- **Freeze** — Gemini Helium reviewed 8cccd57. Fixed preview error visibility, overlay isolation and redundant recipe generation. Preserve 0.8.9 XYZ and asymmetric placement gates.
-- **Scope** - Up to 64 sculpt layers. Paint and selection use shared coordinates. Extract visible Hero body/sculpt with paint. Use Craft for layered gear. Native delete and extraction dialogs unverified.
-- **Fit** — Preview and equip require face-connected exterior air. A face-sized opening vents a hollow shell. Neighbor overlap is advisory. Shared-depth saves keep their old layout.
-- **Library** — Synchronous folder reads, four thumbnails per page. Native pickers including base save/load and pair export remain unverified.
-- **Row 11** — Gemini Helium reviewed cc984ba. Hardened package limits, malformed records and pose guards. Clean Release, post-review CTest and hidden OpenGL captures passed. Hero WOLC v2 is read-only.
+# NOW · Studio risk reduction
+- **Status** — All 11 feature groups shipped through #23. Movable lighting merged in #24. Prior campaign complete at 5f166f7.
+- **Workflow** — PM delegates only. Each implementation lane owns its branch and draft PR. No freeze or merge in this pass.
+- **Goals** — Reduce viewport refresh latency, remove synchronous library reads, verify native dialogs and cross-grid drops, and validate posed collisions.
+- **Done when** — Compare dense Hero and chest before and after with matching captures. Check library responsiveness and safe replacement across grids. Report real dialog coverage and posed collision findings separately.
+- **Viewport branch** — t3/risk-reduction-kickoff-and-viewport · [draft #25](https://github.com/lrod14/vox-character-studio/pull/25)
+- **Keep** — 317 cells at 5.678 mm, 125,000 body and 300,000 gear cells, rigid joints and sockets, layer order, masks, undo, reload and Classic.
+- **Delivery** — Editable JSON, read-only Hero WOLC v2 and Classic v1. Engine integration stays out of scope.
+- **Prior misses** — Preset-only acceptance superseded. Meridian failed visual fit and sizing. Painted crest left only 155 cells for edits.
+- **Refresh history** — Hero/chest in ms — v0.8.4 67/112, v0.8.6 76/111, v0.8.7 63/96, v0.8.8 82/114, row 8 65/124.
+- **Carry forward** — Cross-grid initialization, conservative discard prompts, near-limit errors, slider flush ordering and unused entries counting toward 255 material IDs.
+- **Unverified** — Physical input, cross-grid drops, native refit, discard, delete, extraction, file pickers and paired export. Hidden simulated declines do not verify dialogs.
+- **Fit** — Exterior air is face-connected, neighboring gear overlap advisory. Keep XYZ and asymmetric placement gates. Rest-pose fit cannot predict posed clipping.
