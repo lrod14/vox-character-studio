@@ -1,6 +1,7 @@
 # NOW · World of Legend M04 preparation
 - **Locked** — [Game main at 91bed29](https://github.com/lrod14/world-of-legend/blob/91bed29/NOW.md) confirms Hero at 5.678 mm per cell, Alden 317 cells (≈1.80 m). No rescaling. Only Classic uses 25 mm.
-- **Game report** — Unmerged [M04 trial #29](https://github.com/lrod14/world-of-legend/pull/29) at `46f7007` off `df3daf8` loaded both Aldens opt-in in Neutral at LOD 0. All four stored counts matched without a format mismatch.
+- **Game report** — [M04 #29](https://github.com/lrod14/world-of-legend/pull/29) merged at `0a6db02` with `paintLinear`. The game PM reports the user saw Neutral live and approved it. Playable movement remains unverified.
+- **Original trial** — At `46f7007` both Aldens loaded opt-in in Neutral at fixed LOD 0. The game team reported matching counts at all four stored levels.
 - **Goal** — Document [trial limits and next checks](docs/WOLC.md#world-of-legend-m04-handoff) on `docs/wol-integration-prep` · [draft #40](https://github.com/lrod14/vox-character-studio/pull/40). Studio M4 remains export, four LODs and Studio reload.
 - **Guidance** — Treat Alden paint as sRGB. Compound Euler order remains proposed pending a noncommuting fixture. Poses, rotated attachments and runtime LOD switching remain unverified.
 

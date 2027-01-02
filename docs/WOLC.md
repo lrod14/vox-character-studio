@@ -70,17 +70,27 @@ Budget for a separate transient layer (+104,306 joint cells for Casual at
 LOD 0). Regenerate it per level. It consumes rendering resources but adds
 no authored cells, stored bricks or changes to the JSON or WOLC wire format.
 A shell-only consumer can read the package but will miss the joint closure.
-World of Legend posed rendering remains unverified.
+
+[InspectHeroPose](../src/core/rig.cpp) uses fixed Walk and Combat angles
+without enforcing joint limits. The hinges bend in the sagittal plane about X.
+Check cap coverage and sleeve clipping separately for off-axis punches.
+The preview shifts the pose vertically to ground the lowest foot or toe cell.
+Keep that correction separate from gameplay jump displacement so it cannot
+cancel airborne motion. World of Legend posed rendering remains unverified.
 
 ## World of Legend M04 handoff
 
 [Studio M4](../ROADMAP.md#v050) covers paired export, four LODs and Studio
 reload. [Game M04 PR #29](https://github.com/lrod14/world-of-legend/pull/29)
-reports an unmerged trial at `46f7007` based on `df3daf8`. With
-`--hero-wolchar <absolute path>`, the game loaded bare Alden and Casual
+merged at [0a6db02](https://github.com/lrod14/world-of-legend/commit/0a6db02).
+The game PM reports that the user saw Neutral live and approved it.
+Playable movement remains unverified.
+
+The original trial at `46f7007` based on `df3daf8` used
+`--hero-wolchar <absolute path>` to load bare Alden and Casual
 beside the Westvale cottage in Neutral at fixed LOD 0. The game team reports
-matching stored counts and reductions across all four levels with no format
-mismatch for these exports. This Studio documentation pass checked the local
+matching stored counts and reductions across all four levels for that trial,
+with no format mismatch. This Studio documentation pass checked the local
 package headers, RGB values and socket rotations without running the game.
 
 ### Reproduce the inputs
@@ -108,14 +118,15 @@ Treat Alden paint RGB as sRGB. Studio [normalizes hex bytes by 255](../src/core/
 and [writes albedo floats unchanged](../src/core/runtime.cpp). WOLC v2 has no
 color-space tag. In a linear renderer, decode RGB once before lighting, accounting
 for any hardware decode. Apply no sRGB transfer to roughness, metallic, emissive
-strength, translucency or jitter.
+strength, translucency or jitter. The [merged Hero shader](https://github.com/lrod14/world-of-legend/blob/0a6db02/region/shaders/hero.hlsl#L29)
+calls `paintLinear(m.base.rgb)` before jitter and lighting.
 
 Studio preserves socket Euler components in X, Y, Z order in degrees. The
 historical format defines no compound application order. [Hero equipment](../src/core/equipment.cpp)
 rejects rotated mounting sockets. All ten sockets in each export have zero
 rotation, so neither fixture tests rotated attachments.
 
-The [game adapter](https://github.com/lrod14/world-of-legend/blob/46f7007/region/hero/mesh.cpp)
+The [game adapter](https://github.com/lrod14/world-of-legend/blob/0a6db02/region/hero/mesh.cpp)
 proposes fixed-axis X then Y then Z (`R = Rz Ry Rx` for column vectors).
 With `S = diag(1, 1, -1)`, it maps rotation to `S R S` and translation in metres
 to `S t`. Before adopting this convention, compare an asymmetric fixture with
