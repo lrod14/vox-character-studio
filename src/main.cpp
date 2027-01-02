@@ -54,6 +54,7 @@ KitImages renderKit() {
 }
 
 struct StudioRenderer : RenderInterface_GL3 {
+    std::vector<std::vector<uint8_t>> portraits;
     KitImages kit;
     std::future<KitImages> kitJob;
     bool kitRequested=false;
@@ -75,6 +76,10 @@ struct StudioRenderer : RenderInterface_GL3 {
     EquipmentLibrary* library{};
     std::array<std::string,4> sources;
     Rml::TextureHandle LoadTexture(Rml::Vector2i& dims,const Rml::String& source) override {
+        for (size_t i=0;i<portraits.size();++i) if (source.ends_with("hero-preview-"+std::to_string(i))) {
+            dims={LibraryPage::size,LibraryPage::size};
+            return GenerateTexture({portraits[i].data(),portraits[i].size()},dims);
+        }
         for (size_t i=0;i<kit.size();++i) if (source.ends_with("kit-preview-"+std::to_string(i))) {
             dims={LibraryPage::size,LibraryPage::size};
             return kit[i].empty() ? 0 : GenerateTexture({kit[i].data(),kit[i].size()},dims);
@@ -275,6 +280,10 @@ class Workstation {
 
     void publishPair(const fs::path& file) {
         if (file.empty()) return;
+        if (bundled(file)) {
+            ui.exportMessage="Choose a folder outside the bundled presets";
+            return ui.RefreshDialog();
+        }
         ui.exported=core.ExportPair(project,desktop::utf8(file));
         if (ui.exported) {
             auto json=file;
@@ -406,9 +415,9 @@ class Workstation {
         auto height = project.height_voxels*project.voxelMeters();
         // Leave room for swapping headwear without moving the camera on equip.
         bool headwear = core.GetHeadItem(project) != HeadItem::Unsupported;
-        camera.target_m.y = height * (index == 0 ? .485f : index == 1 ? .665f : headwear ? .94f : .92f);
+        camera.target_m.y = height * (index == 0 ? .485f : index == 1 ? .665f : headwear ? .918f : .91f);
         camera.distance_m = index == 0 ? viewport->FramingHeight()*3.14f :
-                            height * (index == 1 ? 1.33f : headwear ? .80f : .61f);
+                            height * (index == 1 ? 1.33f : headwear ? .81f : .71f);
         ui.Controls(controls);
     }
 
@@ -422,7 +431,9 @@ class Workstation {
 
     void replace(StudioProject next, const std::string& status) {
         history={};
+        int environment=controls.environment;
         controls={};
+        controls.environment=environment;
         displayDefaults();
         brush={SculptTool::AddBrush,1,BrushShape::Cube,false};
         previewMaterial.reset();
@@ -802,7 +813,36 @@ class Workstation {
         ui.RefreshLibrary();
     }
 
+    fs::path heroFolder;
+    std::vector<StudioProject> heroTemplates;
     std::optional<StudioProject> bodyPreview;
+
+    bool bundled(const fs::path& file) const {
+        std::error_code ec;
+        return fs::equivalent(file.parent_path(),heroFolder,ec);
+    }
+
+    void discoverHeroes() {
+        if (!heroTemplates.empty()) return;
+        for (std::string name:{"Alden","Rowan","Alden-Casual"}) {
+            auto file=heroFolder/(std::string(name)+".json");
+            std::error_code ec;
+            if (!fs::is_regular_file(file,ec)) continue;
+            StudioProject hero;
+            if (!core.LoadProjectJson(desktop::utf8(file),hero) || hero.grid!=GridProfile::Hero ||
+                hero.isPiece() || hero.runtimePreview) continue;
+            std::vector<uint8_t> pixels;
+            const bool casual=name=="Alden-Casual";
+            try { EquipmentLibrary::render(hero,&pixels,false,casual ? 148 : 78); }
+            catch (const std::exception& e) { logFile<<name<<" preview: "<<e.what()<<std::endl; continue; }
+            ui.heroes.push_back({casual ? "Alden · Casual" : hero.asset_name,name,{},
+                                 casual ? "White tee · Gray cargos" : std::format("{} layers",hero.layers.size()),
+                                 "hero-preview-"+std::to_string(heroTemplates.size())});
+            thumbnails->portraits.push_back(std::move(pixels));
+            heroTemplates.push_back(std::move(hero));
+        }
+    }
+
     void bodyAction(const std::string& action,const fs::path& fixture={}) {
         auto next=ui.base;
         ui.baseNotice.clear();
@@ -821,17 +861,24 @@ class Workstation {
                 replace(std::move(*bodyPreview),"New Hero / Save project to keep this body");
                 bodyPreview.reset();
                 history.MarkUnsaved();
-            } else if (action=="basefront" || action=="baseside" || action=="baseturn") {
+            } else if (action=="basefront" || action=="baseside" || action=="baseback" || action=="baseleft" || action=="baseturn") {
                 previewCamera.yaw_deg=action=="basefront" ? 0.f :
+                    action=="baseback" ? 180.f : action=="baseleft" ? 270.f :
                     action=="baseside" ? 90.f : previewCamera.yaw_deg+30;
                 ui.baseView=int(previewCamera.yaw_deg)%360;
             } else {
-                if (action=="basesave" || action=="baseload") {
+                if (action=="new") discoverHeroes();
+                int choice=-1;
+                if (action.starts_with("herochoice") || (action=="new" && !heroTemplates.empty())) {
+                    choice=action=="new" ? 0 : std::stoi(action.substr(10));
+                    next={heroTemplates.at(choice).asset_name};
+                } else if (action=="basesave" || action=="baseload") {
                     bool save=action=="basesave";
                     auto file=captureMode ? fixture : desktop::chooseFile(window,save,false,false,false,true);
                     if (file.empty()) return;
                     if (_wcsicmp(file.extension().c_str(),L".json")) throw std::runtime_error("Choose a .json file.");
                     if (save) {
+                        if (bundled(file)) throw std::runtime_error("Choose another folder");
                         ui.baseNotice=core.SaveHeroBase(next,desktop::utf8(file)) ? "Base saved" : core.LastError();
                         return ui.RefreshBase();
                     }
@@ -853,7 +900,8 @@ class Workstation {
                     if (next==ui.base) throw std::runtime_error("At proportion limit");
                 }
                 // Text entry can leave the name temporarily blank while adjusting shape.
-                auto body=core.CreateHeroProject({"Preview",next.chest,next.waist,next.hips});
+                auto body=choice>=0 ? heroTemplates.at(choice) :
+                    core.CreateHeroProject({"Preview",next.chest,next.waist,next.hips});
                 viewport->UploadProjectVoxels(body,LodTier::Lod0_2_5cm);
                 if (!ui.creating) {
                     leaveFocus();
@@ -861,9 +909,10 @@ class Workstation {
                     ui.baseView=0;
                     previewCamera.orthographic=true;
                     previewCamera.target_m={0,.90f,0};
-                    previewCamera.distance_m=viewport->FramingHeight()*2.9f;
                     previewCamera.yaw_deg=previewCamera.pitch_deg=0;
                 }
+                previewCamera.distance_m=viewport->FramingHeight()*2.48f;
+                ui.heroChoice=choice;
                 ui.creating=true;
                 ui.base=std::move(next);
                 ui.baseCells=int(body.bodyCells());
@@ -938,7 +987,7 @@ class Workstation {
                 "lod0","lod1","lod2","lod3","light0","light1","light2","light3","light4","light5","light6",
                 "viewport","preview","layers","rig","bones","mounts","pivots","bounds",
                 "findbridge","findorphan","focuscell","projection","volume","framevolume","axis4","axis5",
-                "axis6","axis7","front","side","rear","reset","body","torso","face","ruler",
+                "axis6","axis7","axis8","front","side","rear","reset","body","torso","face","ruler",
                 "spin","edges","bloom","guide","conflicts","cancelpiece"};
             bool leaveRuntime=project.runtimePreview && (action=="open" || action=="new" || action=="grid" || action=="newclassic");
             if (project.runtimePreview && (action=="layers" || (!leaveRuntime && !allowed.contains(action) && !poseAction)))
@@ -986,6 +1035,7 @@ class Workstation {
                 auto path=desktop::chooseFile(window,true,false,false,true);
                 if (path.empty()) return;
                 if (_wcsicmp(path.extension().c_str(),L".json")) return ui.Status("Choose a .json file");
+                if (bundled(path)) return ui.Status("Choose a folder outside the bundled presets");
                 if (!core.SaveProjectJson(piece,desktop::utf8(path))) return ui.Status(core.LastError());
                 return ui.Status("Piece saved / hide source layer before fitting from Library");
             } catch (const std::exception& e) { return ui.Status(e.what()); }
@@ -1042,7 +1092,7 @@ class Workstation {
         }
         if (action.starts_with("axis")) {
             camera.orthographic=true;
-            camera.yaw_deg=action=="axis5" ? 90.f : action=="axis7" ? 180.f : 0.f;
+            camera.yaw_deg=action=="axis5" ? 90.f : action=="axis7" ? 180.f : action=="axis8" ? -90.f : 0.f;
             camera.pitch_deg=action=="axis6" ? 90.f : 0.f;
             controls.spin=false;
             ui.Controls(controls);
@@ -1164,6 +1214,7 @@ class Workstation {
             auto path = desktop::chooseFile(window,true,false,false,author.has_value());
             if (path.empty()) return;
             if (_wcsicmp(path.extension().c_str(),L".json")) return ui.Status("Choose a .json file for projects");
+            if (bundled(path)) return ui.Status("Choose a folder outside the bundled presets");
             if (core.SaveProjectJson(project,desktop::utf8(path))) {
                 history.MarkSaved();
                 if (!author) remember(path);
@@ -1214,6 +1265,7 @@ class Workstation {
         } else if (action=="exportpart") {
             auto path=desktop::chooseFile(window,true);
             if (path.empty()) return;
+            if (bundled(path)) return ui.Status("Choose a folder outside the bundled presets");
             if (core.ExportLayerJson(project,controls.layer,controls.socket,desktop::utf8(path)))
                 ui.Status("Layer exported as a JSON part");
             else ui.Status(core.LastError());
@@ -1809,6 +1861,67 @@ class Workstation {
             ui.History(history,parked && parked->history.Dirty(),author && author->history.Dirty());
             context->Update();
         };
+        if (option.starts_with(L"--ui-heroes")) {
+            auto verify=[](bool ok){ if (!ok) throw std::runtime_error("Hero chooser regression"); };
+            click("new-body","new");
+            verify(!ui.heroes.empty() && ui.heroChoice==0);
+            for (int i=int(ui.heroes.size())-1;i>=0;--i) {
+                click(("hero-"+std::to_string(i)).c_str(),("herochoice"+std::to_string(i)).c_str());
+                verify(ui.heroChoice==i && ui.baseCells==heroTemplates[i].bodyCells());
+                logFile<<ui.base.name<<" / "<<ui.baseCells<<" stored / "<<125000-ui.baseCells<<" free"<<std::endl;
+            }
+            if (option.find(L"armor")!=std::wstring::npos)
+                throw std::runtime_error("Retired chooser option. Open a saved armor project by path.");
+            if (option.find(L"rowan")!=std::wstring::npos || option.find(L"casual")!=std::wstring::npos) {
+                auto name=option.find(L"casual")!=std::wstring::npos ? "Alden-Casual" : "Rowan";
+                auto found=std::ranges::find(ui.heroes,name,&LibraryCard::filename);
+                verify(found!=ui.heroes.end());
+                int i=int(found-ui.heroes.begin());
+                click(("hero-"+std::to_string(i)).c_str(),("herochoice"+std::to_string(i)).c_str());
+            }
+            if (option.find(L"create")==std::wstring::npos) return;
+            auto gear=bodyPreview->equipmentStorage();
+            click("create-hero","basecreate");
+            verify(!ui.creating && history.Dirty() && !project.runtimePreview && !history.UndoCount());
+            auto hair=std::ranges::find(project.layers,VoxelLayerKind::HairAndAppendages,&VoxelLayer::kind);
+            verify(hair!=project.layers.end() && hair->visible);
+            int index=int(hair-project.layers.begin());
+            dispatch("eye"+std::to_string(index));
+            verify(!project.layers[index].visible && history.UndoCount()==1);
+            if (option.find(L"scalp")!=std::wstring::npos) {
+                dispatch("face"); dispatch("light6"); return;
+            }
+            dispatch("undo");
+            verify(project.layers[index].visible && history.Dirty());
+            dispatch("stacknew");
+            auto count=project.layers.size();
+            verify(count==heroTemplates.at(ui.heroChoice).layers.size()+1);
+            auto folder=fs::temp_directory_path()/("studio-hero-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            verify(fs::create_directory(folder));
+            auto file=folder/"edited.json";
+            verify(!bundled(file) && bundled(heroFolder/"Rowan.json"));
+            verify(core.SaveProjectJson(project,desktop::utf8(file)));
+            history.MarkSaved();
+            load(file,false,false);
+            fs::remove(file);
+            fs::remove(folder);
+            verify(!history.Dirty() && project.layers.size()==count && project.bodyCells()==ui.baseCells &&
+                   project.equipmentStorage()==gear);
+            context->Update();
+            auto angle=[&](const char* id,const char* action,float yaw) {
+                click(id,action);
+                verify(camera.orthographic && !controls.spin && camera.pitch_deg==0 && camera.yaw_deg==yaw);
+            };
+            angle("left-view","axis8",-90);
+            angle("right-view","axis5",90);
+            angle("back-view","axis7",180);
+            angle("front-view","axis4",0);
+            click("face-view","face");
+            click("studio-soft","light6");
+            verify(controls.focus==2 && controls.environment==6 && camera.yaw_deg==0);
+            logFile<<"Create, hair hide/undo, add layer, save/reopen, four views and portrait passed."<<std::endl;
+            return;
+        }
         if (option.starts_with(L"--ui-view")) {
             auto key=glfwSetKeyCallback(window,nullptr);
             glfwSetKeyCallback(window,key);
@@ -2488,6 +2601,7 @@ class Workstation {
 public:
     Workstation(GLFWwindow* w, Rml::Context* c, const fs::path& base) :
         viewport(makeViewport(base/"shaders")), window(w), context(c) {
+        heroFolder=base/"presets";
         if (!viewport->Initialize(1,1)) throw std::runtime_error("Shadow framebuffer unavailable.");
         ui.Initialize(*context,desktop::utf8(base/"ui"/"workstation.rml"),
                       [this](std::string command){ pending = command; });
@@ -2575,7 +2689,8 @@ public:
         else {
             replace(core.CreateHeroProject(),"Hero ready");
             auto option=input.wstring();
-            if (option==L"--sculpt") dispatch("sculpt");
+            if (option==L"--new-hero") dispatch("new");
+            else if (option==L"--sculpt") dispatch("sculpt");
             else if (captureMode && option.starts_with(L"--ui-")) { /* Click after layout. */ }
             else if (captureMode && option==L"--grid-drops") checkGridDrops();
             else if (captureMode && option.starts_with(L"--pose-")) {
@@ -2821,14 +2936,10 @@ public:
         if (captureMode && !captureView.empty()) {
             logFile<<"Project "<<project.asset_name<<" / body "<<project.bodyCells()<<" / gear "<<project.equipmentStorage()
                    <<" / materials "<<project.material_lut.size()<<std::endl;
-            if (captureView.starts_with(L"face")) dispatch("face");
-            if (captureView.starts_with(L"portrait")) {
-                dispatch("face");
-                camera.target_m.y=project.height_voxels*project.voxelMeters()*.885f;
-                camera.distance_m=project.height_voxels*project.voxelMeters()*.69f;
-            }
+            if (captureView.starts_with(L"face") || captureView.starts_with(L"portrait")) dispatch("face");
             if (captureView.starts_with(L"details")) dispatch("stats");
             if (captureView.find(L"soft")!=std::wstring::npos) dispatch("light6");
+            if (captureView.find(L"left")!=std::wstring::npos) dispatch("axis8");
             if (captureView.find(L"profile")!=std::wstring::npos) dispatch("axis5");
             if (captureView.find(L"front")!=std::wstring::npos) dispatch("axis4");
             if (captureView.find(L"back")!=std::wstring::npos) dispatch("axis7");
@@ -2929,6 +3040,9 @@ public:
                 state.show_scale_ruler=state.show_rig_joints=state.show_bones=state.show_bounds=false;
             }
             if (ui.creating) {
+                state.pose=ViewportPose(0);
+                state.preview_lod=LodTier{};
+                state.backdrop=StudioBackdrop::Soft;
                 state.show_scale_ruler=state.show_voxel_edges=false;
                 state.show_rig_joints=state.show_sockets=state.show_bones=state.show_bounds=false;
             }
@@ -2977,6 +3091,10 @@ public:
             if (!path && !hit) brushHint.clear();
             if (captureMode && input==L"--craft2-limits" && !brushHint.starts_with("18 rejected / Outside slot"))
                 throw std::runtime_error("Missing slot rejection hint.");
+            int direction=-1;
+            if (camera.orthographic && camera.pitch_deg==0 && std::fmod(camera.yaw_deg,90.f)==0)
+                direction=(int(std::fmod(camera.yaw_deg,360.f))+360)%360;
+            if (ui.direction!=direction) { ui.direction=direction; ui.RefreshDialog(); }
             ui.Workspace(camera.orthographic,showVolume,brushHint);
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);

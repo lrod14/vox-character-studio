@@ -64,6 +64,9 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("chestslider",&proportions.chest);
     data.Bind("waistslider",&proportions.waist);
     data.Bind("hipsslider",&proportions.hips);
+    data.Bind("heroes",&heroes);
+    data.Bind("herochoice",&heroChoice);
+    data.Bind("direction",&direction);
     data.Bind("baseview",&baseView);
     data.Bind("coloropen",&colorOpen);
     data.Bind("stackopen",&stackOpen);

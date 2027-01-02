@@ -469,12 +469,17 @@
     <div class="camera row" data-class-folded="!cameraopen">
         <button id="camera-fold" data-event-click="action('foldcamera')"><i>&#xE722;</i><span data-if="!cameraopen">Views +</span><span data-if="cameraopen">&#x2212;</span></button>
         <div class="row" data-if="cameraopen">
-            <button id="view-toggle" data-event-click="action('viewonly')"><span>Hide UI &#183; F10</span></button>
-            <button data-class-chosen="focus == 0" data-event-click="action('body')"><span>Full body</span></button>
+            <button id="view-toggle" data-event-click="action('viewonly')"><span><span class="wideview">Hide UI &#183; </span>F10</span></button>
+            <button data-class-chosen="focus == 0" data-event-click="action('body')"><span>Full<span class="wideview"> body</span></span></button>
             <button data-class-chosen="focus == 1" data-event-click="action('torso')"><span>Torso</span></button>
             <button data-class-chosen="focus == 2" id="face-view" data-event-click="action('face')"><span>Face</span></button>
-        <div class="vr"/>
-        <button data-event-click="action('reset')"><i>&#xE72C;</i><span>Reset</span></button>
+            <div class="vr"/>
+            <button id="front-view" data-class-chosen="direction == 0" data-event-click="action('axis4')"><span>Front</span></button>
+            <button id="back-view" data-class-chosen="direction == 180" data-event-click="action('axis7')"><span>Back</span></button>
+            <button id="left-view" data-class-chosen="direction == 270" data-event-click="action('axis8')"><span>Left</span></button>
+            <button id="right-view" data-class-chosen="direction == 90" data-event-click="action('axis5')"><span>Right</span></button>
+            <div class="vr"/>
+            <button class="resetview" data-event-click="action('reset')"><i>&#xE72C;</i><span>Reset</span></button>
         </div>
     </div>
     <div class="dock row" data-if="!readonly">
@@ -585,13 +590,21 @@
     <div class="browser bodybuilder" data-if="creating">
         <div class="shelf panel">
             <div class="brand">New Hero project</div>
-            <div class="muted">{{(basechest == 100 &amp;&amp; basewaist == 100 &amp;&amp; basehips == 100) || (basechest == 85 &amp;&amp; basewaist == 75 &amp;&amp; basehips == 85) || (basechest == 110 &amp;&amp; basewaist == 120 &amp;&amp; basehips == 115) ? 'Starting proportions' : 'Custom proportions'}}</div>
+            <div class="muted" data-if="heroes.size > 0">Editable characters</div>
+            <button class="heroitem" data-for="item : heroes" data-attr-id="'hero-' + it_index" data-class-chosen="herochoice == it_index" data-event-click="action('herochoice',it_index)">
+                <img data-attr-src="item.image"/>
+                <div class="herocaption"><b>{{item.name}}</b><div>{{item.metadata}}</div></div>
+                <div class="spring"/><i data-if="herochoice == it_index">&#xE73E;</i>
+            </button>
+            <div class="rule"/>
+            <div class="muted">Build from proportions</div>
             <div class="row segments">
-                <button data-class-chosen="basechest == 100 &amp;&amp; basewaist == 100 &amp;&amp; basehips == 100" data-event-click="action('standard')"><span>Mannequin</span></button>
-                <button data-class-chosen="basechest == 85 &amp;&amp; basewaist == 75 &amp;&amp; basehips == 85" data-event-click="action('slender')"><span>Slender</span></button>
-                <button data-class-chosen="basechest == 110 &amp;&amp; basewaist == 120 &amp;&amp; basehips == 115" id="broad-base" data-event-click="action('broad')"><span>Broad</span></button>
+                <button data-class-chosen="herochoice == -1 &amp;&amp; basechest == 100 &amp;&amp; basewaist == 100 &amp;&amp; basehips == 100" data-event-click="action('standard')"><span>Mannequin</span></button>
+                <button data-class-chosen="herochoice == -1 &amp;&amp; basechest == 85 &amp;&amp; basewaist == 75 &amp;&amp; basehips == 85" data-event-click="action('slender')"><span>Slender</span></button>
+                <button data-class-chosen="herochoice == -1 &amp;&amp; basechest == 110 &amp;&amp; basewaist == 120 &amp;&amp; basehips == 115" id="broad-base" data-event-click="action('broad')"><span>Broad</span></button>
             </div>
             <div class="rule"/>
+            <div data-if="herochoice == -1">
             <div class="muted">Width and depth relative to mannequin</div>
             <div class="row proportion">
                 <span>Chest</span><input type="range" class="range" id="chest-slider" min="85" max="110" step="5" data-value="chestslider"/>
@@ -612,21 +625,28 @@
                 <button data-class-empty="basehips == 115" data-attrif-disabled="basehips == 115" data-event-click="action('hipsmore')"><span>+</span></button>
             </div>
             <div class="rule"/>
-            <div class="muted">Base name</div>
-            <div class="row naming"><input id="basename" type="text" maxlength="64" data-value="basename"/></div>
-            <div class="row"><button data-event-click="action('basesave')"><span>Save base</span></button><button data-event-click="action('baseload')"><span>Load base</span></button></div>
-            <div class="alert">{{basenotice}}</div>
+            <button data-event-click="action('basesave')"><span>Save base</span></button>
+            </div>
+            <button data-event-click="action('baseload')"><span>Load base</span></button>
         </div>
         <div class="review panel">
-            <div class="muted">BODY PREVIEW</div>
-            <div class="name">317 cells / 1.80 m</div>
-            <div>5.678 mm per cell</div>
-            <div>{{grouped(basecells)}} / 125,000 body cells</div>
+            <div class="muted">LIVE PREVIEW</div>
+            <div class="name">{{herochoice == -1 ? 'Custom body' : heroes[herochoice].name}}</div>
+            <div class="row segments">
+                <button data-class-chosen="baseview == 0" data-event-click="action('basefront')"><span>Front</span></button>
+                <button data-class-chosen="baseview == 180" data-event-click="action('baseback')"><span>Back</span></button>
+                <button data-class-chosen="baseview == 270" data-event-click="action('baseleft')"><span>Left</span></button>
+                <button data-class-chosen="baseview == 90" data-event-click="action('baseside')"><span>Right</span></button>
+                <button data-event-click="action('baseturn')"><span>Turn</span></button>
+            </div>
+            <div class="pair row"><span>Body cells</span><b>{{grouped(basecells)}} / 125,000</b></div>
+            <div class="pair row"><span>Available</span><b>{{grouped(125000 - basecells)}}</b></div>
             <div class="rule"/>
-            <div class="row segments"><button data-class-chosen="baseview == 0" data-event-click="action('basefront')"><span>Front</span></button><button data-class-chosen="baseview == 90" data-event-click="action('baseside')"><span>Side</span></button><button data-event-click="action('baseturn')"><span>Turn</span></button></div>
-            <div class="muted">New project</div>
-            <div>Creating a new Hero replaces the current Hero. Cancel to keep editing your original.</div>
-            <button class="set primary" data-event-click="action('basecreate')"><span>Create new project</span></button>
+            <div class="muted">Project name</div>
+            <div class="row naming"><input id="basename" type="text" maxlength="64" data-value="basename"/></div>
+            <div>Replaces your Hero with an editable copy. The original preset stays intact.</div>
+            <div class="alert">{{basenotice}}</div>
+            <button class="set primary" id="create-hero" data-event-click="action('basecreate')"><span>Create new project</span></button>
             <button class="set" id="cancel-base" data-event-click="action('basecancel')"><span>Cancel</span></button>
         </div>
     </div>

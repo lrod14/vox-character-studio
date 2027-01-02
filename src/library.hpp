@@ -39,7 +39,7 @@ struct EquipmentLibrary : LibraryPage {
     }
 
     // Orthographic projection with a depth buffer. Use composed colors after cuts and paint.
-    static std::string render(const StudioProject& piece,std::vector<uint8_t>* image=nullptr,bool compactPair=false) {
+    static std::string render(const StudioProject& piece,std::vector<uint8_t>* image=nullptr,bool compactPair=false,int portraitCells=0) {
         auto lod=BuildLodPreview(piece,LodTier{});
         if (lod.cells.empty()) throw std::runtime_error("No visible geometry.");
         // Close the empty shoulder span only in the stock guards thumbnail.
@@ -61,10 +61,18 @@ struct EquipmentLibrary : LibraryPage {
         std::array<std::array<float,3>,256> colors{};
         for (auto& m:piece.material_lut) colors[m.id]=m.albedo_rgb;
         float scale=(size-14)/std::max(.92f*w+.39f*d,h+.12f*w+.28f*d);
+        // Anchor Hero crops just above the head so a wider crop includes the outfit.
+        const bool portrait=portraitCells>0;
+        if (portrait) scale=float(size)/portraitCells;
         for (auto& [p,v]:lod.cells) {
             float x=p.x+(p.x<0 ? inset : -inset)-(lo.x+hi.x)*.5f,y=p.y-(lo.y+hi.y)*.5f,z=p.z-(lo.z+hi.z)*.5f;
             float u=size*.5f+scale*(.92f*x-.39f*z), t=size*.5f+scale*(-y+.12f*x+.28f*z);
             float distance=.39f*x+.3f*y+.92f*z;
+            if (portrait) {
+                u=size*.5f+scale*(.98f*p.x-.18f*p.z);
+                t=scale*(piece.height_voxels+7-p.y);
+                distance=.18f*p.x+.98f*p.z;
+            }
             float radius=std::max(.6f,scale*.68f);
             for (int j=std::max(0,int(t-radius));j<=std::min(size-1,int(t+radius));++j)
                 for (int i=std::max(0,int(u-radius));i<=std::min(size-1,int(u+radius));++i) {
@@ -72,7 +80,7 @@ struct EquipmentLibrary : LibraryPage {
                     if (depth[k]>=distance) continue;
                     depth[k]=distance;
                     float shade=j<t-radius*.55f ? 1.15f : i>u+radius*.45f ? .65f : .94f;
-                    for (int c=0;c<3;++c) (*image)[4*k+c]=uint8_t(std::min(255.f,255*shade*std::sqrt(colors[v.material_id][c])));
+                    for (int c=0;c<3;++c) (*image)[4*k+c]=uint8_t(std::min(255.f,255*shade*(portrait ? colors[v.material_id][c] : std::sqrt(colors[v.material_id][c]))));
                     (*image)[4*k+3]=255;
                 }
         }

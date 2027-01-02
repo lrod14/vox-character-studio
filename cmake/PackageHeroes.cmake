@@ -1,0 +1,13 @@
+# Check on every build so adding or removing an optional project needs no reconfigure.
+file(MAKE_DIRECTORY "${dest}")
+foreach(name Alden Rowan Alden-Casual)
+    set(source "${CMAKE_CURRENT_LIST_DIR}/../assets/${name}.json")
+    if(NOT EXISTS "${source}")
+        set(source "${local}/${name}.json")
+    endif()
+    if(EXISTS "${source}")
+        file(COPY_FILE "${source}" "${dest}/${name}.json" ONLY_IF_DIFFERENT)
+    else()
+        file(REMOVE "${dest}/${name}.json")
+    endif()
+endforeach()

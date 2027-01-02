@@ -566,7 +566,7 @@ scrollbarvertical sliderbar { background-color: #8d9caa; }
 .featured button { width: 20%; height: 37dp; padding: 0; }
 .featured button div { width: 82%; height: 29dp; border-radius: 6dp; border: 1dp #ffffff35; }
 .featured button:hover div { border-color: white; }
-.camera { width: 448dp; margin-left: -224dp; }
+.camera { width: 650dp; margin-left: -325dp; }
 #view-toggle { color: #abeddf; }
 #restore { position: absolute; top: 16dp; right: 18dp; background-color: #161d25ce; border: 1dp #ffffff36; color: #e0eeee; }
 #restore:hover { background-color: #324851; }
@@ -576,4 +576,29 @@ scrollbarvertical sliderbar { background-color: #8d9caa; }
     .creator .allcolors { height: 25dp; }
     .featured button { height: 32dp; }
     .featured button div { height: 25dp; }
+}
+
+@media (max-width: 1210dp) {
+    .camera { width: 448dp; margin-left: -224dp; }
+    .camera button { padding: 0 6dp; }
+    .camera .vr { margin: 0 2dp; }
+    .camera .wideview, .camera .resetview i { display: none; }
+}
+.footer, .camera { background-color: #181e26fa; color: #d5dfeb; }
+.bodybuilder { background-color: transparent; }
+.bodybuilder .heroitem {
+    width: 100%; box-sizing: border-box; justify-content: flex-start; height: 86dp; margin-top: 8dp;
+    padding: 6dp 12dp 6dp 6dp; background-color: #262f39; border: 1dp #3d4751; border-radius: 10dp;
+}
+.heroitem img { width: 70dp; height: 70dp; border-radius: 7dp; background-color: #151c23; }
+.herocaption { margin-left: 13dp; font-size: 13dp; font-weight: normal; line-height: 23dp; color: #bdcbd7; }
+.herocaption b { color: #eef4f9; font-size: 16dp; }
+.bodybuilder .heroitem:hover { background-color: #384551; }
+.bodybuilder .heroitem.chosen { background-color: #203d40; border-color: #96efdb; }
+.heroitem.chosen i, .heroitem.chosen b { color: #a9f2e1; }
+.bodybuilder .review .naming input { width: 94%; }
+.bodybuilder .review .segments button { padding: 0 4dp; }
+@media (max-height: 795dp) {
+    .bodybuilder .heroitem { height: 62dp; margin-top: 5dp; }
+    .heroitem img { width: 52dp; height: 52dp; }
 }
