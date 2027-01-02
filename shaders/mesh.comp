@@ -4,7 +4,7 @@
 // include diagonal neighbors so vertex occlusion crosses brick boundaries.
 layout(local_size_x=8, local_size_y=8, local_size_z=8) in;
 struct Brick { ivec4 base; uint cell[512]; int adjacent[28]; };
-struct Face { ivec4 origin; uint material; uint occlusion; uint skyAccess; };
+struct Face { ivec4 origin; uint material; uint occlusion; uint skyAccess; uint bevel; };
 layout(std430,binding=0) readonly buffer Volume { Brick bricks[]; };
 layout(std430,binding=1) writeonly buffer Mesh { Face faces[]; };
 layout(std430,binding=2) buffer Draw { uint count, instances, first, baseInstance; };
@@ -57,6 +57,10 @@ void main() {
         }
         uint i = atomicAdd(instances, 1);
         faces[i].origin = ivec4(bricks[index].base.xyz + p, face);
+        // Exposed edges only. A change of paint on a flat plane is not a bevel.
+        vec4 exposed=vec4(cellAt(p-u)==0u,cellAt(p+u)==0u,cellAt(p-v)==0u,cellAt(p+v)==0u);
+        vec4 upward=vec4(-u.y,u.y,-v.y*s,v.y*s);
+        faces[i].bevel=packSnorm4x8(exposed*(.22+.78*upward));
         faces[i].material = material;
         faces[i].skyAccess = packUnorm4x8(sky);
         faces[i].occlusion = packUnorm4x8(ao);

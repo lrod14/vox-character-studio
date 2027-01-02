@@ -15,6 +15,7 @@ in vec3 world;
 in vec2 uv;
 flat in vec3 normal;
 flat in uint packedCell;
+flat in vec4 bevel;
 flat in vec4 occlusion;
 out vec4 color;
 
@@ -113,6 +114,15 @@ void main() {
             float box=smoothstep(-.55,.55,reflect(-view,n).y);
             c=base*(1.+jitter)*light*(1.-.42*metal);
             c+=base*metal*mix(.26,.65,box)*(1.-.4*rough);
+            if (softStudio && metal>0.) {
+                // Darker reflected card on vertical planes, narrow bright lip
+                // on upward-facing steps. Leave deep values and skin intact.
+                float mid=smoothstep(.18,.52,max(base.r,max(base.g,base.b)));
+                c*=1.-.22*metal*mid*(1.-abs(n.y));
+                vec4 dist=vec4(uv.x,1.-uv.x,uv.y,1.-uv.y);
+                float lip=dot(bevel,1.-smoothstep(vec4(0.),vec4(.39),dist));
+                c+=vec3(.88,.95,1.)*metal*(1.-rough)*lip*(.11+.16*sun);
+            }
             c+=reflectance*spec*sun*vec3(.95,.91,.85);
             c=(c+.025*fresnel*edgeFacing)*mix(softStudio ? .28 : .45,1.,ao)+base*.55*m.properties.z;
             // Roll off all channels together to preserve saturated material hues.

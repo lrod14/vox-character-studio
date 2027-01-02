@@ -5,6 +5,7 @@ uniform vec3 origin;
 uniform vec2 lens;
 uniform int environment;
 uniform mat4 floorProj;
+uniform vec4 contacts[4];
 layout(binding=0) uniform sampler2DShadow shadowMap;
 out vec4 color;
 
@@ -64,6 +65,28 @@ float floorShadow(vec2 p) {
     }
     return blocked/24.*(.28-.20*smoothstep(3.,21.,r))*(1.-smoothstep(19.,40.,r));
 }
+// At level orthographic angles the receiver is edge-on. Project only
+// grounded sole spans onto the baseline, fading down into the sweep.
+float contact(vec3 eye, vec3 ray) {
+    bool level=lens.y>0. && abs(ray.y)<.00001;
+    if (level ? (eye.y>0. || eye.y<-.8) : (eye.y<=0. || ray.y>=0.)) return 0.;
+    vec2 p=level ? eye.xz : eye.xz-ray.xz*(eye.y/ray.y);
+    float shade=0.;
+    for (int i=0;i<4;i++) {
+        vec2 halfSize=contacts[i].zw;
+        if (halfSize.x==0.) continue;
+        vec2 delta=p-contacts[i].xy;
+        if (level) {
+            vec2 right=camera[0].xz;
+            float x=abs(dot(right,delta))/(dot(abs(right),halfSize)+.7);
+            shade=max(shade,.24*(1.-smoothstep(.48,1.2,x))*exp(-8.*eye.y*eye.y));
+        } else {
+            vec2 d=delta/(halfSize+.65);
+            shade=max(shade,.23*(1.-smoothstep(.52,1.32,length(d))));
+        }
+    }
+    return shade;
+}
 void main() {
     vec2 uv=(gl_FragCoord.xy-.5*resolution)/resolution.y;
     if (environment < 0) {
@@ -73,6 +96,7 @@ void main() {
         vec3 wall;
         if (environment==-2) {
             wall=vec3(.858,.861,.865)+.018*smoothstep(.15,.46,-uv.y)-.022*dot(uv,uv);
+            wall*=1.-contact(eye,ray);
             if (eye.y>0. && ray.y<0.)
                 wall*=1.-floorShadow(eye.xz-ray.xz*(eye.y/ray.y));
         } else {

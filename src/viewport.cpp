@@ -111,6 +111,7 @@ class Viewport final : public WorkstationViewport {
     std::array<std::optional<CellVolume>,kStandardRigJointCount> boneBounds;
     struct PoseDisplay {
         std::vector<Vec3i> joints,sockets;
+        std::array<glm::vec4,4> contacts{}; // XZ center and half extents in floor units
         std::array<glm::vec4,kStandardRigJointCount> rigid{};
     };
     PoseDisplay primary,combat;
@@ -370,6 +371,10 @@ public:
         if (posed) AddInspectionCaps(preview);
         // Walk and Combat share the same capped geometry. Cache both sets
         // of grounded transforms and markers until the next voxel upload.
+        // Each flat foot and toe can land independently. Keep only the
+        // lowest occupied slice of each binding, including fitted boots.
+        constexpr uint8_t soles[]={17,18,21,22};
+        std::array<std::optional<CellVolume>,4> footprints{};
         auto prepare=[&](PoseDisplay& out,const HeroPose& pose) {
             out.joints.clear();
             out.sockets.clear();
@@ -383,6 +388,15 @@ public:
                 out.joints.push_back(marker(i,{}));
                 auto& t=pose[i];
                 out.rigid[i]={t.cosine,t.sine,t.translation.y*nativeSize,t.translation.z*nativeSize};
+            }
+            out.contacts={};
+            for (size_t i=0;i<footprints.size();++i) {
+                if (!footprints[i]) continue;
+                auto [a,b]=*footprints[i];
+                auto t=out.rigid[soles[i]];
+                if (std::abs(a.y*cellSize+t.z)>.001f*cellSize) continue;
+                out.contacts[i]=glm::vec4((a.x+b.x)*.5f*cellSize,(a.z+b.z)*.5f*cellSize+t.w,
+                                         (b.x-a.x)*.5f*cellSize,(b.z-a.z)*.5f*cellSize)*(70.f/frameHeight);
             }
             for (auto& s:p.sockets) if (s.parent_bone_id<out.joints.size()) {
                 out.sockets.push_back(marker(s.parent_bone_id,s.local_voxel_offset));
@@ -414,6 +428,16 @@ public:
             if (posed && value.bone_id<lowest.size()) {
                 auto& bottom=lowest[value.bone_id];
                 if (!bottom || pos.y<bottom->y) bottom=pos;
+            }
+            auto sole=std::ranges::find(soles,value.bone_id);
+            if (!piece && sole!=std::end(soles)) {
+                auto& foot=footprints[sole-soles];
+                if (!foot || pos.y<foot->low.y) foot=CellVolume{pos,{pos.x+1,pos.y+1,pos.z+1}};
+                if (pos.y==foot->low.y) {
+                    auto& [a,b]=*foot;
+                    a.x=std::min(a.x,pos.x); a.z=std::min(a.z,pos.z);
+                    b.x=std::max(b.x,pos.x+1); b.z=std::max(b.z,pos.z+1);
+                }
             }
             visibleMaterials.set(value.material_id);
             if (EquipmentFit::pickable(p,value.material_id) && value.bone_id<boneBounds.size()) {
@@ -514,6 +538,7 @@ public:
         const bool studio=state.backdrop!=StudioBackdrop::Environment;
         glBindTextureUnit(0,shadow);
         glUniform1i(glGetUniformLocation(sky,"environment"),soft ? -2 : studio ? -1 : int(state.environment));
+        if (soft) glUniform4fv(glGetUniformLocation(sky,"contacts[0]"),4,glm::value_ptr(display().contacts[0]));
         if (studio) {
             // Reconstruct floor rays in turntable cells for both camera projections.
             auto origin=eye*(70.f/frameHeight);
