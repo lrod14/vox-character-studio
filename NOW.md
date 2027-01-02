@@ -1,10 +1,13 @@
-# NOW · Preview 7 closeout
-- **Merged** — [#29 Studio UI](https://github.com/lrod14/vox-character-studio/pull/29), [#30 Rowan](https://github.com/lrod14/vox-character-studio/pull/30) and [#32 viewport lighting](https://github.com/lrod14/vox-character-studio/pull/32) landed on main. No next feature or milestone selected.
-- **Freeze** — Main at `2ce9b7e` and Preview 7 at `355c843e` share the exact Git tree `8999ef9e`. A fresh Release build and CTest passed. Gemini review passed with notes.
-- **Postmerge** — All six hidden smoke checks passed. Physical input and native file picker acceptance remain unverified.
-- **Sample** — Open [Rowan of the Hollow](assets/Rowan.json) and choose Face or Full body. Body uses 120,673 of 125,000 cells and gear uses 57,040 of 300,000.
-- **Rowan fit** — Zero shell clips in Neutral, Walk and Combat. Save/reload passed across four LODs. All 24 joints validated.
-- **Review notes** — Project Home closes when opening an incompatible Classic piece. Exporting a copy leaves the project marked dirty. Rowan includes unused material definitions.
-- **Prior misses** — Meridian failed visual fit and sizing, with 129 blocked at rest and 39 new shell clips in Walk. The painted crest left only 155 cells for edits.
-- **Carry forward** — [Prior risks and refresh misses](https://github.com/lrod14/vox-character-studio/blob/0641f53/NOW.md) include cross-grid initialization, discard prompts, near-limit errors, slider flush ordering and unused entries counting toward 255 material IDs.
-- **Keep** — Hero 317 cells at 5.678 mm, Classic 25 mm, rigid joints and sockets, editable JSON, Classic WOLC v1 and Hero v2. Game integration remains out of scope.
+# NOW · Preview 8 Alden closeout
+- **Decision** — User approved the inspected Casual result and all five PRs for merge.
+- **Freeze** — Combined tree `bedac952` passed a clean x64 Release build, CTest (1/1) and ten hidden launches with absolute paths. JSON and WOLC matched on shells and joints across all four LODs for Alden, Casual and Rowan.
+- **Known issue** — Four checks fail with bare filenames.
+- **Character** — [#34 Alden](https://github.com/lrod14/vox-character-studio/pull/34) on `t3/preview-8-sculpt-the-reference-human`. Rowan guided proportions and stepped anatomy. Neutral skin replaces painted lighting.
+- **Studio** — [#35 Soft studio and floor](https://github.com/lrod14/vox-character-studio/pull/35) and [#37 preset picker and four views](https://github.com/lrod14/vox-character-studio/pull/37).
+- **Outfit** — [#39 fitted white tee and gray cargos](https://github.com/lrod14/vox-character-studio/pull/39) supersedes further Iron Guard refinement. Keep the earlier work in history.
+- **Dependency** — [#36 segmented equipment and joint coverage](https://github.com/lrod14/vox-character-studio/pull/36) supplies the [Casual reader and posed rendering contract](docs/WOLC.md#preview-8-casual-compatibility). Check bare and dressed Alden in Neutral, Walk and Combat with and without rig debug.
+- **Accepted cosmetics** — Minor sleeve, shoulder and cuff exposure, stepped heel, olive fabric at the rear and specks in Walk remain.
+- **Unverified** — Physical input, native file dialogs and World of Legend integration. Similar Hero pitch alone does not establish runtime compatibility.
+- **Keep** — Hero 317 cells at 5.678 mm, 125,000 body cells maximum, Classic 25 mm, 24 rigid joints and sockets, editable JSON and WOLC v1/v2.
+- **History** — [Preview 7 results and review notes](https://github.com/lrod14/vox-character-studio/blob/40deabf/NOW.md) stand. Meridian missed fit and sizing with 129 blocked at rest and 39 new Walk clips. The painted crest left just 155 editable cells.
+- **Carry forward** — [Earlier risks and refresh misses](https://github.com/lrod14/vox-character-studio/blob/0641f53/NOW.md) include cross-grid initialization, discard prompts, near-limit errors, slider flush ordering and unused entries counting toward 255 material IDs.

@@ -37,6 +37,41 @@ layers before export. Hero runtime previews are read-only. Use the paired
 versioned project JSON for editing. Poses and temporary caps stay out of
 both files. Engine loading and grid conversion remain outside Studio scope.
 
+## Preview 8 Casual compatibility
+
+Use Studio with #36 for the editable Casual assets from #39 (`620cadf`).
+The minimum binding support is `8d09d7c`, including the earlier limb changes
+in `1e267ff`. Use `9048758` for the full posed preview described below.
+The asset branch alone contains only JSON. Alden-Casual uses schema 0.8.7
+and Tee, Sleeves and Cargos use 0.8.0. These versions describe the encoding.
+They do not guarantee that an editor accepts every rigid binding.
+
+Preview 7 (`40deabf`) recognizes both versions. Opening the outfit fails
+during embedded source validation (`validatePieceSource` → `aligned` →
+`PieceCell`) before the loaded project replaces the current one. Standalone
+pieces can decode, but Craft checks fit before opening a draft. The old
+chest rule requires bone 4 and Y ≥ 165. Tee extends the chest volume down
+to Y = 154 under the new rule and uses bones 1–4. Cargos uses pelvis and
+thigh bindings beyond the old leg defaults. Sleeves uses the existing
+arm defaults (8 and 12). The new reader still accepts legacy chest plates.
+Older editors reject unsupported fits without stripping cells or rewriting
+the source. Keep the original JSON and open it with the updated reader.
+
+## Posed Hero rendering
+
+For Walk and Combat, call `BuildArticulatedLod(project, tier)` on the editable
+Hero or decoded WOLC v2 preview. Draw both `shell.cells` and `joints` with
+the same rig and LOD scale, applying each voxel’s own rigid bone transform.
+Derive ground contact from the shell alone. Two bones can occupy the same
+bind-space coordinate across maps. Combining them by coordinate discards
+geometry that closes gaps when the bones move apart.
+
+Budget for a separate transient layer (+104,306 joint cells for Casual at
+LOD 0). Regenerate it per level. It consumes rendering resources but adds
+no authored cells, stored bricks or changes to the JSON or WOLC wire format.
+A shell-only consumer can read the package but will miss the joint closure.
+World of Legend rendering remains unverified.
+
 ## Classic v1 wire format
 
 Little-endian scalars, no struct padding. Float means IEEE binary32.
