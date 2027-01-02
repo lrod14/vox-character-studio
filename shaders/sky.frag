@@ -4,6 +4,8 @@ uniform mat3 camera;
 uniform vec3 origin;
 uniform vec2 lens;
 uniform int environment;
+uniform mat4 floorProj;
+layout(binding=0) uniform sampler2DShadow shadowMap;
 out vec4 color;
 
 float hash(vec2 p) {
@@ -44,19 +46,44 @@ vec3 field(vec2 p, float haze) {
           + stars(p+8.,75.,.31,.79)*(.60+haze*.6)
           + stars(p+2.,19.,.24,1.35);
 }
+// Sample the character-only shadow on an infinite floor. Offsets lie on
+// the receiver plane so a low key does not stripe the seamless sweep.
+float floorShadow(vec2 p) {
+    float r=length(p);
+    if (r>=40.) return 0.;
+    vec3 coord=(floorProj*vec4(p.x,0.,p.y,1.)).xyz*.5+.5;
+    coord.z-=.0003;
+    float radius=.85+.011*r*r;
+    vec2 d=vec2(1.,0.);
+    float blocked=0.;
+    for (int i=0;i<24;++i) {
+        vec2 q=d*(radius*sqrt((float(i)+.5)/24.));
+        vec3 samplePos=coord+.5*(floorProj[0].xyz*q.x+floorProj[2].xyz*q.y);
+        blocked+=1.-texture(shadowMap,samplePos);
+        d=mat2(-.73737,.67549,-.67549,-.73737)*d;
+    }
+    return blocked/24.*(.28-.20*smoothstep(3.,21.,r))*(1.-smoothstep(19.,40.,r));
+}
 void main() {
     vec2 uv=(gl_FragCoord.xy-.5*resolution)/resolution.y;
     if (environment < 0) {
-        vec2 d=(uv-vec2(-.045,.095))*vec2(1.35,1.);
-        vec3 wall=mix(vec3(.105,.115,.135),vec3(.385,.393,.40),exp(-3.7*dot(d,d)));
-        wall+=vec3(.065,.061,.055)*smoothstep(.19,.5,-uv.y);
-        // The turntable ends three cells below the soles.
         vec3 offset=camera*vec3(uv*lens.x,0.);
         vec3 eye=origin+offset*lens.y;
         vec3 ray=lens.y>0. ? -camera[2] : offset-camera[2];
-        if (eye.y>-3. && ray.y<0.) {
-            float radius=length(eye.xz-ray.xz*((eye.y+3.)/ray.y));
-            wall*=.55+.45*smoothstep(24.,39.,radius);
+        vec3 wall;
+        if (environment==-2) {
+            wall=vec3(.858,.861,.865)+.018*smoothstep(.15,.46,-uv.y)-.022*dot(uv,uv);
+            if (eye.y>0. && ray.y<0.)
+                wall*=1.-floorShadow(eye.xz-ray.xz*(eye.y/ray.y));
+        } else {
+            vec2 d=(uv-vec2(-.045,.095))*vec2(1.35,1.);
+            wall=mix(vec3(.105,.115,.135),vec3(.385,.393,.40),exp(-3.7*dot(d,d)));
+            wall+=vec3(.065,.061,.055)*smoothstep(.19,.5,-uv.y);
+            // The turntable ends three cells below the soles.
+            if (eye.y>-3. && ray.y<0.) {
+                float radius=length(eye.xz-ray.xz*((eye.y+3.)/ray.y));
+                wall*=.55+.45*smoothstep(24.,39.,radius);
+            }
         }
         color=vec4(wall+(hash(gl_FragCoord.xy)-.5)/255.,1.);
         return;

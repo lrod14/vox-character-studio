@@ -154,6 +154,7 @@ class Viewport final : public WorkstationViewport {
 
     void draw(GLuint id, const glm::mat4& transform) {
         glUseProgram(id);
+        glProgramUniform1i(id,glGetUniformLocation(id,"hideStage"),state.backdrop==StudioBackdrop::Soft);
         matrix(id,"viewProj",transform);
         glProgramUniform1i(id,glGetUniformLocation(id,"posed"),posed);
         if (posed) glProgramUniform4fv(id,glGetUniformLocation(id,"rigid[0]"),GLsizei(display().rigid.size()),glm::value_ptr(display().rigid[0]));
@@ -208,7 +209,7 @@ class Viewport final : public WorkstationViewport {
         glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_COLOR);
         glBindTextureUnit(1,glow);
         glUseProgram(bloom);
-        glUniform1f(glGetUniformLocation(bloom,"intensity"),state.matte_background ? .26f : 1.f);
+        glUniform1f(glGetUniformLocation(bloom,"intensity"),state.backdrop!=StudioBackdrop::Environment ? .26f : 1.f);
         glUniform2f(glGetUniformLocation(bloom,"resolution"),float(width),float(height));
         glDrawArrays(GL_TRIANGLES,0,3);
         glBindTextureUnit(1,0);
@@ -253,7 +254,7 @@ public:
     void SetCamera(const CameraOrbitState& c) override { orbit = c; updateCamera(); }
     void SetViewportState(const StudioViewportState& s) override {
         bool changed = (posed && s.pose!=state.pose) || s.environment != state.environment ||
-                       s.matte_background != state.matte_background ||
+                       s.backdrop != state.backdrop ||
                        s.lightYawDegrees != state.lightYawDegrees || s.lightLift != state.lightLift;
         state = s;
         if (changed) updateShadow();
@@ -477,7 +478,8 @@ public:
     void updateShadow() {
         static const glm::vec3 keys[] = {{.65f,.92f,.80f},{-.55f,1.f,.65f},{.9f,.32f,.54f},
                                          {-.25f,1.f,.32f},{-.84f,.35f,.66f}};
-        light=glm::normalize(state.matte_background ? glm::vec3(.58f,.74f,.98f) : keys[int(state.environment)]);
+        light=glm::normalize(state.backdrop==StudioBackdrop::Soft ? glm::vec3(-.56f,1.15f,1.f) :
+                             state.backdrop==StudioBackdrop::Matte ? glm::vec3(.58f,.74f,.98f) : keys[int(state.environment)]);
         if (state.lightYawDegrees!=0 || state.lightLift!=0) {
             const float yaw=glm::atan(light.x,light.z)+glm::radians(state.lightYawDegrees);
             // Stay clear of the shadow camera's vertical up vector.
@@ -490,6 +492,8 @@ public:
         glm::mat4 lightProj = glm::ortho(-r,r,-r,r,.01f,6*r) *
                               glm::lookAt(center+light*(3*r),center,glm::vec3(0,1,0));
         matrix(surface,"lightProj",lightProj);
+        if (state.backdrop==StudioBackdrop::Soft)
+            matrix(sky,"floorProj",lightProj*glm::scale(glm::mat4(1),glm::vec3(frameHeight/70)));
         glBindFramebuffer(GL_FRAMEBUFFER,fbo);
         glViewport(0,0,shadowSize,shadowSize);
         glEnable(GL_DEPTH_TEST);
@@ -506,14 +510,18 @@ public:
         glDisable(GL_DEPTH_TEST);
         glBindVertexArray(vao);
         glUseProgram(sky);
-        glUniform1i(glGetUniformLocation(sky,"environment"),state.matte_background ? -1 : int(state.environment));
-        if (state.matte_background) {
+        const bool soft=state.backdrop==StudioBackdrop::Soft;
+        const bool studio=state.backdrop!=StudioBackdrop::Environment;
+        glBindTextureUnit(0,shadow);
+        glUniform1i(glGetUniformLocation(sky,"environment"),soft ? -2 : studio ? -1 : int(state.environment));
+        if (studio) {
             // Reconstruct floor rays in turntable cells for both camera projections.
             auto origin=eye*(70.f/frameHeight);
             glUniform3fv(glGetUniformLocation(sky,"origin"),1,glm::value_ptr(origin));
             glUniform2f(glGetUniformLocation(sky,"lens"),2.f/projection[1][1],orbit.orthographic ? 70.f/frameHeight : 0.f);
         }
-        glProgramUniform1i(surface,glGetUniformLocation(surface,"studio"),state.matte_background);
+        glProgramUniform1i(surface,glGetUniformLocation(surface,"studio"),studio);
+        glProgramUniform1i(surface,glGetUniformLocation(surface,"softStudio"),soft);
         glProgramUniform1i(surface,glGetUniformLocation(surface,"environment"),int(state.environment));
         glUniform2f(glGetUniformLocation(sky,"resolution"),float(width),float(height));
         auto rotation = glm::transpose(glm::mat3(view));
@@ -521,7 +529,6 @@ public:
         glDrawArrays(GL_TRIANGLES,0,3);
         glEnable(GL_CULL_FACE);
         glEnable(GL_DEPTH_TEST);
-        glBindTextureUnit(0,shadow);
         glProgramUniform3fv(surface,glGetUniformLocation(surface,"eye"),1,glm::value_ptr(eye));
         glProgramUniform3fv(surface,glGetUniformLocation(surface,"key"),1,glm::value_ptr(light));
         glProgramUniform1i(surface,glGetUniformLocation(surface,"edges"),state.show_voxel_edges);

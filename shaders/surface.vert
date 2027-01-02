@@ -4,7 +4,7 @@ layout(std430,binding=1) readonly buffer Mesh { Face faces[]; };
 uniform mat4 viewProj;
 // cosine, sine and YZ translation in metres
 uniform vec4 rigid[24];
-uniform bool posed;
+uniform bool posed, hideStage;
 uniform float voxelSize;
 uniform float characterSize;
 out vec3 world;
@@ -16,6 +16,10 @@ const vec3 axes[] = vec3[](vec3(1,0,0), vec3(0,1,0), vec3(0,0,1));
 const int corners[] = int[](0,1,3,0,3,2);
 void main() {
     Face f = faces[gl_InstanceID];
+    if (hideStage && (f.material & 0x80000000u)!=0u) {
+        gl_Position=vec4(2.,2.,2.,1.);
+        return;
+    }
     int axis = f.origin.w/2;
     float s = 1 - 2*(f.origin.w%2);
     vec3 u = axes[(axis+1)%3];

@@ -935,7 +935,7 @@ class Workstation {
         bool poseAction=action=="pose0" || action=="pose2" || action=="pose4";
         if (inspecting()) {
             static const std::set<std::string> allowed{
-                "lod0","lod1","lod2","lod3","light0","light1","light2","light3","light4","light5",
+                "lod0","lod1","lod2","lod3","light0","light1","light2","light3","light4","light5","light6",
                 "viewport","preview","layers","rig","bones","mounts","pivots","bounds",
                 "findbridge","findorphan","focuscell","projection","volume","framevolume","axis4","axis5",
                 "axis6","axis7","front","side","rear","reset","body","torso","face","ruler",
@@ -1844,6 +1844,8 @@ class Workstation {
             if (history.UndoCount()!=edits-1) throw std::runtime_error("Undo lost after viewing");
             click("character-tab","details");
             click("studio-starry","light0");
+            click("studio-soft","light6");
+            if (controls.environment!=6) throw std::runtime_error("Soft studio selection failed");
             click("studio-matte","light5");
             click("stats-toggle","stats");
             logFile<<"View round trip, palette, portrait, typing, history and lighting passed."<<std::endl;
@@ -2813,27 +2815,7 @@ public:
             } else if (input==L"--detail") {
                 dispatch("sculpt");
                 showDetail();
-            } else if (captureMode && input==L"--light-test") {
-                auto move=glfwSetCursorPosCallback(window,nullptr);
-                auto button=glfwSetMouseButtonCallback(window,nullptr);
-                auto key=glfwSetKeyCallback(window,nullptr);
-                glfwSetCursorPosCallback(window,move);
-                glfwSetMouseButtonCallback(window,button);
-                glfwSetKeyCallback(window,key);
-                auto drag=[&] {
-                    move(window,720,450);
-                    button(window,GLFW_MOUSE_BUTTON_RIGHT,GLFW_PRESS,GLFW_MOD_SHIFT);
-                    move(window,530,570);
-                    button(window,GLFW_MOUSE_BUTTON_RIGHT,GLFW_RELEASE,0);
-                    if (movingLight || panning || state.lightYawDegrees!=-95 || state.lightLift!=-.5f || history.Dirty())
-                        throw std::runtime_error("Light drag failed");
-                };
-                drag();
-                key(window,GLFW_KEY_R,0,GLFW_PRESS,GLFW_MOD_SHIFT);
-                dispatch(std::exchange(pending,{}));
-                if (state.lightYawDegrees || state.lightLift) throw std::runtime_error("Light reset failed");
-                drag();
-            } else if (!input.empty() && input!=L"--hero") openPath(input);
+            } else if (!input.empty() && input!=L"--hero" && !(captureMode && input==L"--light-test")) openPath(input);
         }
         int width = 0, height = 0, frames = 0;
         if (captureMode && !captureView.empty()) {
@@ -2841,12 +2823,36 @@ public:
                    <<" / materials "<<project.material_lut.size()<<std::endl;
             if (captureView.starts_with(L"face")) dispatch("face");
             if (captureView.starts_with(L"details")) dispatch("stats");
+            if (captureView.find(L"soft")!=std::wstring::npos) dispatch("light6");
+            if (captureView.find(L"profile")!=std::wstring::npos) dispatch("axis5");
+            if (captureView.find(L"front")!=std::wstring::npos) dispatch("axis4");
             if (captureView.find(L"starry")!=std::wstring::npos) dispatch("light0");
             if (captureView.starts_with(L"walk") || captureView.starts_with(L"combat") || captureView.starts_with(L"neutral")) {
                 dispatch("rig");
                 dispatch(captureView.starts_with(L"walk") ? "pose2" : captureView.starts_with(L"combat") ? "pose4" : "pose0");
             }
             if (captureView.find(L"clean")!=std::wstring::npos) dispatch("viewonly");
+        }
+        if (captureMode && input==L"--light-test") {
+            auto move=glfwSetCursorPosCallback(window,nullptr);
+            auto button=glfwSetMouseButtonCallback(window,nullptr);
+            auto key=glfwSetKeyCallback(window,nullptr);
+            glfwSetCursorPosCallback(window,move);
+            glfwSetMouseButtonCallback(window,button);
+            glfwSetKeyCallback(window,key);
+            auto drag=[&] {
+                move(window,720,450);
+                button(window,GLFW_MOUSE_BUTTON_RIGHT,GLFW_PRESS,GLFW_MOD_SHIFT);
+                move(window,530,570);
+                button(window,GLFW_MOUSE_BUTTON_RIGHT,GLFW_RELEASE,0);
+                if (movingLight || panning || state.lightYawDegrees!=-95 || state.lightLift!=-.5f || history.Dirty())
+                    throw std::runtime_error("Light drag failed");
+            };
+            drag();
+            key(window,GLFW_KEY_R,0,GLFW_PRESS,GLFW_MOD_SHIFT);
+            dispatch(std::exchange(pending,{}));
+            if (state.lightYawDegrees || state.lightLift) throw std::runtime_error("Light reset failed");
+            drag();
         }
         float dp = 1;
         double previous = glfwGetTime(), start = previous;
@@ -2892,8 +2898,9 @@ public:
             previous = now;
             if (controls.spin && !ui.Dialog() && !ui.creating && !ui.library.open) camera.yaw_deg += dt * 20;
             state.preview_lod=LodTier(controls.lod);
-            state.matte_background=controls.environment==5;
-            state.environment=state.matte_background ? ViewportEnvironment::StarrySpace : ViewportEnvironment(controls.environment);
+            state.backdrop=controls.environment==6 ? StudioBackdrop::Soft :
+                           controls.environment==5 ? StudioBackdrop::Matte : StudioBackdrop::Environment;
+            state.environment=state.backdrop!=StudioBackdrop::Environment ? ViewportEnvironment::StarrySpace : ViewportEnvironment(controls.environment);
             state.show_scale_ruler = controls.ruler;
             state.show_voxel_edges = controls.edges;
             state.bloom = controls.bloom;
