@@ -1162,10 +1162,16 @@ int main() try {
             auto arms=core.CreatePiece(hero,Slot::Arms,2,0,true);
             auto chest=core.CreateChest(hero,2,0,true);
             auto volume=core.PieceVolume(Slot::Chest);
-            check(volume.contains({-72,165,-80}) && volume.contains({71,270,80}) &&
-                  !volume.contains({72,270,80}) && !volume.contains({-72,164,-80}) &&
+            check(volume.contains({-72,154,-80}) && volume.contains({71,270,80}) &&
+                  !volume.contains({72,270,80}) && !volume.contains({-72,153,-80}) &&
                   !volume.contains({0,200,81}) && !core.PieceVolume(Slot::Arms,1).contains({-1,200,0}) &&
                   !core.PieceVolume(Slot::Legs,-1).contains({0,200,0}),"Slot and paired limits");
+            for (int y=153;y<=271;++y) for (uint8_t bone=0;bone<24;++bone) {
+                bool segment=bone==(y<172 ? 1 : y<195 ? 2 : y<215 ? 3 : 4);
+                bool legacy=bone==4 && y>=165;
+                check(core.PieceCell(Slot::Chest,{0,y,0},bone)==(y>=154 && y<=270 && (segment || legacy)),
+                      "Chest allows torso segments and legacy plates only");
+            }
             auto seed=BuildLodPreview(chest,LodTier::Lod0_2_5cm).cells.begin()->first;
             CommandHistory edits;
             while (seed.z<79) {

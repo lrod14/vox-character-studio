@@ -64,6 +64,7 @@ void inspectGear(detail::Grid& cells,RigIntegrityReport& report,const StudioProj
         if (bound(def.socket) && socket(legacyHair ? "socket_head" : def.socket,def.bone)) {
             if (slot==Slot::Legs) mounted.set(1).set(15).set(16).set(17).set(19).set(20).set(21);
             else if (slot==Slot::Arms) mounted.set(8).set(9);
+            else if (slot==Slot::Chest) mounted.set(1).set(2).set(3).set(4);
             else mounted.set(def.bone);
         }
         if (slot==Slot::Arms && bound("socket_shoulder_r") && socket("socket_shoulder_r",12)) mounted.set(12).set(13);
