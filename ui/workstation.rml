@@ -51,7 +51,7 @@
         <div class="heading row" data-if="panel == 2"><i>&#xE790;</i><span>Materials</span></div>
         <div class="heading row" data-if="panel == 3"><i>&#xE70F;</i><span>Sculpt &amp; Paint</span></div>
         <div class="heading row" data-if="panel == 4"><i>&#xE713;</i><span>Craft &amp; Fit</span></div>
-        <div class="muted" data-if="craft">{{slotname}} / {{anchor}}</div>
+        <div class="muted" data-if="craft">{{anchor}}</div>
         <div class="forge" data-if="panel == 4">
             <b>Shell size</b>
         <div class="segments row">
@@ -137,7 +137,7 @@
                 <b class="matname">{{materialname}}</b>
                 <button data-event-click="action('next')"><span>&#x203A;</span></button>
             </div>
-            <div class="pair row"><span>{{matindex + 1}} of {{materials}}</span><b data-class-alert="freecount == 0">{{freecount}} free / {{craft ? 32 : 255}}</b></div>
+            <div class="pair row"><span>{{matindex + 1}} of {{materials}}</span><b data-class-alert="freecount == 0">{{grouped(freecount)}} free / {{craft ? 32 : 255}}</b></div>
             <div>
                 <div class="swatchlist">
                     <button data-for="label : palettenames" data-class-chosen="matindex == pagestart + it_index" data-event-click="action('choosemat', pagestart + it_index)">
@@ -189,7 +189,7 @@
         <div class="pair row"><span>Valid joints</span><b>{{rigbusy ? rigstatus : joints}}</b></div>
         <div class="pair row"><span>Sockets</span><b>{{sockets}}</b></div>
         <div class="rule"/>
-        <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{gearcount}} / 300,000</b></div>
+        <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{grouped(gearcount)}} / 300,000</b></div>
         <div class="pair row"><span data-if="!craft">Body</span><span data-if="craft">Piece</span><div class="row"><b>{{count}}</b><span class="dim"> / {{budget}}</span></div></div>
         <div class="track"><div class="fill" data-style-width="percent"/></div>
         <div class="rule"/>
@@ -274,11 +274,11 @@
         </div>
         <div class="rule"/>
         <b>Fit check</b>
-        <div class="pair row"><span>Body</span><b>{{bodycount}} / 125,000</b></div>
+        <div class="pair row"><span>Body</span><b>{{grouped(bodycount)}} / 125,000</b></div>
         <div class="pair row"><span>Piece</span><b>{{count}}</b></div>
-        <div class="pair row"><span>Outfit</span><b class="rigstate" data-class-alert="projected > 300000">{{projected}} / 300,000</b></div>
-        <div class="pair row"><span>Body clipping</span><b class="rigstate" data-class-alert="clips > 0">{{clips}} cells</b></div>
-        <div class="pair row"><span>Shared gear</span><b data-class-sharedcells="shared > 0">{{shared}} cells</b></div>
+        <div class="pair row"><span>Outfit</span><b class="rigstate" data-class-alert="projected > 300000">{{grouped(projected)}} / 300,000</b></div>
+        <div class="pair row"><span>Body clipping</span><b class="rigstate" data-class-alert="clips > 0">{{grouped(clips)}} cells</b></div>
+        <div class="pair row"><span>Shared gear</span><b data-class-sharedcells="shared > 0">{{grouped(shared)}} cells</b></div>
         <div class="muted fitnote" data-if="shared > 0">{{fitslots}}<br/>Pink overlaps are allowed.</div>
         <button class="set" data-if="shared > 0 || clips > 0" data-event-click="action('conflicts')"><span data-if="!conflicts">Inspect conflicts only</span><span data-if="conflicts">Show full draft</span></button>
         <button class="primary" data-if="!targetlocked &amp;&amp; clips == 0 &amp;&amp; projected &lt;= 300000" data-event-click="action('wear')"><span data-if="replacing">Replace on Hero</span><span data-if="!replacing">Equip on Hero</span></button>
@@ -391,16 +391,16 @@
             <div data-if="!rigbusy">
                 <div class="rule"/>
                 <div class="pair row"><span>Rigid joints</span><b>{{joints}}<span data-if="!craft"> / 24</span></b></div>
-                <div class="pair row"><span>Visible cells</span><b>{{visiblecells}}</b></div>
-                <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{gearcount}} / 300,000</b></div>
+                <div class="pair row"><span>Visible cells</span><b>{{grouped(visiblecells)}}</b></div>
+                <div class="pair row" data-if="hero &amp;&amp; !craft"><span>Equipment</span><b>{{grouped(gearcount)}} / 300,000</b></div>
                 <div class="pair row"><span>{{craft ? 'Piece' : 'Body'}} cells</span><b>{{count}} / {{budget}}</b></div>
                 <div class="rule"/>
                 <div data-if="!runtime">
-                <div class="pair row"><span>Bridge cells</span><b data-class-alert="bridges > 0">{{bridges}}</b></div>
+                <div class="pair row"><span>Bridge cells</span><b data-class-alert="bridges > 0">{{grouped(bridges)}}</b></div>
                 <div class="muted" data-if="bridges == 0">No rigid bridges detected</div>
                 <button class="slot" data-if="bridges > 0" data-event-click="action('findbridge')"><span>{{bridgezone}}</span><div class="spring"/><b>Locate</b></button>
                 <div class="rule"/>
-                <div class="pair row"><span>Detached cells</span><b data-class-alert="orphans > 0 &amp;&amp; !floating">{{orphans}}</b></div>
+                <div class="pair row"><span>Detached cells</span><b data-class-alert="orphans > 0 &amp;&amp; !floating">{{grouped(orphans)}}</b></div>
                 <div class="muted" data-if="floating">Floating voxels allowed</div>
                 <button class="slot" data-if="orphans > 0" data-event-click="action('findorphan')"><span>First detached cell</span><div class="spring"/><b>Locate</b></button>
                 <div class="rule"/>
@@ -493,7 +493,7 @@
             <div class="heading row"><i>&#xE81C;</i><span>Recent files</span></div>
             <div class="muted" data-if="recent.size == 0">Projects you open, save or export on this PC will appear here.</div>
             <button class="recent" data-for="item : recent" data-attr-id="'recent-' + it_index" data-event-click="action('recent',it_index)">
-                <div class="name">{{item.file}}</div><div class="muted">{{item.folder}}</div>
+                <div class="name">{{item.file}}</div><div class="muted">{{item.folder}}</div><div class="fullpath">{{item.path}}</div>
             </button>
             <div class="muted tips" data-if="recent.size > 0">Open JSON to edit. Runtime packages open in preview.</div>
         </div>
@@ -506,15 +506,15 @@
             <div class="rule"/>
             <b>Preflight</b>
             <div class="pair row"><span>Body cells</span><b data-class-alert="!budgetok">{{count}} / {{budget}}</b></div>
-            <div class="pair row" data-if="hero"><span>Gear cells</span><b data-class-alert="gearcount > 300000">{{gearcount}} / 300,000</b></div>
+            <div class="pair row" data-if="hero"><span>Gear cells</span><b data-class-alert="gearcount > 300000">{{grouped(gearcount)}} / 300,000</b></div>
             <div class="pair row"><span>Materials</span><b>{{materials}}</b></div>
             <div class="rule"/>
             <div class="pair row"><span>Rig</span><b class="rigstate" data-class-alert="rigwarning">{{rigstatus}}</b></div>
             <div data-if="!rigbusy">
                 <div class="pair row"><span>Valid joints</span><b>{{joints}} / {{requiredjoints}}</b></div>
-                <div class="pair row"><span>Bridges</span><b>{{bridges}}</b></div>
-                <div class="pair row"><span>Detached cells</span><b>{{orphans}}</b></div>
-                <div class="pair row"><span>Visible cells</span><b>{{visiblecells}}</b></div>
+                <div class="pair row"><span>Bridges</span><b>{{grouped(bridges)}}</b></div>
+                <div class="pair row"><span>Detached cells</span><b>{{grouped(orphans)}}</b></div>
+                <div class="pair row"><span>Visible cells</span><b>{{grouped(visiblecells)}}</b></div>
             </div>
             <div class="muted tips">These checks do not test posed gear fit.</div>
         </div>
@@ -567,9 +567,24 @@
             </div>
             <div class="rule"/>
             <div class="muted">Width and depth relative to mannequin</div>
-            <div class="row"><span>Chest</span><div class="spring"/><button data-event-click="action('chestless')"><span>-</span></button><b>{{basechest}}%</b><button data-event-click="action('chestmore')"><span>+</span></button></div>
-            <div class="row"><span>Waist</span><div class="spring"/><button data-event-click="action('waistless')"><span>-</span></button><b>{{basewaist}}%</b><button data-event-click="action('waistmore')"><span>+</span></button></div>
-            <div class="row"><span>Hips</span><div class="spring"/><button data-event-click="action('hipsless')"><span>-</span></button><b>{{basehips}}%</b><button data-event-click="action('hipsmore')"><span>+</span></button></div>
+            <div class="row proportion">
+                <span>Chest</span><div class="track"><div class="fill" data-style-width="(basechest - 85) * 100 / 25 + '%'"/></div>
+                <button data-class-empty="basechest == 85" data-attrif-disabled="basechest == 85" data-event-click="action('chestless')"><span>-</span></button>
+                <b>{{basechest}}%</b>
+                <button data-class-empty="basechest == 110" data-attrif-disabled="basechest == 110" data-event-click="action('chestmore')"><span>+</span></button>
+            </div>
+            <div class="row proportion">
+                <span>Waist</span><div class="track"><div class="fill" data-style-width="(basewaist - 75) * 100 / 45 + '%'"/></div>
+                <button data-class-empty="basewaist == 75" data-attrif-disabled="basewaist == 75" id="waist-less" data-event-click="action('waistless')"><span>-</span></button>
+                <b>{{basewaist}}%</b>
+                <button data-class-empty="basewaist == 120" data-attrif-disabled="basewaist == 120" data-event-click="action('waistmore')"><span>+</span></button>
+            </div>
+            <div class="row proportion">
+                <span>Hips</span><div class="track"><div class="fill" data-style-width="(basehips - 85) * 100 / 30 + '%'"/></div>
+                <button data-class-empty="basehips == 85" data-attrif-disabled="basehips == 85" data-event-click="action('hipsless')"><span>-</span></button>
+                <b>{{basehips}}%</b>
+                <button data-class-empty="basehips == 115" data-attrif-disabled="basehips == 115" data-event-click="action('hipsmore')"><span>+</span></button>
+            </div>
             <div class="rule"/>
             <div class="muted">Base name</div>
             <div class="row naming"><input id="basename" type="text" maxlength="64" data-value="basename"/></div>
@@ -580,7 +595,7 @@
             <div class="muted">BODY PREVIEW</div>
             <div class="name">317 cells / 1.80 m</div>
             <div>5.678 mm per cell</div>
-            <div>{{basecells}} / 125,000 body cells</div>
+            <div>{{grouped(basecells)}} / 125,000 body cells</div>
             <div class="rule"/>
             <div class="row"><button data-event-click="action('basefront')"><span>Front</span></button><button data-event-click="action('baseside')"><span>Side</span></button><button data-event-click="action('baseturn')"><span>Turn</span></button></div>
             <div class="muted">New project</div>
@@ -593,13 +608,13 @@
         <div class="shelf panel">
             <div class="row"><div class="brand">Equipment library</div><div class="spring"/><button data-event-click="action('libclose')"><span>Close</span></button></div>
             <div class="muted">Search by name or filename</div>
-            <div class="row naming"><input id="query" type="text" maxlength="64" data-value="query"/><button data-event-click="action('libsearch')"><span>Search</span></button><button data-event-click="action('libclear')"><span>Clear</span></button></div>
+            <div class="row naming"><input id="query" type="text" maxlength="64" data-value="query"/><button class="search" data-class-filtered="query != ''" data-event-click="action('libsearch')"><span>Search</span></button><button data-event-click="action('libclear')"><span>Clear</span></button></div>
             <div class="row"><button data-event-click="action('libprevslot')"><span>&lt;</span></button><b>{{filterlabel}}</b><button data-event-click="action('libnextslot')"><span>&gt;</span></button><div class="spring"/><button data-event-click="action('librefresh')"><span>Refresh</span></button></div>
-            <div class="row pagebar"><span class="dim">{{summary}}</span><div class="spring"/><button data-if="!loadingpage &amp;&amp; libpage > 0" data-event-click="action('libprev')"><span>Prev</span></button><button data-if="!loadingpage &amp;&amp; libpage + 1 &lt; libpages" data-event-click="action('libnext')"><span>Next</span></button></div>
+            <div class="row pagebar"><span class="dim">{{summary}}</span><div class="spring"/><button data-class-empty="loadingpage || libpage == 0" data-attrif-disabled="loadingpage || libpage == 0" data-event-click="action('libprev')"><span>&lt;</span></button><b>{{libpage + 1}} / {{libpages}}</b><button data-class-empty="loadingpage || libpage + 1 >= libpages" data-attrif-disabled="loadingpage || libpage + 1 >= libpages" data-event-click="action('libnext')"><span>&gt;</span></button></div>
             <div class="cardgrid row">
             <button class="card" data-class-chosen="highlight == it_index" data-for="item : cards" data-event-click="action('libpick',it_index)">
                 <img data-attr-src="item.image"/>
-                <div class="caption"><div class="cardname">{{item.name}}</div><div class="dim">{{item.filename}}</div><div>{{item.metadata}}</div></div>
+                <div class="caption"><div class="cardname">{{item.name}}</div><div class="dim">{{item.filename}}</div><div class="cardport">{{item.slot}}</div><div>{{item.metadata}}</div></div>
             </button>
             </div>
             <div class="muted tips" data-if="!loadingpage &amp;&amp; cards.size == 0 &amp;&amp; notice == ''">No matching pieces. Clear filters or browse a saved file.</div>
@@ -609,7 +624,7 @@
             <div class="muted">{{importing ? 'VOX import' : 'Hero preview'}}</div>
             <div class="name">{{loadingpick ? 'Loading...' : piecetitle}}</div>
             <div class="rule"/>
-            <div class="muted">Target socket</div>
+            <div class="muted">Equipment slot</div>
             <div>{{mount}}</div>
             <div data-if="!selectedpiece &amp;&amp; !loadingpick">Select a card to check its fit. VOX imports use the slot selected in Equipment.</div>
             <button class="set" data-if="loadingpick" data-event-click="action('libcancel')"><span>Cancel loading</span></button>
@@ -624,7 +639,7 @@
                 <div class="rule"/>
                 <div>{{fitmessage}}</div>
                 <div class="muted">Cyan socket / red body clips</div>
-                <div class="row"><button data-event-click="action('libfront')"><span>Front</span></button><button data-event-click="action('libside')"><span>Side</span></button><button data-event-click="action('librear')"><span>Rear</span></button></div>
+                <div class="row segments"><button data-class-chosen="libangle == 0" data-event-click="action('libfront')"><span>Front</span></button><button data-class-chosen="libangle == 90" data-event-click="action('libside')"><span>Side</span></button><button data-class-chosen="libangle == 180" data-event-click="action('librear')"><span>Rear</span></button></div>
                 <button class="set primary" data-event-click="action('libaccept')"><span>{{importing ? 'Confirm import' : 'Open in Craft'}}</span></button>
                 <button class="set" data-event-click="action('libcancel')"><span>Cancel preview</span></button>
             </div>

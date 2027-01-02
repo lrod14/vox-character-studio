@@ -208,8 +208,17 @@ class Workstation {
     std::vector<fs::path> recent;
     void refreshRecent() {
         ui.recent.clear();
-        for (auto& file:recent)
-            ui.recent.push_back({desktop::utf8(file.filename()),desktop::utf8(file.parent_path())});
+        for (auto& file:recent) {
+            auto folder=desktop::utf8(file.parent_path());
+            // Trim at UTF-8 boundaries, preserving the most specific part.
+            size_t start=folder.size();
+            for (int n=0;start && n<24;++n) {
+                --start;
+                while (start && (folder[start]&0xc0)==0x80) --start;
+            }
+            if (start) folder="..."+folder.substr(start);
+            ui.recent.push_back({desktop::utf8(file.filename()),folder,desktop::utf8(file)});
+        }
         ui.RefreshDialog();
     }
     void readRecent() {
@@ -633,7 +642,7 @@ class Workstation {
         lib.selected=lib.importing=false;
         lib.highlight=-1;
         lib.title="Select equipment";
-        lib.mount=kSlots.at(controls.slot).socket;
+        lib.mount=kSlots.at(controls.slot).label;
     }
 
     void previewPiece(StudioProject next,bool imported,int turns=0) {
@@ -646,13 +655,12 @@ class Workstation {
         auto& lib=ui.library;
         lib.dimensions=dimensions;
         lib.title=next.asset_name;
-        lib.mount=next.sockets.front().socket_id;
-        if (next.sockets.size()>1) lib.mount+=" + socket_shoulder_r";
+        lib.mount=next.sockets.size()>1 ? "Both shoulders" : kSlots.at(size_t(core.PieceSlot(next))).label;
         lib.turns=turns;
         lib.depthLabel=std::format("Z {} cells",next.offsets[0].z);
         lib.orientation=imported ? std::format("Z up to Y up / yaw {} deg",90*turns) : "Saved XYZ placement";
         if (imported && controls.slot==int(Slot::MainHand)) lib.orientation+=" / grip at 1/8 height";
-        lib.fit=std::format("{} cells / {} clips / {} shared",next.bodyCells(),clips,fit.shared);
+        lib.fit=std::format("{} cells / {} clips / {} shared",groupedCount(next.bodyCells()),groupedCount(clips),groupedCount(fit.shared));
         lib.importing=imported;
         lib.selected=true;
         candidate=std::move(next);
@@ -666,6 +674,7 @@ class Workstation {
         }
         previewCamera.target_m={(lo.x+hi.x+1)*kHeroVoxelMeters/2,(lo.y+hi.y+1)*kHeroVoxelMeters/2,(lo.z+hi.z+1)*kHeroVoxelMeters/2};
         previewCamera.distance_m=std::max(.45f,kHeroVoxelMeters*std::max({hi.x-lo.x,hi.y-lo.y,hi.z-lo.z})*4.2f);
+        lib.angle=-1;
         previewCamera.yaw_deg=-20;
         previewCamera.pitch_deg=6;
     }
@@ -765,6 +774,7 @@ class Workstation {
             } else if (action=="libfront" || action=="libside" || action=="librear") {
                 previewCamera.yaw_deg=action=="libside" ? 90.f : action=="librear" ? 180.f : 0.f;
                 previewCamera.pitch_deg=0;
+                lib.angle=int(previewCamera.yaw_deg);
             } else if (action=="library" || action.starts_with("lib")) {
                 clearCandidate();
                 if (action=="library") {
@@ -1688,6 +1698,10 @@ class Workstation {
         else dispatch("libpick0");
         settle();
         verify(candidate && lib.cards.size()==(weapon ? 4 : 2) && lib.highlight==(weapon ? -1 : 0));
+        dispatch("libside");
+        verify(lib.angle==90 && previewCamera.yaw_deg==90);
+        dispatch("libfront");
+        verify(lib.angle==0 && previewCamera.yaw_deg==0);
         logFile<<"Isolated helmet search, slot filter, preview rollback, failed and successful weapon rotation, rename input, undo/redo, reload and Hero restoration passed.\n";
     }
 
@@ -1823,8 +1837,10 @@ class Workstation {
                 context->Update();
             };
             auto publish=[&](std::string stem) {
-                auto file=root/(stem+".wolchar");
-                auto json=root/(stem+".json");
+                auto folder=root/stem;
+                fs::create_directory(folder);
+                auto file=folder/"Character.wolchar";
+                auto json=folder/"Character.json";
                 auto count=history.UndoCount();
                 auto deadline=glfwGetTime()+10;
                 while (!report && glfwGetTime()<deadline) {
@@ -1867,7 +1883,8 @@ class Workstation {
             publish("Meridian Hero");
             escape();
             readRecent();
-            if (recent.size()!=2) throw std::runtime_error("Recent project persistence failed");
+            if (recent.size()!=2 || ui.recent[0].file!=ui.recent[1].file || ui.recent[0].folder==ui.recent[1].folder)
+                throw std::runtime_error("Recent project persistence failed");
             click("home-tab","home");
             click("home-new","new");
             escape();
@@ -1902,6 +1919,8 @@ class Workstation {
             if (bodyPreview || history.Dirty() || ui.creating) throw std::runtime_error("Body cancel failed");
             click("new-body","new");
             click("broad-base","broad");
+            click("waist-less","waistless");
+            if (ui.base.waist!=115 || history.Dirty()) throw std::runtime_error("Proportion preview failed");
         }
         if (option.starts_with(L"--ui-equipment") || option.starts_with(L"--ui-fit") || option.starts_with(L"--ui-lock") ||
             option.starts_with(L"--ui-outfit") || option.starts_with(L"--ui-pose")) {
@@ -1953,6 +1972,10 @@ class Workstation {
         if (option.starts_with(L"--ui-rig")) dispatch("rig");
         if (auto* focused=context->GetFocusElement()) focused->Blur();
         context->ProcessMouseMove(0,0,0);
+        if (option.starts_with(L"--ui-home-focus")) {
+            auto row=context->GetDocument(0)->GetElementById("recent-0");
+            if (!row || !row->Focus()) throw std::runtime_error("Cannot focus recent file");
+        }
         logFile<<"Workspace clicks and isolated preference round trip passed."<<std::endl;
     }
 

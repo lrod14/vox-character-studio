@@ -425,8 +425,8 @@ scrollbarvertical sliderbar:hover { background-color: #9cebdc; }
     background-color: #242b33; padding: 7dp 5dp; border-radius: 9dp; }
 .library .cardgrid .card:hover { border-color: #82afa7; background-color: #33414a; }
 .library .cardgrid .card.chosen { border-color: #a3f3dd; background-color: #27464b; }
-.library .card img { width: 81dp; height: 81dp; background-color: transparent; }
-.library .caption { width: 100%; margin: 4dp 0 0; text-align: center; line-height: 18dp; }
+.library .card img { width: 70dp; height: 70dp; background-color: transparent; }
+.library .caption { width: 100%; margin: 4dp 0 0; text-align: center; line-height: 16dp; }
 .library .caption .dim { margin: 0; }
 .library .caption .cardname { font-size: 14dp; color: #d9f1f4; }
 .library .caption div { font-size: 12dp; }
@@ -455,7 +455,28 @@ scrollbarvertical sliderbar:hover { background-color: #9cebdc; }
     .library .review .rule { margin: 9dp 0; }
     .library .review .muted { margin-top: 6dp; }
     .library .cardgrid .card { height: 127dp; padding: 4dp; }
-    .library .card img { width: 62dp; height: 62dp; }
+    .library .card img { width: 51dp; height: 51dp; }
     .library .shelf .row { margin-bottom: 2dp; }
     .library .shelf .sources { margin-top: 8dp; }
 }
+
+.library .caption .cardport { color: #9fe6d9; }
+.library .review .segments { margin: 6dp 0 0; padding: 2dp; }
+.library .review .segments button { height: 26dp; }
+.library .pagebar b { font-size: 12dp; margin: 0 7dp; }
+.library .pagebar button, .library .search, .proportion button { background-color: #303b47; }
+.library .search { margin-left: 5dp; }
+.library .search.filtered { background-color: #27464b; color: #bdfff2; }
+.library .naming input:hover, .bodybuilder .naming input:hover { border-color: #85cbbe; }
+.library .pagebar button:hover, .library .search:hover, .proportion button:hover { background-color: #44615f; }
+.library .pagebar button.empty, .proportion button.empty { pointer-events: none; tab-index: none; background-color: #20262d; color: #71808e; cursor: default; }
+.proportion > span { width: 54dp; }
+.proportion .track { flex-grow: 1; margin: 0 12dp 0 0; }
+.proportion .fill { background-color: #95e6d6; }
+.proportion b { width: 52dp; text-align: center; }
+.proportion button { height: 28dp; width: 28dp; box-sizing: border-box; }
+.projects .recent:focus, .projects .recent:hover { height: auto; min-height: 72dp; border-color: #85d9ca; }
+.recent .fullpath, .recent:hover .muted, .recent:focus .muted { display: none; }
+.recent:hover .fullpath, .recent:focus .fullpath { display: block; width: 100%; white-space: normal; word-break: break-all; color: #b6e4dc; font-size: 12dp; font-weight: normal; }
+.recent .muted { font-size: 12dp; }
+button.chosen:focus, .library .card:focus, .projects .recent:focus { box-shadow: inset 0 0 0 2dp #d9fff8; }

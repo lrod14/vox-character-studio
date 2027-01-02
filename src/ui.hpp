@@ -30,7 +30,7 @@ public:
     void Initialize(Rml::Context& context, const std::string& file,
                     std::function<void(std::string)> dispatch);
     void Project(const StudioProject& project, std::string status);
-    struct Recent { std::string file,folder; };
+    struct Recent { std::string file,folder,path; };
     std::vector<Recent> recent;
     std::string parkedTitle, exportMessage;
     bool home=false, exporting=false, exported=false;

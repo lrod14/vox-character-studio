@@ -29,13 +29,18 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     row.RegisterMember("visible",&LayerRow::visible);
     row.RegisterMember("locked",&LayerRow::locked);
     data.RegisterArray<std::vector<LayerRow>>();
+    data.RegisterTransformFunc("grouped",[](const Rml::VariantList& args) -> Rml::Variant {
+        return Rml::Variant(groupedCount(args.at(0).Get<int>()));
+    });
     auto card=data.RegisterStruct<LibraryCard>();
+    card.RegisterMember("slot",&LibraryCard::slot);
     card.RegisterMember("name",&LibraryCard::name);
     card.RegisterMember("filename",&LibraryCard::filename);
     card.RegisterMember("metadata",&LibraryCard::metadata);
     card.RegisterMember("image",&LibraryCard::image);
     data.RegisterArray<std::vector<LibraryCard>>();
     auto entry=data.RegisterStruct<Recent>();
+    entry.RegisterMember("path",&Recent::path);
     entry.RegisterMember("file",&Recent::file);
     entry.RegisterMember("folder",&Recent::folder);
     data.RegisterArray<std::vector<Recent>>();
@@ -51,6 +56,7 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("loadingpage",&library.loadingPage);
     data.Bind("loadingpick",&library.loadingPick);
     data.Bind("highlight",&library.highlight);
+    data.Bind("libangle",&library.angle);
     data.Bind("libpage",&library.page);
     data.Bind("libpages",&library.pageCount);
     data.Bind("creating",&creating);
@@ -224,21 +230,26 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     moveY=value(left.y,right.y);
     moveZ=value(left.z,right.z);
     baseSpacing=hero ? std::format("{:.3f} mm",1000*p.voxelMeters()) : "2.5 cm";
-    budget=std::to_string(p.shellBudget());
-    budget.insert(budget.size()-3,",");
+    budget=groupedCount(p.shellBudget());
     name = assetText = p.asset_name;
     maskCount=int(p.selection.size());
     layers.clear();
     layerStats.clear();
     socketNames.clear();
-    for (auto& s:p.sockets) socketNames.push_back(s.socket_id);
+    for (auto& s:p.sockets) {
+        auto label=s.socket_id;
+        if (label.starts_with("socket_")) label.erase(0,7);
+        std::replace(label.begin(),label.end(),'_',' ');
+        if (!label.empty() && label.front()>='a' && label.front()<='z') label.front()-='a'-'A';
+        socketNames.push_back(label);
+    }
     for (auto& l:p.layers) {
         int count=0;
         for (auto& b:l.bricks) count+=b.occupied_count;
         layers.push_back({l.name,int(layers.size()),int(l.kind),layers.size()==p.sculptIndex(),l.visible,l.locked});
-        auto stat=std::to_string(count)+(l.kind==VoxelLayerKind::VoxelPaint ? " painted" : " voxels");
-        if (l.source) stat=std::to_string(l.source->bodyCells())+" stored";
-        if (!l.cuts.empty()) stat+=" / "+std::to_string(l.cuts.size())+" cuts";
+        auto stat=groupedCount(count)+(l.kind==VoxelLayerKind::VoxelPaint ? " painted" : " voxels");
+        if (l.source) stat=groupedCount(l.source->bodyCells())+" stored";
+        if (!l.cuts.empty()) stat+=" / "+groupedCount(l.cuts.size())+" cuts";
         layerStats.push_back(stat);
     }
     std::reverse(layers.begin(),layers.end());
@@ -270,8 +281,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
              p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
     auto size = p.bodyCells();
     budgetOk=size<=p.shellBudget() && p.equipmentStorage()<=kEquipmentBudget;
-    count = std::to_string(size);
-    if (size >= 1000) count.insert(count.size()-3, ",");
+    count = groupedCount(size);
     percent = std::format("{:.2f}%", 100.f * size / p.shellBudget());
     meters = std::format("{:.2f} m", p.height_voxels*p.voxelMeters());
     units = std::to_string(p.height_voxels);
@@ -435,7 +445,7 @@ void StudioUI::Controls(const ViewControls& c) {
     constexpr std::array kinds{"Base","Face","Hair","Outfit","Sculpt","Paint"};
     selectedSculpt=selected!=layers.end() && selected->kind==int(VoxelLayerKind::CustomSculpt);
     layerType=selected==layers.end() ? "" : selected->active ? "Active sculpt" : kinds.at(selected->kind);
-    socketName=hero ? kSlots.at(c.slot).socket : size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
+    socketName=hero ? kSlots.at(c.slot).label : size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
     auto& def=kSlots.at(c.slot);
     slotName=def.label;
     kitName=kitNames.at(c.slot);
@@ -444,7 +454,7 @@ void StudioUI::Controls(const ViewControls& c) {
     classicSecond=classicImages.at(c.slot*2+1);
     first=def.first;
     second=def.second;
-    anchor=c.slot==int(Slot::Arms) ? (hero ? "Both shoulders" : "socket_shoulder_l + r") : def.socket;
+    anchor=c.slot==int(Slot::Arms) ? "Both shoulders" : std::string(def.label)+" mount";
     equipped=variants.at(c.slot);
     model.DirtyAllVariables();
 }

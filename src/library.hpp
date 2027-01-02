@@ -7,8 +7,14 @@
 #include <stop_token>
 
 namespace wol::studio {
+inline std::string groupedCount(size_t value) {
+    auto text=std::to_string(value);
+    for (size_t i=text.size();i>3;i-=3) text.insert(i-3,",");
+    return text;
+}
+
 struct LibraryCard {
-    std::string name,filename,metadata,image;
+    std::string name,filename,slot,metadata,image;
 };
 struct LibraryPage {
     std::vector<LibraryCard> cards;
@@ -20,7 +26,7 @@ struct LibraryPage {
 };
 struct EquipmentLibrary : LibraryPage {
     std::string query,filterLabel,notice,title,dimensions,mount,orientation,fit,depthLabel;
-    int filter=-1,turns=0,highlight=-1;
+    int filter=-1,turns=0,highlight=-1,angle=-1;
     bool loadingPage=false,loadingPick=false;
     bool open=false,selected=false,importing=false;
 
@@ -63,7 +69,7 @@ struct EquipmentLibrary : LibraryPage {
                     (*image)[4*k+3]=255;
                 }
         }
-        return std::format("{} cells / {} colors",lod.cells.size(),piece.material_lut.size());
+        return std::format("{} cells / {} colors",groupedCount(lod.cells.size()),piece.material_lut.size());
     }
 
 };
@@ -116,7 +122,7 @@ struct LibraryIndex : LibraryPage {
         int pages=std::max(1,(int(matches.size())+3)/4);
         pageCount=pages;
         page=std::clamp(requested,0,pages-1);
-        summary=std::format("{} found   /   {} skipped   /   {} of {}",matches.size(),skipped,page+1,pages);
+        summary=std::format("{} found   /   {} skipped",matches.size(),skipped);
         for (int i=4*page;i<std::min(int(matches.size()),4*page+4);++i) {
             if (stop.stop_requested()) return;
             auto& item=*matches[i];
@@ -125,7 +131,7 @@ struct LibraryIndex : LibraryPage {
                 if (stop.stop_requested()) return;
                 auto meta=EquipmentLibrary::render(p,&pixels[cards.size()]);
                 cards.push_back({p.asset_name,desktop::utf8(item.file.filename()),
-                    std::string(kSlots[size_t(StudioCore::PieceSlot(p))].label)+" / "+meta,
+                    std::string(kSlots[size_t(StudioCore::PieceSlot(p))].label),meta,
                     "studio-thumb-"+std::to_string(cards.size())});
                 paths.push_back(item.file);
             } catch (const std::exception&) { notice="Unreadable or empty piece skipped."; }
