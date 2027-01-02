@@ -274,3 +274,48 @@ scrollbarvertical sliderbar:hover { background-color: #9cebdc; }
     .camera { top: 49dp; padding: 2dp 0; }
     .camera button { height: 26dp; }
 }
+
+/* Task navigation and equipment */
+.dock { width: 598dp; margin-left: -299dp; }
+.dock button { padding: 0 8dp; }
+.asset .unsaved { color: #ffc788; margin-bottom: 10dp; }
+.meridian .socket { height: 38dp; margin-top: 4dp; border: 1dp #ffffff12; background-color: #222931; }
+.meridian .socket:hover, .tile:hover { background-color: #323f4a; border-color: #8397a6; }
+.meridian .socket.chosen, .tile.chosen { background-color: #25434b; border-color: #96ebdc; color: #c4fff3; }
+.socket b.vacant { color: #9ba8b5; font-weight: normal; }
+.socket i { color: #ffc788; margin-right: 4dp; }
+.tiles { flex-wrap: wrap; justify-content: space-between; margin-top: 8dp; }
+.tile { flex-direction: column; width: 48%; box-sizing: border-box; padding: 3dp; margin-bottom: 6dp; height: 86dp;
+    font-size: 13dp; font-weight: normal; background-color: #262d36; border: 1dp #ffffff18; }
+.tile img { width: 60dp; height: 60dp; }
+.catalog .set { margin-top: 8dp; padding: 0 4dp; }
+.catalog .row .set { flex: 1; }
+.catalog .primary { color: #102222; }
+.asset .forge .adjust { height: 39dp; }
+.asset .forge .adjust b { width: 68dp; }
+.asset .forge .adjust button { background-color: #293942; color: #b7f4eb; }
+.asset .forge .adjust button:hover { background-color: #40565e; }
+.asset .forge .muted { margin: 6dp 0; line-height: 18dp; }
+@media (max-width: 1160dp) {
+    .dock { width: 446dp; margin-left: -223dp; }
+    .dock button { font-size: 13dp; padding: 0 7dp; }
+    .dock button i { display: none; }
+}
+@media (max-height: 790dp) {
+    .meridian .socket { height: 30dp; margin-top: 2dp; }
+    .tile { height: 60dp; margin-bottom: 4dp; }
+    .tile img { width: 38dp; height: 38dp; }
+    .asset .forge .adjust { height: 32dp; }
+    .catalog .set, .meridian .set { height: 32dp; margin-top: 5dp; }
+}
+
+.fitresult { margin-top: 8dp; line-height: 21dp; color: #ffcd94; }
+.bodybuilder { background-color: #10121620; }
+.bodybuilder .panel { background-color: #191d23fa; }
+@media (max-width: 1100dp) {
+    .bodybuilder .shelf { width: 278dp; left: 10dp; padding: 14dp; }
+    .bodybuilder .shelf button { padding: 0 8dp; }
+    .bodybuilder .shelf .segments button { padding: 0 6dp; }
+    .bodybuilder .review { width: 232dp; right: 10dp; }
+    .bodybuilder .review button { padding: 0 10dp; }
+}

@@ -31,10 +31,54 @@ struct Platform : SystemInterface_GLFW {
     }
 };
 
+// Stock thumbnails show the available kit, independent of custom gear on the model.
+using KitImages=std::array<std::vector<uint8_t>,kSlots.size()*3>;
+KitImages renderKit() {
+    StudioCore core;
+    KitImages images;
+    for (bool hero:{true,false}) {
+        auto base=hero ? core.CreateHeroProject() : core.CreateDefaultPlaceholderProject();
+        for (size_t i=0;i<kSlots.size();++i) for (int variant=1;variant<=(hero ? 1 : 2);++variant) {
+            auto dressed=base;
+            if (!core.Equip(dressed,Slot(i),variant)) throw std::runtime_error(core.LastError());
+            auto layer=std::ranges::find(dressed.layers,std::string("Studio ")+kSlots[i].label,&VoxelLayer::name);
+            if (layer==dressed.layers.end()) throw std::runtime_error("Missing kit layer");
+            StudioProject isolated;
+            isolated.grid=dressed.grid;
+            isolated.material_lut=std::move(dressed.material_lut);
+            isolated.layers.push_back(std::move(*layer));
+            EquipmentLibrary::render(isolated,&images[hero ? i : kSlots.size()+2*i+variant-1]);
+        }
+    }
+    return images;
+}
+
 struct StudioRenderer : RenderInterface_GL3 {
+    KitImages kit;
+    std::future<KitImages> kitJob;
+    bool kitRequested=false;
+    void pollKit(StudioUI& ui,bool needed) {
+        if (needed && !kitRequested) {
+            kitRequested=true;
+            kitJob=std::async(std::launch::async,renderKit);
+        }
+        if (kitJob.valid() && kitJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+            try {
+                kit=kitJob.get();
+                ui.KitReady();
+            } catch (const std::exception& e) {
+                logFile<<"Kit previews: "<<e.what()<<std::endl;
+                ui.Status("Kit thumbnails unavailable");
+            }
+        }
+    }
     EquipmentLibrary* library{};
     std::array<std::string,4> sources;
     Rml::TextureHandle LoadTexture(Rml::Vector2i& dims,const Rml::String& source) override {
+        for (size_t i=0;i<kit.size();++i) if (source.ends_with("kit-preview-"+std::to_string(i))) {
+            dims={LibraryPage::size,LibraryPage::size};
+            return kit[i].empty() ? 0 : GenerateTexture({kit[i].data(),kit[i].size()},dims);
+        }
         if (library) for (int i=0;i<4;++i) if (source.ends_with("studio-thumb-"+std::to_string(i))) {
             sources[i]=source;
             dims={EquipmentLibrary::size,EquipmentLibrary::size};
@@ -282,8 +326,8 @@ class Workstation {
         auto height = project.height_voxels*project.voxelMeters();
         // Leave room for swapping headwear without moving the camera on equip.
         bool headwear = core.GetHeadItem(project) != HeadItem::Unsupported;
-        camera.target_m.y = height * (index == 0 ? .452f : index == 1 ? .665f : headwear ? .94f : .92f);
-        camera.distance_m = index == 0 ? viewport->FramingHeight()*3.04f :
+        camera.target_m.y = height * (index == 0 ? .485f : index == 1 ? .665f : headwear ? .94f : .92f);
+        camera.distance_m = index == 0 ? viewport->FramingHeight()*3.14f :
                             height * (index == 1 ? 1.33f : headwear ? .80f : .61f);
         ui.Controls(controls);
     }
@@ -430,6 +474,7 @@ class Workstation {
         if (author && history.Dirty() && !desktop::confirmDiscard(window,L"Discard edits to this equipment piece?")) return;
         if (!author) author.emplace(Session{std::move(project),std::move(history),brush,controls,camera,materialIndex,original});
         replace(std::move(piece),"Save piece keeps it independent");
+        controls.panel=4;
         controls.bodyCount=int(author->project.bodyCells());
         auto slot=core.PieceSlot(project);
         controls.slot=int(slot);
@@ -745,7 +790,7 @@ class Workstation {
         bool poseAction=action=="pose0" || action=="pose2" || action=="pose4";
         if (inspecting()) {
             static const std::set<std::string> allowed{
-                "lod0","lod1","lod2","lod3","light0","light1","light2","light3","light4",
+                "lod0","lod1","lod2","lod3","light0","light1","light2","light3","light4","light5",
                 "viewport","preview","layers","rig","bones","mounts","pivots","bounds",
                 "findbridge","findorphan","focuscell","projection","volume","framevolume","axis4","axis5",
                 "axis6","axis7","front","side","rear","reset","body","torso","face","ruler",
@@ -840,6 +885,14 @@ class Workstation {
             return ui.Status("Orthographic / O returns to perspective");
         }
         if (action=="reset") camera.orthographic=false;
+        if (action=="importgear" && !author && project.grid==GridProfile::Hero) {
+            libraryAction("library");
+            return libraryAction("libvox");
+        }
+        if (action=="fit" && author) {
+            controls.panel=4;
+            return dispatch("viewport");
+        }
         if (action=="library" && !author && project.grid==GridProfile::Hero) return libraryAction(action);
         if (action=="assetname" && author) {
             auto& name=ui.assetText;
@@ -1082,11 +1135,12 @@ class Workstation {
         } else if (action.starts_with("slot")) {
             controls.slot = action.at(4)-'0';
             controls.selection = core.Equipped(project,Slot(controls.slot))==2 ? 2 : 1;
+            ui.Status(std::string(kSlots.at(controls.slot).label)+" selected");
         } else if (action == "first" || action == "second") {
             controls.selection = action == "first" ? 1 : 2;
         } else if (action == "equip" || action == "remove" || action == "set") {
             bool set = action=="set";
-            int variant = action=="remove" ? 0 : controls.selection;
+            int variant = action=="remove" ? 0 : project.grid==GridProfile::Hero ? 1 : controls.selection;
             if (!history.Equip(core,project,Slot(controls.slot),variant,set)) {
                 ui.Status(core.LastError());
                 return;
@@ -1513,12 +1567,15 @@ class Workstation {
         auto click=[&](const char* id,const char* expected) {
             auto* button=context->GetDocument(0)->GetElementById(id);
             if (!button) throw std::runtime_error(id);
+            button->ScrollIntoView(false);
+            context->Update();
             context->ProcessMouseMove(int(button->GetAbsoluteLeft()+button->GetClientWidth()/2),
                                       int(button->GetAbsoluteTop()+button->GetClientHeight()/2),0);
             context->ProcessMouseButtonDown(0,0);
             context->ProcessMouseButtonUp(0,0);
             if (pending!=expected) throw std::runtime_error(std::string("Click failed: ")+id);
             dispatch(std::exchange(pending,{}));
+            ui.History(history,parked && parked->history.Dirty(),author && author->history.Dirty());
             context->Update();
         };
         click("sculpt-tab","sculpt");
@@ -1535,8 +1592,72 @@ class Workstation {
         click("done","settings");
         if (option.starts_with(L"--ui-settings")) click("preferences","settings");
         if (option.starts_with(L"--ui-character")) click("character-tab","details");
-        if (option.starts_with(L"--ui-equipment")) click("equipment-tab","assembly");
+        if (option.starts_with(L"--ui-classic")) {
+            click("character-tab","details");
+            click("switch-grid","grid");
+            click("equipment-tab","assembly");
+            click("classic-alt","second");
+            click("equip-single","equip");
+            if (core.Equipped(project,Slot::Head)!=2) throw std::runtime_error("Classic kit selection failed");
+        }
+        if (option.starts_with(L"--ui-base")) {
+            click("character-tab","details");
+            click("new-body","new");
+            click("broad-base","broad");
+            click("cancel-base","basecancel");
+            if (bodyPreview || history.Dirty() || ui.creating) throw std::runtime_error("Body cancel failed");
+            click("new-body","new");
+            click("broad-base","broad");
+        }
+        if (option.starts_with(L"--ui-equipment") || option.starts_with(L"--ui-fit") || option.starts_with(L"--ui-lock") ||
+            option.starts_with(L"--ui-outfit") || option.starts_with(L"--ui-pose")) {
+            click("equipment-tab","assembly");
+            click("kit2","slot2");
+            if (controls.slot!=2 || history.Dirty()) throw std::runtime_error("Slot selection edited the model");
+            click("equip-single","equip");
+            if (core.Equipped(project,Slot::Chest)!=1) throw std::runtime_error("Chest equip failed");
+            click("undo-action","undo");
+            if (core.Equipped(project,Slot::Chest)!=0) throw std::runtime_error("Chest undo failed");
+            click("new-draft","draft");
+            if (!author || controls.panel!=4) throw std::runtime_error("Craft routing failed");
+            if (option.starts_with(L"--ui-fit")) {
+                auto offsets=project.offsets;
+                click("move-up","nudgeYup");
+                if (project.offsets==offsets) throw std::runtime_error("Placement failed");
+                click("undo-action","undo");
+                if (project.offsets!=offsets || history.RedoCount()!=1) throw std::runtime_error("Placement undo failed");
+            } else {
+                click("exit-craft","cancelpiece");
+                if (author || controls.panel!=0 || history.RedoCount()!=1) throw std::runtime_error("Craft restore failed");
+                if (!option.starts_with(L"--ui-equipment")) {
+                    click("equip-all","set");
+                    for (int i=0;i<int(kSlots.size());++i)
+                        if (core.Equipped(project,Slot(i))!=1) throw std::runtime_error("Incomplete outfit");
+                    if (option.starts_with(L"--ui-lock")) {
+                        auto layer=std::ranges::find(project.layers,"Studio Chest",&VoxelLayer::name);
+                        if (layer==project.layers.end() || !history.EditLayer(project,layer-project.layers.begin(),LayerAction::Lock))
+                            throw std::runtime_error("Equipment lock failed");
+                        refreshSculpt("Chest locked");
+                        context->Update();
+                        if (context->GetDocument(0)->GetElementById("new-draft")->IsVisible())
+                            throw std::runtime_error("Locked slot allowed a new draft");
+                    }
+                    if (option.starts_with(L"--ui-pose")) {
+                        click("inspect-tab","rig");
+                        click("walk-pose","pose2");
+                        click("show-bones","bones");
+                        if (!inspecting() || controls.pose!=2 || controls.bones) throw std::runtime_error("Pose routing failed");
+                        click("leave-inspect","editview");
+                        if (inspecting() || controls.pose || history.UndoCount()!=1) throw std::runtime_error("Inspection restore failed");
+                        click("inspect-tab","rig");
+                        click("walk-pose","pose2");
+                    }
+                }
+            }
+            logFile<<"Equipment selection, equip and Craft history checks passed."<<std::endl;
+        }
         if (option.starts_with(L"--ui-rig")) dispatch("rig");
+        if (auto* focused=context->GetFocusElement()) focused->Blur();
         context->ProcessMouseMove(0,0,0);
         logFile<<"Workspace clicks and isolated preference round trip passed."<<std::endl;
     }
@@ -2322,6 +2443,7 @@ public:
             ui.Workspace(camera.orthographic,showVolume,brushHint);
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);
+            renderer.pollKit(ui,controls.panel==0 && !author);
             ui.History(history,parked && parked->history.Dirty(),author && author->history.Dirty());
             context->Update();
             if (captureMode && !warmed && !frames && input.wstring().starts_with(L"--ui-")) checkWorkspaceInput(input.wstring());

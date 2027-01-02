@@ -31,6 +31,7 @@ public:
                     std::function<void(std::string)> dispatch);
     void Project(const StudioProject& project, std::string status);
     EquipmentLibrary library;
+    void KitReady() { kitReady=true; model.DirtyVariable("kitready"); }
     bool creating=false, settings=false, hints=true, telemetry=false;
     std::string preferenceNotice;
     HeroBase base;
@@ -82,7 +83,10 @@ private:
     int sockets{}, materials{}, equipped{};
     bool ortho=false,volume=false;
     std::string hint,frameStats;
-    std::vector<std::string> swatches, worn;
+    bool kitReady=false, slotLocked=false, emptySlots=false, meridian=false;
+    std::vector<std::string> swatches, worn, slotNames, kitNames, kitImages, classicImages;
+    std::array<bool,kSlots.size()> locks{};
+    std::string slotName, kitName, classicFirst, classicSecond;
     std::array<int,kSlots.size()> variants{};
     std::array<int,8> sliders{}, previous{};
     int materialIndex{}, freeCount{}, pageStart{};

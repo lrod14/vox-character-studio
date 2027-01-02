@@ -9,6 +9,12 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
                           std::function<void(std::string)> dispatch) {
     // RmlUi evaluates bindings while loading the document, before Project().
     worn.resize(kSlots.size());
+    kitNames={"Helm","Braid","Plate","Guards","Greaves","Wings","Shield","Blade"};
+    for (auto& def:kSlots) slotNames.emplace_back(def.label);
+    for (int i=0;i<int(kSlots.size());++i) {
+        kitImages.push_back("kit-preview-"+std::to_string(i));
+        for (int j=0;j<2;++j) classicImages.push_back("kit-preview-"+std::to_string(8+i*2+j));
+    }
     sample="#ffffff";
     auto data = context.CreateDataModel("studio");
     data.RegisterArray<std::vector<std::string>>();
@@ -142,6 +148,17 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("sample",&sample);
     for (int i=0;i<8;++i) data.Bind("channel"+std::to_string(i),&sliders[i]);
     data.Bind("worn",&worn);
+    data.Bind("slotnames",&slotNames);
+    data.Bind("slotname",&slotName);
+    data.Bind("kitnames",&kitNames);
+    data.Bind("kitname",&kitName);
+    data.Bind("kitimages",&kitImages);
+    data.Bind("kitready",&kitReady);
+    data.Bind("emptyslots",&emptySlots);
+    data.Bind("meridian",&meridian);
+    data.Bind("slotlocked",&slotLocked);
+    data.Bind("classicfirst",&classicFirst);
+    data.Bind("classicsecond",&classicSecond);
     data.Bind("first",&first);
     data.Bind("second",&second);
     data.Bind("anchor",&anchor);
@@ -195,10 +212,21 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
     std::reverse(layers.begin(),layers.end());
     pages=(int(layers.size())+5)/6;
     worn.clear();
+    emptySlots=meridian=false;
     for (size_t i=0;i<kSlots.size();++i) {
         auto& def=kSlots[i];
         int v=variants[i]=StudioCore::Equipped(p,Slot(i));
-        worn.push_back(hero && v==1 ? "Equipped" : v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
+        auto layer=std::ranges::find(p.layers,std::string("Studio ")+def.label,&VoxelLayer::name);
+        locks[i]=layer!=p.layers.end() && layer->locked;
+        auto attached=p.attached_modular_parts.find(def.socket);
+        bool custom=attached!=p.attached_modular_parts.end() && attached->second==CraftedId(Slot(i));
+        emptySlots|=v==0;
+        meridian|=hero && v==1 && !custom;
+        std::string label=v==0 ? "Empty" : v==3 ? "Unavailable" :
+            hero ? (custom ? "Custom" : kitNames[i]) : v==1 ? def.first : def.second;
+        if (layer!=p.layers.end() && !layer->visible) label="Hidden";
+        if (locks[i]) label="Locked";
+        worn.push_back(std::move(label));
     }
     Controls(controls);
     source = runtime ? (hero ? "Hero WOLC v2" : "Classic WOLC v1") : hero ? "Hero Grid · Native authoring" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
@@ -287,6 +315,11 @@ void StudioUI::Controls(const ViewControls& c) {
     layerStat=size_t(c.layer)<layerStats.size() ? layerStats[c.layer] : "";
     socketName=hero ? kSlots.at(c.slot).socket : size_t(c.socket)<socketNames.size() ? socketNames[c.socket] : "No socket";
     auto& def=kSlots.at(c.slot);
+    slotName=def.label;
+    kitName=kitNames.at(c.slot);
+    slotLocked=locks.at(c.slot);
+    classicFirst=classicImages.at(c.slot*2);
+    classicSecond=classicImages.at(c.slot*2+1);
     first=def.first;
     second=def.second;
     anchor=c.slot==int(Slot::Arms) ? (hero ? "Both shoulders" : "socket_shoulder_l + r") : def.socket;
