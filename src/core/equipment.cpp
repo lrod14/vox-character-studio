@@ -30,7 +30,7 @@ uint8_t binding(Slot slot,Vec3i c) {
 }
 
 Vec3i translate(Vec3i pos,uint8_t bone,Slot slot,const StudioProject& from,const StudioProject& to) {
-    bool right=slot==Slot::Arms && bone==12;
+    bool right=slot==Slot::Arms && (bone==12 || bone==13);
     auto a=anchor(from,slot,right).local_voxel_offset;
     auto b=anchor(to,slot,right).local_voxel_offset;
     return {pos.x+b.x-a.x,pos.y+b.y-a.y,pos.z+b.z-a.z};
@@ -298,7 +298,10 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
             if (!v.material_id) continue;
             require(v.material_id<=32 && seen[v.material_id],"Unknown piece material.");
             auto [x,y,z]=b.brick_coord;
-            auto pos=translate({8*x+i%8,8*y+i/8%8,8*z+i/64},v.bone_id,slot,piece,hero);
+            Vec3i source{8*x+i%8,8*y+i/8%8,8*z+i/64};
+            auto pos=translate(source,v.bone_id,slot,piece,hero);
+            if (slot==Slot::Legs && v.bone_id==1)
+                require((source.x<0)==(pos.x<0),"Belt crosses the paired placement center.");
             require(StudioCore::PieceCell(slot,pos,v.bone_id),"Outside equipment bounds or wrong rigid bone.");
             if (sculpt) require(++stored<=kEquipmentBudget,"Piece exceeds equipment capacity.");
             if (!layer.visible) continue;
@@ -448,7 +451,11 @@ CellVolume StudioCore::PieceVolume(Slot slot,int side) {
 
 bool StudioCore::PieceCell(Slot slot,Vec3i pos,uint8_t bone) {
     if (!PieceVolume(slot).contains(pos)) return false;
-    return bone==binding(slot,pos);
+    // Explicit cell IDs opt in. Generated and imported pieces keep their defaults.
+    auto primary=binding(slot,pos);
+    if (slot==Slot::Arms) return bone==primary || bone==primary+1;
+    if (slot==Slot::Legs) return bone==1 || (bone>=primary-1 && bone<=primary+1);
+    return bone==primary;
 }
 
 StudioProject StudioCore::ImportPieceVox(const StudioProject& hero,Slot slot,const std::string& file,int yawTurns) {
@@ -725,6 +732,7 @@ bool StudioCore::MovePiece(StudioProject& piece,Vec3i delta,int side,bool reset,
         auto destination=[&](Vec3i c,uint8_t bone) {
             auto d=shifts[paired && c.x<0];
             auto dst=translate({c.x+d.x,c.y+d.y,c.z+d.z},bone,slot,piece,next);
+            if (paired) require((c.x<0)==(dst.x<0),"Move crosses the center.");
             require(PieceCell(slot,dst,bone),"Move crosses the center or slot boundary.");
             return dst;
         };

@@ -61,10 +61,11 @@ void inspectGear(detail::Grid& cells,RigIntegrityReport& report,const StudioProj
         bool legacyHair=slot==Slot::Hair && !p.isPiece() &&
             std::ranges::find(p.sockets,"socket_hair",&NamedSocket::socket_id)==p.sockets.end();
         if (bound(def.socket) && socket(legacyHair ? "socket_head" : def.socket,def.bone)) {
-            if (slot==Slot::Legs) mounted.set(16).set(20);
+            if (slot==Slot::Legs) mounted.set(1).set(15).set(16).set(17).set(19).set(20).set(21);
+            else if (slot==Slot::Arms) mounted.set(8).set(9);
             else mounted.set(def.bone);
         }
-        if (slot==Slot::Arms && bound("socket_shoulder_r") && socket("socket_shoulder_r",12)) mounted.set(12);
+        if (slot==Slot::Arms && bound("socket_shoulder_r") && socket("socket_shoulder_r",12)) mounted.set(12).set(13);
     }
     struct Panel {
         size_t size{};
@@ -97,14 +98,15 @@ void inspectGear(detail::Grid& cells,RigIntegrityReport& report,const StudioProj
             }
             // Hand-held props can extend past the wrist without binding the arm.
             // Only a continuous rigid guard across a flex plane is a span.
-            if (bone==8 || bone==12 || bone==16 || bone==20) {
+            if (bone==8 || bone==9 || bone==12 || bone==13 ||
+                bone==15 || bone==16 || bone==17 || bone==19 || bone==20 || bone==21) {
                 for (auto joint:flex) {
                     if (bone!=joint.child && bone!=parents[joint.child]) continue;
                     int plane=RigPivot(joint.child,height).y;
                     if (pos.y!=plane && pos.y!=plane-1) continue;
                     auto other=cells.find({pos.x,pos.y==plane ? plane-1 : plane,pos.z});
                     if (other!=cells.end() && other->second.bone_id==bone) {
-                        if (joint.child==17 || joint.child==21) {
+                        if ((joint.child==17 || joint.child==21) && bone==parents[joint.child]) {
                             ankleLip.emplace_back(pos,other->first);
                             continue;
                         }
