@@ -5,4 +5,4 @@
 - **Keep** — Hero 317 cells at 5.678 mm, Classic 25 mm, rigid joints, layer masks, native dialogs, async jobs, JSON and WOLC v1/v2.
 - **Carry forward** — See prior risk notes at 0641f53 (NOW.md), including refresh misses, material limits, slider ordering and physical input coverage.
 - **Skip for now** — Engine integration, game logic, freeze and merge.
-- **Branch / PR** — t3/studio-ui-milestone-workspace-navigation · draft
+- **Branch / PR** — t3/studio-ui-milestone-workspace-navigation · [draft #29](https://github.com/lrod14/vox-character-studio/pull/29)

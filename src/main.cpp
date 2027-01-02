@@ -160,6 +160,33 @@ class Workstation {
     VoxelMaterialDef original;
     std::optional<VoxelMaterialDef> previewMaterial;
 
+    fs::path preferences;
+    bool preference(const wchar_t* key, bool fallback) const {
+        return preferences.empty() ? fallback :
+            GetPrivateProfileIntW(L"Studio",key,fallback,preferences.c_str())!=0;
+    }
+    void displayDefaults() {
+        controls.bloom=preference(L"Bloom",true);
+        controls.edges=preference(L"Edges",false);
+        controls.ruler=preference(L"Ruler",true);
+    }
+    void changePreference(const std::string& action) {
+        auto toggle=[&](const wchar_t* key,bool& value) {
+            value=!value;
+            std::error_code ec;
+            if (!preferences.empty()) fs::create_directories(preferences.parent_path(),ec);
+            bool saved=!preferences.empty() && !ec &&
+                WritePrivateProfileStringW(L"Studio",key,value ? L"1" : L"0",preferences.c_str());
+            ui.preferenceNotice=saved ? "Saved on this PC" : "Session only / could not save preferences";
+        };
+        if (action=="prefbloom") toggle(L"Bloom",controls.bloom);
+        if (action=="prefedges") toggle(L"Edges",controls.edges);
+        if (action=="prefruler") toggle(L"Ruler",controls.ruler);
+        if (action=="prefhints") toggle(L"Hints",ui.hints);
+        if (action=="prefstats") toggle(L"Telemetry",ui.telemetry);
+        ui.Controls(controls);
+    }
+
     bool inspecting() const { return project.runtimePreview || controls.lod || controls.rigOpen || controls.previewOpen; }
 
     void updateSliders(bool finish) {
@@ -272,13 +299,14 @@ class Workstation {
     void replace(StudioProject next, const std::string& status) {
         history={};
         controls={};
+        displayDefaults();
         brush={SculptTool::AddBrush,1,BrushShape::Cube,false};
         previewMaterial.reset();
         project = std::move(next);
         controls.slot = 0;
         selectLayer(int(project.sculptIndex()));
         controls.socket=0;
-        controls.panel = project.runtimePreview ? 1 : project.grid==GridProfile::Hero ? 3 : core.GetHeadItem(project)==HeadItem::Unsupported ? 1 : 0;
+        controls.panel = project.isPiece() ? 3 : 1;
         selectMaterial(0);
         controls.selection = core.GetHeadItem(project)==HeadItem::Circlet ? 2 : 1;
         upload();
@@ -352,6 +380,7 @@ class Workstation {
         history=std::move(next->history);
         brush=next->brush;
         controls=next->controls;
+        displayDefaults();
         camera=next->camera;
         original=next->original;
         materialIndex=next->material;
@@ -419,6 +448,7 @@ class Workstation {
         project=std::move(author->project);
         history=std::move(author->history);
         controls=author->controls;
+        displayDefaults();
         camera=author->camera;
         brush=author->brush;
         original=author->original;
@@ -692,6 +722,20 @@ class Workstation {
     void dispatch(std::string action,bool captureAcceptRebuild=false) {
         if (ui.creating) return bodyAction(action);
         if (ui.library.open) return libraryAction(action);
+        if (action=="settings") {
+            ui.settings=!ui.settings;
+            ui.preferenceNotice.clear();
+            dragging=panning=movingLight=false;
+            path.reset();
+            hover.reset();
+            if (auto* focused=context->GetFocusElement()) focused->Blur();
+            return ui.Controls(controls);
+        }
+        if (ui.settings) return changePreference(action);
+        if (action=="editview" && !project.runtimePreview) {
+            if (controls.lod) dispatch("lod0");
+            return dispatch("viewport");
+        }
         if (action=="resetlight") {
             state.lightYawDegrees=state.lightLift=0;
             return ui.Status("Preset light restored");
@@ -972,7 +1016,8 @@ class Workstation {
         } else if (action=="sculpt") {
             controls.panel=3;
             controls.spin=false;
-            ui.Status("Click the mannequin to sculpt");
+            if (!author) dispatch("layers");
+            ui.Status("Click or drag on the model to sculpt");
         } else if (action.starts_with("stroke")) {
             controls.strokeMode=action.at(6)-'0';
             ui.Status(controls.strokeMode==2 ? "Fill matching visible faces / 4096 seed-side cells maximum" :
@@ -1014,6 +1059,7 @@ class Workstation {
                 refreshSculpt(label+(undo ? " undone" : " redone"));
             } else ui.Status(undo ? "Nothing to undo" : "Nothing to redo");
         } else if (action == "details" || action == "assembly" || action == "materials") {
+            if (action!="materials" && !author) dispatch("viewport");
             controls.panel = action=="assembly" ? 0 : action=="details" ? 1 : 2;
         } else if (action.starts_with("light")) {
             controls.environment=action.at(5)-'0';
@@ -1463,6 +1509,38 @@ class Workstation {
         logFile<<"Isolated helmet search, slot filter, preview rollback, failed and successful weapon rotation, rename input, undo/redo, reload and Hero restoration passed.\n";
     }
 
+    void checkWorkspaceInput(const std::wstring& option) {
+        auto click=[&](const char* id,const char* expected) {
+            auto* button=context->GetDocument(0)->GetElementById(id);
+            if (!button) throw std::runtime_error(id);
+            context->ProcessMouseMove(int(button->GetAbsoluteLeft()+button->GetClientWidth()/2),
+                                      int(button->GetAbsoluteTop()+button->GetClientHeight()/2),0);
+            context->ProcessMouseButtonDown(0,0);
+            context->ProcessMouseButtonUp(0,0);
+            if (pending!=expected) throw std::runtime_error(std::string("Click failed: ")+id);
+            dispatch(std::exchange(pending,{}));
+            context->Update();
+        };
+        click("sculpt-tab","sculpt");
+        click("paint-tool","tool2");
+        click("mirror-toggle","mirror");
+        if (!controls.layersOpen || !controls.mirror || controls.tool!=2)
+            throw std::runtime_error("Sculpt routing failed");
+        click("preferences","settings");
+        bool previous=ui.telemetry;
+        click("timing","prefstats");
+        if (preference(L"Telemetry",previous)==previous || history.Dirty())
+            throw std::runtime_error("Preference persistence failed");
+        click("timing","prefstats");
+        click("done","settings");
+        if (option.starts_with(L"--ui-settings")) click("preferences","settings");
+        if (option.starts_with(L"--ui-character")) click("character-tab","details");
+        if (option.starts_with(L"--ui-equipment")) click("equipment-tab","assembly");
+        if (option.starts_with(L"--ui-rig")) dispatch("rig");
+        context->ProcessMouseMove(0,0,0);
+        logFile<<"Workspace clicks and isolated preference round trip passed."<<std::endl;
+    }
+
     void checkLayerInput() {
         auto name=context->GetDocument(0)->GetElementById("layername");
         auto key=glfwSetKeyCallback(window,nullptr);
@@ -1581,7 +1659,7 @@ class Workstation {
                 a.finishStroke();
                 a.updateSliders(true);
             }
-            if (a.path || a.ui.creating || a.ui.library.open) return;
+            if (a.ui.settings || a.path || a.ui.creating || a.ui.library.open) return;
             if (action == GLFW_PRESS && !a.context->IsMouseInteracting()) a.updateSliders(true);
             if (action == GLFW_RELEASE) { a.dragging = a.panning = false; return; }
             if (a.context->IsMouseInteracting()) return;
@@ -1641,7 +1719,11 @@ class Workstation {
         });
         glfwSetScrollCallback(window, [](GLFWwindow* w, double, double y) {
             auto& a = app(w);
-            if (a.ui.creating || a.ui.library.open || a.path || a.context->IsMouseInteracting()) return;
+            if (a.context->IsMouseInteracting()) {
+                RmlGLFW::ProcessScrollCallback(a.context,y,0);
+                return;
+            }
+            if (a.ui.settings || a.ui.creating || a.ui.library.open || a.path) return;
             a.hover.reset();
             float size = a.viewport->FramingHeight();
             a.camera.distance_m = std::clamp(a.camera.distance_m*std::pow(.89f,float(y)),12.f*a.project.voxelMeters(),7.f*size);
@@ -1652,6 +1734,17 @@ class Workstation {
         glfwSetKeyCallback(window, [](GLFWwindow* w, int key, int, int action, int mods) {
             auto context=app(w).context;
             auto focus=context->GetFocusElement();
+            if (app(w).ui.settings && key==GLFW_KEY_ESCAPE && action==GLFW_PRESS) {
+                app(w).pending="settings";
+                return;
+            }
+            if (key==GLFW_KEY_TAB || app(w).ui.settings ||
+                (focus && focus->GetTagName()=="button" && key==GLFW_KEY_ENTER)) {
+                if (key==GLFW_KEY_ENTER && focus && focus->GetTagName()=="button") {
+                    if (action==GLFW_PRESS && !focus->HasAttribute("disabled")) focus->Click();
+                } else RmlGLFW::ProcessKeyCallback(context,key,action,mods);
+                return;
+            }
             if (app(w).ui.creating) {
                 if (action==GLFW_PRESS && key==GLFW_KEY_ESCAPE) app(w).pending="basecancel";
                 else if (focus && focus->GetId()=="basename") {
@@ -1710,7 +1803,7 @@ class Workstation {
             }
         });
         glfwSetDropCallback(window, [](GLFWwindow* w, int count, const char** paths) {
-            if (count > 0 && !app(w).ui.creating && !app(w).ui.library.open) app(w).dropped = fs::u8path(paths[0]);
+            if (count > 0 && !app(w).ui.settings && !app(w).ui.creating && !app(w).ui.library.open) app(w).dropped = fs::u8path(paths[0]);
         });
     }
 
@@ -1855,11 +1948,17 @@ public:
         thumbnails=&renderer;
         renderer.library=&ui.library;
         captureMode = !capture.empty();
+        if (!captureMode) preferences=desktop::preferenceFile();
+        else if (input.wstring().starts_with(L"--ui-")) preferences=capture.wstring()+L".ini";
+        ui.hints=preference(L"Hints",true);
+        ui.telemetry=preference(L"Telemetry",false);
         if (input==L"--classic") replace(core.CreateDefaultPlaceholderProject(),"Classic ready");
         else {
-            replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
+            replace(core.CreateHeroProject(),"Hero ready");
             auto option=input.wstring();
-            if (captureMode && option==L"--grid-drops") checkGridDrops();
+            if (option==L"--sculpt") dispatch("sculpt");
+            else if (captureMode && option.starts_with(L"--ui-")) { /* Click after layout. */ }
+            else if (captureMode && option==L"--grid-drops") checkGridDrops();
             else if (captureMode && option.starts_with(L"--pose-")) {
                 auto body=core.CreateHeroProject(option.ends_with(L"broad") ?
                     HeroBase{"Broad",110,120,115} : HeroBase{"Slender",85,75,85});
@@ -2148,16 +2247,17 @@ public:
                 renderer.SetViewport(w,h);
                 float dpi;
                 glfwGetWindowContentScale(window,&dpi,nullptr);
-                dp = std::min({w/1140.f,h/760.f,std::max(dpi,std::min(w/1450.f,h/900.f))});
+                dp = std::min({w/960.f,h/620.f,std::max(dpi,std::min(w/1450.f,h/900.f))});
                 context->SetDensityIndependentPixelRatio(dp);
                 context->SetDimensions({w,h});
             }
             double now = glfwGetTime();
             float dt = float(std::min(.1,now-previous));
             previous = now;
-            if (controls.spin && !ui.creating && !ui.library.open) camera.yaw_deg += dt * 20;
+            if (controls.spin && !ui.settings && !ui.creating && !ui.library.open) camera.yaw_deg += dt * 20;
             state.preview_lod=LodTier(controls.lod);
-            state.environment=ViewportEnvironment(controls.environment);
+            state.matte_background=controls.environment==5;
+            state.environment=state.matte_background ? ViewportEnvironment::StarrySpace : ViewportEnvironment(controls.environment);
             state.show_scale_ruler = controls.ruler;
             state.show_voxel_edges = controls.edges;
             state.bloom = controls.bloom;
@@ -2196,7 +2296,7 @@ public:
                 dispatch("guide");
             }
             std::optional<CellHit> hit;
-            if (!ui.creating && !ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !movingLight && !context->IsMouseInteracting() &&
+            if (!ui.settings && !ui.creating && !ui.library.open && !inspecting() && controls.panel==3 && !dragging && !panning && !movingLight && !context->IsMouseInteracting() &&
                 glfwGetWindowAttrib(window,GLFW_HOVERED)) hit=pick();
             if (input==L"--craft2-limits" && !capture.empty()) {
                 hit=viewport->PickCell(.5f,.5f);
@@ -2222,8 +2322,9 @@ public:
             ui.Workspace(camera.orthographic,showVolume,brushHint);
             viewport->RenderFrame(dt);
             ui.PositionRuler(viewport->Measure(),dp,height);
-            ui.History(history);
+            ui.History(history,parked && parked->history.Dirty(),author && author->history.Dirty());
             context->Update();
+            if (captureMode && !warmed && !frames && input.wstring().starts_with(L"--ui-")) checkWorkspaceInput(input.wstring());
             if (captureMode && !warmed && !frames && input==L"--layers-input") checkLayerInput();
             if (captureMode && !warmed && !frames && input==L"--craft2-material-input") checkMaterialInput();
             renderer.BeginFrame();
@@ -2280,6 +2381,7 @@ void launch(const fs::path& root, const fs::path& capture, const fs::path& input
     glfwGetMonitorWorkarea(glfwGetPrimaryMonitor(),&x,&y,&w,&h);
     int width = capture.empty() ? std::min(1600,w-64) : 1440;
     int height = capture.empty() ? std::min(1000,h-100) : 900;
+    if (!capture.empty() && input.wstring().starts_with(L"--ui-") && input.wstring().ends_with(L"-small")) { width=960; height=620; }
     auto* window = glfwCreateWindow(width,height,"Voxel Character Studio - v0.8",nullptr,nullptr);
     if (!window) throw std::runtime_error("OpenGL 4.6 Core is required.");
     glfwSetWindowSizeLimits(window,960,620,GLFW_DONT_CARE,GLFW_DONT_CARE);

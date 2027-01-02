@@ -32,9 +32,9 @@ b, .brand, .heading, .name { font-weight: bold; }
 .header, .panel, .dock { position: absolute; pointer-events: auto; }
 .header {
     left: 0; right: 0; top: 0;
-    height: 66dp;
+    height: 56dp;
     padding: 0 26dp;
-    background-color: #0a101df5;
+    background-color: #14171cf5;
     border-bottom: 1dp #8ab5ed33;
 }
 .logo { position: relative; width: 32dp; height: 36dp; margin-right: 12dp; }
@@ -60,20 +60,20 @@ button {
 button:hover { background-color: #283448; color: #ffffff; }
 button:active { background-color: #345175; }
 i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; font-weight: normal; }
-.primary { background-color: #71d5ff; color: #071a30; padding: 0 17dp; }
+.primary { background-color: #9cebdc; color: #071a30; padding: 0 17dp; }
 .primary i { color: #071a30; }
 .primary:hover { color: #06182d; background-color: #a6e8ff; }
 .primary:active { background-color: #46b4ff; }
 .panel, .dock {
     border: 1dp #91b3e340;
-    background-color: #101827ed;
+    background-color: #191d23f5;
     border-radius: 14dp;
     box-shadow: 0 8dp 24dp #02061444;
 }
-.panel { top: 102dp; width: 216dp; padding: 0 20dp 21dp; }
-.asset { left: 26dp; }
+.panel { top: 82dp; width: 224dp; padding: 0 20dp 21dp; }
+.asset { left: 18dp; }
 .worn { color: #75d9ff; margin-left: 12dp; }
-.view { right: 26dp; }
+.view { right: 18dp; }
 .heading {
     border-bottom: 1dp #7a96bd3d;
     margin: 0 -20dp 18dp;
@@ -94,12 +94,12 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .fill { background-color: #64d1ff; height: 100%; border-radius: 3dp; }
 .palette { margin-top: 8dp; }
 .chip { width: 24dp; height: 24dp; border-radius: 6dp; margin-right: 6dp; border: 1dp #ffffff35; }
-.segments { background-color: #080f1b; border-radius: 8dp; padding: 4dp; margin: 9dp 0 10dp; }
+.segments { background-color: #101318; border-radius: 8dp; padding: 4dp; margin: 9dp 0 10dp; }
 .segments button { padding: 0 11dp; height: 30dp; flex-grow: 1; font-size: 13dp; font-weight: normal; color: #b6c3d8; }
-.segments .chosen { background-color: #244766; color: #9ee4ff; }
+.segments .chosen { background-color: #284c55; color: #a1f1e5; }
 .lod button { padding: 0 5dp; }
 .view .rule { margin: 11dp 0; }
-.view .muted b { color: #9ee4ff; }
+.view .muted b { color: #a1f1e5; }
 .switch { width: 100%; padding: 0; height: 36dp; font-weight: normal; }
 .switch i { color: #97abc7; }
 .switch .track { width: 33dp; height: 18dp; border-radius: 10dp; margin: 0; }
@@ -116,7 +116,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .measurement b { font-size: 18dp; }
 .measurement div { color: #b4c9e2; font-size: 13dp; margin-top: 3dp; }
 .dock {
-    bottom: 38dp; width: 536dp; height: 48dp; left: 50%; margin-left: -268dp;
+    bottom: 38dp; width: 488dp; height: 46dp; left: 50%; margin-left: -244dp;
     justify-content: center; font-size: 13dp; color: #c2cee0; border-radius: 24dp;
 }
 .hint { position: absolute; left: 50%; margin-left: -252dp; width: 504dp; text-align: center;
@@ -135,7 +135,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .slot, .set { width: 100%; box-sizing: border-box; padding: 0 9dp; }
 .slot { height: 37dp; font-weight: normal; color: #abbcd3; }
 .slot b { color: #e1ebfd; font-size: 13dp; }
-.slot.chosen { background-color: #204363; color: #87dfff; }
+.slot.chosen { background-color: #284c55; color: #87dfff; }
 .set { border: 1dp #587699; margin-top: 14dp; color: #97e0ff; }
 .asset .segments button { padding: 0 6dp; }
 
@@ -167,7 +167,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .env4 { decorator: linear-gradient(135deg, #62ffc9, #9546e8, #360950); }
 
 .layerrow { height: 39dp; border-radius: 7dp; }
-.layerrow.chosen { background-color: #204363; }
+.layerrow.chosen { background-color: #284c55; }
 .layername { flex: 1; justify-content: flex-start; padding: 0 3dp; overflow: hidden; font-size: 13dp; font-weight: normal; }
 .layername span { overflow: hidden; text-overflow: ellipsis; }
 .mini { width: 30dp; height: 32dp; padding: 0; }
@@ -179,7 +179,7 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 
 .history { width: 88dp; padding: 0 3dp; font-size: 13dp; }
 .history i { margin-right: 6dp; color: #87dfff; }
-.history.empty, .history.empty i { color: #8294ad; }
+.history.empty, .history.empty i { color: #8294ad; pointer-events: none; tab-index: none; }
 
 .rigstate { color: #6ce2bb; }
 .rigstate.alert, .pair b.alert { color: #ffb07a; }
@@ -203,11 +203,11 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .swatchlist button { width: 100%; height: 28dp; padding: 0; justify-content: flex-start; }
 .naming { margin: 7dp 0; }
 .naming input { width: 130dp; padding: 4dp; background-color: #0a1220; border: 1dp #455c77; border-radius: 4dp; cursor: text; }
-.naming input:focus { border-color: #71d5ff; }
-.naming button { padding: 0 8dp; color: #71d5ff; }
+.naming input:focus { border-color: #9cebdc; }
+.naming button { padding: 0 8dp; color: #9cebdc; }
 .presets { margin-top: 10dp; }
 
-.swatchlist .chosen { background-color: #244766; color: #9ee4ff; }
+.swatchlist .chosen { background-color: #284c55; color: #a1f1e5; }
 .finishes .segments { margin: 4dp 0; }
 .finishes .set { margin-top: 5dp; }
 .finishes .sliderlabel { height: 18dp; }
@@ -217,4 +217,60 @@ i { font-family: Symbols; font-size: 16dp; margin-right: 10dp; color: #c7d4ea; f
 .stacktools .layerrow { height: 32dp; }
 .stacktools .rule { margin: 4dp 0; }
 .stacktools .set { margin-top: 5dp; }
-.stacklink { height: 26dp; color: #9ee4ff; background-color: #204363; }
+.stacklink { height: 26dp; color: #a1f1e5; background-color: #284c55; }
+
+/* Floating workspace surfaces */
+.desktop .panel { max-height: 74%; overflow-y: auto; overflow-x: hidden; }
+.browser .panel { max-height: 85%; overflow-y: auto; }
+.browser { background-color: #10121655; }
+.header .brand { font-size: 17dp; }
+.header .unsaved { margin-left: 10dp; font-size: 12dp; color: #ffcb85; }
+.header .settingslink { margin-left: 10dp; }
+.header .history { width: 72dp; }
+.header button.empty { background-color: transparent; cursor: default; }
+button { tab-index: auto; }
+button:focus { box-shadow: inset 0 0 0 2dp #a0f2e3; }
+button:hover { background-color: #353f49; }
+button:active { background-color: #3d5861; }
+.camera { position: absolute; left: 50%; margin-left: -157dp; width: 314dp; top: 66dp;
+    pointer-events: auto; justify-content: center; padding: 4dp 0; border-radius: 22dp;
+    border: 1dp #ffffff30; background-color: #191d23ea; }
+.camera button { height: 30dp; padding: 0 11dp; border-radius: 16dp; font-size: 13dp; }
+.camera .vr { margin: 0 6dp; }
+.camera i { margin-right: 6dp; }
+.camera .chosen, .dock .chosen, .dock .chosen i { background-color: #afeadd; color: #122529; }
+.dock button { height: 34dp; padding: 0 10dp; }
+.dock button i { color: #a9bfd0; }
+.env5 { decorator: linear-gradient(135deg, #eeeeee, #58616d); }
+.quick { margin-top: 8dp; }
+.quick button { width: 36dp; height: 36dp; padding: 0; }
+.quick .chip { margin: 0; }
+.quick .chosen { background-color: #b1ede1; }
+.preferences { background-color: #0b0d11ca; }
+.preferences .sheet { width: 420dp; left: 50%; margin-left: -231dp; top: 8%; padding: 0 20dp 18dp; background-color: #1c2128; }
+.preferences .switch { height: 40dp; }
+.preferences .heading button { color: #a1f1e5; }
+@media (max-width: 1100dp) {
+    .desktop .panel { width: 216dp; padding-left: 12dp; padding-right: 12dp; top: 68dp; }
+    .asset { left: 10dp; }
+    .view { right: 10dp; }
+    .header { padding: 0 10dp; }
+    .header button { font-size: 13dp; padding: 0 6dp; }
+    .header .brand { display: none; }
+    .dock { width: 442dp; margin-left: -221dp; }
+    .dock button { padding: 0 6dp; }
+
+
+    .measurement { display: none; }
+}
+
+scrollbarvertical { width: 7dp; margin: 6dp 3dp; }
+scrollbarvertical slidertrack { background-color: #101318; border-radius: 4dp; }
+scrollbarvertical sliderbar { width: 7dp; min-height: 24dp; background-color: #677781; border-radius: 4dp; }
+scrollbarvertical sliderbar:hover { background-color: #9cebdc; }
+
+@media (max-height: 795dp) {
+    .header { height: 46dp; }
+    .camera { top: 49dp; padding: 2dp 0; }
+    .camera button { height: 26dp; }
+}

@@ -37,6 +37,14 @@ void error(GLFWwindow* window, const std::string& message) {
                 L"Voxel Character Studio",MB_OK | MB_ICONERROR);
 }
 
+fs::path preferenceFile() {
+    PWSTR folder=nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&folder))) return {};
+    auto path=fs::path(folder)/L"Voxel Character Studio"/L"preferences.ini";
+    CoTaskMemFree(folder);
+    return path;
+}
+
 fs::path equipmentFolder() {
     PWSTR documents=nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_Documents,0,nullptr,&documents))) return {};

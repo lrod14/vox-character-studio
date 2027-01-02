@@ -22,7 +22,7 @@ struct ViewControls {
     int lod = 0, pose=0;
     int focus = 0;
     int slot = 0, selection = 1;
-    int panel = 0, environment = 0;
+    int panel = 0, environment = 5;
 };
 
 class StudioUI {
@@ -31,7 +31,8 @@ public:
                     std::function<void(std::string)> dispatch);
     void Project(const StudioProject& project, std::string status);
     EquipmentLibrary library;
-    bool creating=false;
+    bool creating=false, settings=false, hints=true, telemetry=false;
+    std::string preferenceNotice;
     HeroBase base;
     int baseCells=0;
     std::string baseNotice;
@@ -51,7 +52,7 @@ public:
     void PositionRuler(Ruler r, float dp, int height);
     void Rig(const RigIntegrityReport*);
     void ShowFit(std::string text) { poseFit=std::move(text); model.DirtyVariable("posefit"); }
-    void History(const CommandHistory&);
+    void History(const CommandHistory&, bool parked, bool parent);
     void FrameStats(double fps, bool hidden);
 
 private:
@@ -67,6 +68,7 @@ private:
     std::string layerStat, socketName;
     int page{}, pages{};
     ViewControls controls;
+    bool dirty=false, parkedDirty=false, parentDirty=false, readOnly=false;
     bool hero=false,craft=false,runtime=false;
     int gearCount=0,clearance=0,fitWidth=0;
     std::string moveX,moveY,moveZ;

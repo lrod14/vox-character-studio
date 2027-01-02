@@ -119,6 +119,14 @@ void StudioUI::Initialize(Rml::Context& context, const std::string& file,
     data.Bind("mirror",&controls.mirror);
     data.Bind("strokemode",&controls.strokeMode);
     data.Bind("tool",&controls.tool);
+    data.Bind("settings",&settings);
+    data.Bind("hints",&hints);
+    data.Bind("telemetry",&telemetry);
+    data.Bind("prefnotice",&preferenceNotice);
+    data.Bind("dirty",&dirty);
+    data.Bind("parkeddirty",&parkedDirty);
+    data.Bind("parentdirty",&parentDirty);
+    data.Bind("readonly",&readOnly);
     data.Bind("panel",&controls.panel);
     data.Bind("environment",&controls.environment);
     data.Bind("materialname",&materialName);
@@ -193,7 +201,7 @@ void StudioUI::Project(const StudioProject& p, std::string message) {
         worn.push_back(hero && v==1 ? "Equipped" : v==1 ? def.first : v==2 ? def.second : v==3 ? "Unavailable" : "Empty");
     }
     Controls(controls);
-    source = runtime ? "Hero WOLC v2 / Read only" : hero ? "Hero Grid · Native authoring" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
+    source = runtime ? (hero ? "Hero WOLC v2" : "Classic WOLC v1") : hero ? "Hero Grid · Native authoring" : p.base_source == BaseAssetSource::ImportedVox ? "MagicaVoxel import" :
              p.base_source==BaseAssetSource::LoadedProject ? "Compiled runtime base" : "Procedural base";
     auto size = p.bodyCells();
     count = std::to_string(size);
@@ -267,7 +275,12 @@ bool StudioUI::ApplySliders(VoxelMaterialDef& m) {
 }
 
 void StudioUI::Controls(const ViewControls& c) {
+    bool nextReadOnly=runtime || c.lod || c.rigOpen || c.previewOpen;
+    if (controls.panel!=c.panel || readOnly!=nextReadOnly) doc->GetElementById("tools")->SetScrollTop(0);
+    if (controls.layersOpen!=c.layersOpen || controls.rigOpen!=c.rigOpen || readOnly!=nextReadOnly)
+        doc->GetElementById("inspector")->SetScrollTop(0);
     controls = c;
+    readOnly=nextReadOnly;
     brushWidth=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*c.brushSize) : std::format("{} cm",kBaseVoxelSizeCm*c.brushSize);
     spacing=hero ? std::format("{:.3f} mm",1000*kHeroVoxelMeters*(1<<c.lod)) : std::format("{} cm",kBaseVoxelSizeCm*(1<<c.lod));
     page=1+std::max(0,int(layers.size())-1-c.layer)/6;
@@ -305,7 +318,15 @@ void StudioUI::Rig(const RigIntegrityReport* r) {
     model.DirtyAllVariables();
 }
 
-void StudioUI::History(const CommandHistory& history) {
+void StudioUI::History(const CommandHistory& history, bool parked, bool parent) {
+    if (dirty!=history.Dirty() || parkedDirty!=parked || parentDirty!=parent) {
+        dirty=history.Dirty();
+        parkedDirty=parked;
+        parentDirty=parent;
+        model.DirtyVariable("dirty");
+        model.DirtyVariable("parkeddirty");
+        model.DirtyVariable("parentdirty");
+    }
     if (undoCount==int(history.UndoCount()) && redoCount==int(history.RedoCount())) return;
     undoCount=int(history.UndoCount());
     redoCount=int(history.RedoCount());

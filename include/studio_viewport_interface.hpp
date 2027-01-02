@@ -14,6 +14,7 @@ struct StudioViewportState {
     bool animation_playing = false;
     bool show_voxel_edges = false;
     bool bloom = true;
+    bool matte_background = false;
     bool show_scale_ruler = true;
     bool show_rig_joints = false;
     bool show_bones=false, show_bounds=false;
