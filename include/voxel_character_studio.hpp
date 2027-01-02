@@ -290,6 +290,7 @@ struct PoseFit {
 };
 PoseFit InspectHeroFit(const StudioProject&,ViewportPose);
 void AddInspectionCaps(LodPreview&);
+void AddInspectionCaps(LodPreview&,const StudioProject&,LodTier);
 
 // Command Pattern Interface for uniform Undo/Redo across all studio tools
 class IStudioCommand {

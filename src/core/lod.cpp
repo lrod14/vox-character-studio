@@ -28,12 +28,14 @@ void reduce(detail::Grid& cells,int shift,const std::array<int,256>& priority,bo
 }
 } // namespace
 
-LodPreview detail::buildLod(const StudioProject& p, LodTier tier,bool legacyDirect,std::set<Vec3i>* equipment) {
+LodPreview detail::buildLod(const StudioProject& p, LodTier tier,bool legacyDirect,std::set<Vec3i>* equipment,
+                            bool bodyOnly) {
     detail::require(tier<LodTier::Count,"Invalid preview LOD.");
     const int shift=int(tier);
     LodPreview result{p.voxelMeters()*(1<<shift),p.height_voxels*p.voxelMeters(),{}};
     auto& cells=result.cells;
     for (const auto& layer:p.layers) if (layer.visible) {
+        if (bodyOnly && layer.kind==VoxelLayerKind::ModularOutfit) continue;
         for (auto pos:layer.cuts) {
             cells.erase(pos);
             if (equipment) equipment->erase(pos);

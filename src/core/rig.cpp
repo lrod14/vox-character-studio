@@ -1,6 +1,7 @@
 #include "model.hpp"
 #include <algorithm>
 #include <bitset>
+#include <climits>
 #include <cmath>
 
 namespace wol::studio {
@@ -151,33 +152,63 @@ Vec3i RigPivot(uint8_t bone,int height) {
     return {scale(x),scale(y),scale(z)};
 }
 
-// Fill flexion gaps inside the preview only. Existing shell, paint and gear
-// win every overlap. Use the nearest real child cell for the cap finish.
-void AddInspectionCaps(LodPreview& preview) {
-    struct Cap { uint8_t child; int radius; };
+// Sample a short section below each hinge. The resting limb can be offset
+// from the rig pivot, especially at the elbow. Leave its outer shell exposed.
+static void fitCaps(LodPreview& preview,const LodPreview& body) {
+    struct Cap { uint8_t child; int reach; };
     constexpr Cap caps[]={{8,13},{9,10},{12,13},{13,10},{15,14},{16,12},{17,9},{19,14},{20,12},{21,9}};
     int step=int(std::round(preview.meters_per_voxel/kHeroVoxelMeters));
     if (step<1 || step>8) return;
-    for (auto [child,radius]:caps) {
+    for (auto [child,reach]:caps) {
         auto pivot=RigPivot(child,kHeroHeight);
-        auto distance=[&](Vec3i p) {
-            float x=(p.x+.5f)*step-pivot.x,y=(p.y+.5f)*step-pivot.y,z=(p.z+.5f)*step-pivot.z;
-            return x*x+y*y+z*z;
-        };
+        int left=INT_MAX,right=INT_MIN,back=INT_MAX,front=INT_MIN,top=INT_MIN;
+        std::array<int,256> votes{};
         PackedVoxel sample{};
-        float nearest=float(4*radius*radius);
-        for (auto& [p,v]:preview.cells) if (v.bone_id==child && distance(p)<nearest) {
-            nearest=distance(p);
-            sample=v;
+        int best=0;
+        for (auto& [p,v]:body.cells) {
+            if (v.bone_id!=child) continue;
+            float depth=pivot.y-(p.y+.5f)*step;
+            if (depth<0 || depth>reach+step ||
+                std::abs((p.x+.5f)*step-pivot.x)>2*reach ||
+                std::abs((p.z+.5f)*step-pivot.z)>2*reach) continue;
+            left=std::min(left,p.x);
+            right=std::max(right,p.x);
+            back=std::min(back,p.z);
+            front=std::max(front,p.z);
+            top=std::max(top,p.y);
+            if (++votes[v.material_id]>best) {
+                best=votes[v.material_id];
+                sample=v;
+            }
         }
-        if (!sample.material_id) continue;
-        auto cell=[step](int n){ return int(std::floor(float(n)/step)); };
-        int r=radius/step+1;
-        for (int x=-r;x<=r;++x) for (int y=-r;y<=r;++y) for (int z=-r;z<=r;++z) {
-            Vec3i p{cell(pivot.x)+x,cell(pivot.y)+y,cell(pivot.z)+z};
-            if (distance(p)<=radius*radius) preview.cells.try_emplace(p,sample);
+        if (!best || left==right || back==front) continue;
+        float cx=(left+right+1)*.5f,cy=float(pivot.y)/step,cz=(back+front+1)*.5f;
+        float limit=float(reach)/step;
+        float rx=std::min(limit,.4f*(right-left+1)),rz=std::min(limit,.4f*(front-back+1));
+        float ry=std::min(rx,rz);
+        // The shoulder and hip pivots sit above the limb on some builds.
+        // Seat these plugs inside the socket instead of crowning the limb.
+        if (child==8 || child==12 || child==15 || child==19) {
+            cy=top+1-ry;
+            rz=std::min(rz,ry);
         }
+        for (int x=left;x<=right;++x) for (int z=back;z<=front;++z)
+            for (int y=int(cy-ry);y<=cy+ry;++y) {
+                float dx=(x+.5f-cx)/rx,dy=(y+.5f-cy)/ry,dz=(z+.5f-cz)/rz;
+                if (dx*dx+dy*dy+dz*dz<=1) preview.cells.try_emplace(Vec3i{x,y,z},sample);
+            }
     }
+}
+
+void AddInspectionCaps(LodPreview& preview) {
+    fitCaps(preview,preview);
+}
+
+void AddInspectionCaps(LodPreview& preview,const StudioProject& p,LodTier tier) {
+    // Gear shares limb bindings. Exclude it from both sizing and finish votes,
+    // including on reloaded Hero packages, but never overwrite it in the view.
+    if (p.equipmentCells()) fitCaps(preview,detail::buildLod(p,tier,false,nullptr,true));
+    else AddInspectionCaps(preview);
 }
 
 HeroPose InspectHeroPose(const LodPreview& preview,ViewportPose stance) {

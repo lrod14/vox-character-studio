@@ -362,6 +362,39 @@ void bodyFitTests(StudioCore& core) {
     check(!probe("Hero shin gap"),"Free space between the mannequin legs");
 }
 
+void capSectionTests() {
+    StudioProject hero;
+    hero.grid=GridProfile::Hero;
+    hero.height_voxels=kHeroHeight;
+    hero.layers.resize(2);
+    auto& body=hero.layers.front();
+    body.kind=VoxelLayerKind::CustomSculpt;
+    auto& gear=hero.layers.back();
+    gear.kind=VoxelLayerKind::ModularOutfit;
+    // Thin, off-center upper arm below a steel plate at the shoulder pivot.
+    SparseBrick8x8x8 arm{{4,29,0}},plate{{5,30,0}};
+    for (int x=2;x<8;++x) for (int z=0;z<6;++z) {
+        if (x==2 || x==7 || z==0 || z==5) {
+            arm.voxels[x+8*3+64*z]={1,128,8};
+            ++arm.occupied_count;
+        }
+        plate.voxels[x+64*z]={2,128,8};
+        ++plate.occupied_count;
+    }
+    body.bricks={arm};
+    gear.bricks={plate};
+    auto original=BuildLodPreview(hero,LodTier(0));
+    auto view=original;
+    AddInspectionCaps(view,hero,LodTier(0));
+    check(view.cells.size()>original.cells.size(),"Shoulder section filled");
+    for (auto& [pos,v]:view.cells) {
+        if (original.cells.contains(pos)) check(original.cells.at(pos)==v,"Cap preserves armor and body");
+        else check(v.bone_id==8 && v.material_id==1 && pos.y<=235 && pos.x>=34 && pos.x<=39 &&
+                   pos.z>=0 && pos.z<=5,"Cap stays inside underlying arm and uses its finish");
+    }
+    check(BuildLodPreview(hero,LodTier(0)).cells==original.cells,"Caps leave source unchanged");
+}
+
 void rigidEquipmentTests(StudioCore& core,const fs::path& temp) {
     auto hero=core.CreateHeroProject();
     auto draft=(temp/"rigid-draft.json").string();
@@ -776,6 +809,7 @@ void poseFitLimitTest() {
 }
 
 int main() try {
+    capSectionTests();
     poseFitTests();
     poseFitLimitTest();
     StudioCore core;

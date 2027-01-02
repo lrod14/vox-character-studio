@@ -366,7 +366,7 @@ public:
         boneBounds={};
         posed=p.grid==GridProfile::Hero && !piece && (stance==ViewportPose::Walk || stance==ViewportPose::Combat);
         state.pose=stance;
-        if (posed) AddInspectionCaps(preview);
+        if (posed) AddInspectionCaps(preview,p,tier);
         // Walk and Combat share the same capped geometry. Cache both sets
         // of grounded transforms and markers until the next voxel upload.
         auto prepare=[&](PoseDisplay& out,const HeroPose& pose) {
