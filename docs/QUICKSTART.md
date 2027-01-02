@@ -106,7 +106,20 @@ to inspect elbow and knee seams and gear placement. These static stances
 ground the supporting foot. Each cell follows one bone. Stepped caps fill
 joint interiors for display. Bounds and cell locations use Neutral. Returning
 to Viewport restores the authored rest pose. Rig warnings describe the original
-LOD 0 layers. Inspect posed clipping visually. Studio does not test collisions.
+LOD 0 layers.
+
+**Gear vs body** checks visible equipment at native LOD 0 in the background,
+even while viewing a coarser level. **Blocked at rest** counts gear cells on
+the body or inside sealed spaces. **New shell clips** counts other gear cells
+that overlap the posed body shell, once per cell. Face contact is allowed.
+The check is advisory and never changes equip, save or export decisions.
+It excludes preview caps, gear against gear, motion between stances and gear
+that moves entirely behind the shell without touching it. A zero count still
+needs visual inspection. **Check incomplete** means the check failed or hit
+its eight-million candidate limit. WOLC checks use only the composed cells.
+
+Hidden running build captures show [Slender in Neutral](pose-fit-neutral-slender.png)
+with zero clips and [Broad in Combat](pose-fit-combat-broad.png) with 428 new clips.
 
 Hidden running OpenGL captures show Slender in [Neutral](pose-neutral-slender.png)
 and [Walk](pose-walk-slender.png), then [Walk after WOLC reload at LOD 3](pose-walk-runtime-coarse-slender.png).

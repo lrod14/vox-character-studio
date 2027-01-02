@@ -640,7 +640,76 @@ void materialTests(StudioCore& core,const fs::path& temp) {
           classicHistory.CleanMaterials(classic)==1 && classic.material_lut.size()==3,"Classic reserved IDs");
 }
 
+void poseFitTests() {
+    StudioProject hero;
+    hero.grid=GridProfile::Hero;
+    hero.height_voxels=317;
+    hero.layers.resize(2);
+    auto& gear=hero.layers.back();
+    gear.kind=VoxelLayerKind::ModularOutfit;
+    auto add=[](VoxelLayer& layer,Vec3i p,uint8_t bone) {
+        auto& b=layer.bricks.emplace_back();
+        b.brick_coord={p.x>>3,p.y>>3,p.z>>3};
+        b.voxels[(p.x&7)+8*(p.y&7)+64*(p.z&7)]={1,128,bone};
+        b.occupied_count=1;
+    };
+    // Walk turns the arm 22 degrees about Y=240, Z=0. The center
+    // reaches (221.73,-6.84) and crosses two static shell cells.
+    add(gear,{40,220,0},8);
+    add(hero.layers.front(),{40,221,-7},0);
+    add(hero.layers.front(),{40,222,-7},0);
+    add(hero.layers.front(),{40,219,0},8); // face contact stays clean
+    auto walk=InspectHeroFit(hero,ViewportPose::Walk);
+    check(walk.complete && walk.gear==1 && walk.newClips==1 && !walk.restBlocked,"One Walk clip per gear cell");
+    check(!InspectHeroFit(hero,ViewportPose::Combat).newClips,"Clean Combat pose");
+    check(!InspectHeroFit(hero,ViewportPose::TPose).newClips,"Clean Neutral pose");
+    add(hero.layers.front(),{40,220,0},0);
+    walk=InspectHeroFit(hero,ViewportPose::Walk);
+    check(walk.restBlocked==1 && !walk.newClips,"Existing fit failure excluded");
+    gear.visible=false;
+    check(!InspectHeroFit(hero,ViewportPose::Walk).gear,"Hidden gear ignored");
+    gear.visible=true;
+    hero.layers.emplace_back().cuts.insert({40,220,0});
+    check(!InspectHeroFit(hero,ViewportPose::Walk).gear,"Cut gear ignored");
+    std::cout<<"Pose fit passed: Walk 1 new, Combat 0, Neutral 0, existing 1 excluded.\n";
+}
+
+void poseFitLimitTest() {
+    // In Combat, stack eleven rigid segments into one two-cell bin per X.
+    // Gear in the neighboring bins is far enough away to avoid early hits.
+    // 44 body x 142 gear x 1600 slices exceeds the real 8M comparison cap.
+    StudioProject hero;
+    hero.grid=GridProfile::Hero;
+    hero.height_voxels=317;
+    hero.layers.resize(2);
+    hero.layers[1].kind=VoxelLayerKind::ModularOutfit;
+    auto pose=InspectHeroPose({kHeroVoxelMeters,1,{}},ViewportPose::Combat);
+    std::map<Vec3i,SparseBrick8x8x8> bricks[2];
+    for (int bone:{0,3,5,8,9,12,13,15,16,19,20}) {
+        auto t=pose[bone];
+        float y=2001-t.translation.y,z=1001-t.translation.z;
+        int cy=int(t.cosine*y+t.sine*z),cz=int(t.cosine*z-t.sine*y);
+        for (int j=cy-5;j<=cy+5;++j) for (int k=cz-5;k<=cz+5;++k) {
+            auto q=t.Apply({0,j+.5f,k+.5f});
+            float r=std::max(std::abs(q.y-2001),std::abs(q.z-1001));
+            if (r>=3 || (r>=1 && r<2.43f)) continue;
+            for (int x=0;x<200;++x) {
+                Vec3i c{x,j>>3,k>>3};
+                auto& b=bricks[r>=1][c];
+                b.brick_coord=c;
+                for (int i=0;i<8;++i) b.voxels[i+8*(j&7)+64*(k&7)]={1,128,uint8_t(bone)};
+                b.occupied_count+=8;
+            }
+        }
+    }
+    for (int i:{0,1}) for (auto& [c,b]:bricks[i]) hero.layers[i].bricks.push_back(b);
+    auto fit=InspectHeroFit(hero,ViewportPose::Combat);
+    check(!fit.complete && !fit.newClips && !fit.restBlocked,"Exhausted pose check cannot certify zero hits");
+}
+
 int main() try {
+    poseFitTests();
+    poseFitLimitTest();
     StudioCore core;
     auto p = core.CreateDefaultPlaceholderProject();
     auto cells = unpack(p);

@@ -50,6 +50,7 @@ public:
     void Controls(const ViewControls& controls);
     void PositionRuler(Ruler r, float dp, int height);
     void Rig(const RigIntegrityReport*);
+    void ShowFit(std::string text) { poseFit=std::move(text); model.DirtyVariable("posefit"); }
     void History(const CommandHistory&);
     void FrameStats(double fps, bool hidden);
 
@@ -74,6 +75,7 @@ private:
     int joints{}, bridges{}, orphans{}, visibleCells{};
     bool rigBusy=true, rigWarning=false, floating=false;
     std::string bridgeZone, rigStatus="Checking rig";
+    std::string poseFit;
     int undoCount{}, redoCount{};
     int sockets{}, materials{}, equipped{};
     bool ortho=false,volume=false;
