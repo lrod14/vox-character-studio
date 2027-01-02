@@ -5,4 +5,5 @@
 - **Keep** — Hero 317 cells at 5.678 mm, Classic unchanged, 24 rigid joints and sockets. Preserve [Preview 7 notes and prior misses](https://github.com/lrod14/vox-character-studio/blob/40deabf/NOW.md).
 - **Skip for now** — New Hero wiring, renderer changes, Rowan changes and milestone freeze.
 - **Branch / PR** — t3/preview-8-sculpt-the-reference-human · [draft #34](https://github.com/lrod14/vox-character-studio/pull/34)
-- **Iron Guard** — Keep Alden unarmored. Fit the modular armor variant separately against the final body.
+- **Outfit** — A thin fitted white T-shirt and gray cargo pants supersede further Iron Guard refinement. Preserve the prior assets, history and structural Alden’s identity.
+- **Joint coverage** — Close exposed gaps between rigid segments in every pose on both bare and clothed Alden. Verify in the normal viewport and the user’s rig debug view.
