@@ -97,8 +97,8 @@ void main() {
         vec3 reflectance=mix(vec3(.08),base,metal);
         vec3 reflection=mix(edgeLight[environment],direct[environment],.5+.5*reflect(-view,n).y);
         if (studio) {
-            vec3 soft=vec3(.43,.445,.47)*(1.+.24*n.y);
-            vec3 portrait=vec3(.82,.76,.69)*nl*sun;
+            vec3 soft=vec3(.53,.54,.56)*(1.+.24*n.y);
+            vec3 portrait=vec3(.68,.63,.57)*nl*sun;
             float edgeFacing=max(dot(n,normalize(vec3(-.8,.48,-.55))),0.);
             vec3 bounce=vec3(.18,.20,.23)*edgeFacing*(.32+fresnel);
             vec3 light=soft+portrait+bounce;
@@ -107,7 +107,7 @@ void main() {
             c=base*(1.+jitter)*light*(1.-.42*metal);
             c+=base*metal*mix(.26,.65,box)*(1.-.4*rough);
             c+=reflectance*spec*sun*vec3(.95,.91,.85);
-            c=(c+.025*fresnel*edgeFacing)*mix(.18,1.,ao)+base*.55*m.properties.z;
+            c=(c+.025*fresnel*edgeFacing)*mix(.45,1.,ao)+base*.55*m.properties.z;
             // Roll off all channels together to preserve saturated material hues.
             float peak=max(max(c.r,c.g),c.b);
             float over=max(peak-.79,0.);
