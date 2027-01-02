@@ -208,6 +208,16 @@ void heroBaseTests(StudioCore& core,const fs::path& temp) {
             }
             check(stored.meters_per_voxel==.005678f*(1<<i) &&
                   stored.cells==BuildLodPreview(body,LodTier(i)).cells,"Hero runtime level");
+            auto articulated=BuildArticulatedLod(runtime,LodTier(i));
+            check(articulated.shell.cells==stored.cells &&
+                  articulated.joints==BuildArticulatedLod(reopened,LodTier(i)).joints,
+                  "Identical runtime and editable rigid joint layers");
+            for (auto& [pos,v]:articulated.joints) {
+                auto it=stored.cells.find(pos);
+                check(v.material_id && v.bone_id<24 &&
+                      (it==stored.cells.end() || it->second.bone_id!=v.bone_id),
+                      "A joint may interlock with another binding only");
+            }
         }
         check(!core.ExportPair(body,package.string()) && !core.SaveProjectJson(runtime,file),"Protect existing pair");
         std::ifstream input(package,std::ios::binary);
@@ -429,15 +439,49 @@ void capSectionTests() {
     check(knee().material_id==1,"Greave alone cannot cover a joint");
     ring(gear,84,8,2,15);
     check(knee().material_id==2 && knee().bone_id==16,"Wrapped cloth lines rigid knee");
+    auto covered=BuildArticulatedLod(hero,LodTier(0));
+    check(covered.joints.at({23,82,0}).material_id==2,"Runtime knee uses the cloth lining");
     hero.material_lut.back().metallic=.5f;
     check(knee().material_id==1,"Metal cannot supply lining");
     hero.material_lut.back().metallic=0;
     gear.visible=false;
     check(knee().material_id==1,"Hidden gear cannot supply lining");
+
+    // A hollow hip splits below the pivot and turns down at the inner thigh.
+    body.bricks.clear();
+    for (int x=8;x<=12;++x) for (int y=136;y<=140;++y) for (int z:{-6,5}) {
+        SparseBrick8x8x8 b{{x>>3,y>>3,z>>3}};
+        b.voxels[(x&7)+8*(y&7)+64*(z&7)]={1,128,uint8_t(y==140 || x==8 ? 1 : 15)};
+        b.occupied_count=1;
+        body.bricks.push_back(b);
+    }
+    auto articulated=BuildArticulatedLod(hero,LodTier(0));
+    for (int z=-5;z<5;++z) {
+        check(articulated.joints.at({12,139,z}).bone_id==15 &&
+              articulated.joints.at({12,140,z}).bone_id==1,"Closed hip end faces");
+        check(articulated.joints.at({8,137,z}).bone_id==1 &&
+              articulated.joints.at({9,137,z}).bone_id==15,"Inner thigh return");
+    }
+    check(articulated.joints.at({12,137,0}).bone_id==1,"Inset pelvis overlaps thigh");
 }
 
 void rigidEquipmentTests(StudioCore& core,const fs::path& temp) {
     auto hero=core.CreateHeroProject();
+    {
+        auto shirt=core.CreatePiece(hero,Slot::Chest,2,0,true);
+        auto& parts=shirt.layers.front().bricks;
+        parts.clear();
+        for (int i=0;i<4;++i) {
+            SparseBrick8x8x8 b{{0,20+i*3,6}};
+            b.voxels[0]={1,128,uint8_t(i+1)};
+            b.occupied_count=1;
+            parts.push_back(b);
+        }
+        check(core.ValidateRig(shirt).IsValidForExport(),"All four torso segments mount");
+        parts[0].voxels[5]={1,128,1};
+        ++parts[0].occupied_count;
+        check(core.ValidateRig(shirt).orphan_voxel_count==1,"Detached shirt island is still reported");
+    }
     auto draft=(temp/"rigid-draft.json").string();
     auto cells=[](const StudioProject& p){return BuildLodPreview(p,LodTier(0)).cells;};
     for (auto slot:{Slot::Arms,Slot::Legs}) {

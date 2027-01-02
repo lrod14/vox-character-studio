@@ -281,7 +281,7 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
     auto maskPosition=[&](Vec3i c) {
         auto bone=binding(slot,c);
         auto dst=translate(c,bone,slot,piece,hero);
-        require(StudioCore::PieceCell(slot,dst,binding(slot,slot==Slot::Chest ? dst : c)),
+        require(StudioCore::PieceCell(slot,dst,slot==Slot::Chest ? binding(slot,dst) : bone),
                 "Mask crosses the center or slot boundary.");
         return dst;
     };

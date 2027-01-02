@@ -359,14 +359,14 @@ public:
             lut[m.id] = {{rgb[0],rgb[1],rgb[2],m.color_jitter},
                          {m.roughness,m.metallic,m.emissive,m.translucency}};
         }
-        auto preview=BuildLodPreview(p,tier);
+        piece=p.isPiece();
+        posed=p.grid==GridProfile::Hero && !piece && (stance==ViewportPose::Walk || stance==ViewportPose::Combat);
+        auto geometry=posed ? BuildArticulatedLod(p,tier) : ArticulatedLod{BuildLodPreview(p,tier),{}};
+        auto& preview=geometry.shell;
         cellSize=preview.meters_per_voxel;
         nativeSize=p.voxelMeters();
-        piece=p.isPiece();
         boneBounds={};
-        posed=p.grid==GridProfile::Hero && !piece && (stance==ViewportPose::Walk || stance==ViewportPose::Combat);
         state.pose=stance;
-        if (posed) AddInspectionCaps(preview,p,tier);
         // Walk and Combat share the same capped geometry. Cache both sets
         // of grounded transforms and markers until the next voxel upload.
         auto prepare=[&](PoseDisplay& out,const HeroPose& pose) {
@@ -450,11 +450,22 @@ public:
                     if (r < (y == -2 ? 26.5f : 27.f)) write(x,y,z,0x80000000u);
                 }
 
-        for (auto [c,i] : index) {
-            for (int j=0; j<27; ++j) {
-                auto it = index.find({c.x+j%3-1,c.y+j/3%3-1,c.z+j/9-1});
-                bricks[i].adjacent[j] = it == index.end() ? -1 : it->second;
+        auto linkBricks=[&] {
+            for (auto [c,i] : index) {
+                for (int j=0; j<27; ++j) {
+                    auto it = index.find({c.x+j%3-1,c.y+j/3%3-1,c.z+j/9-1});
+                    bricks[i].adjacent[j] = it == index.end() ? -1 : it->second;
+                }
             }
+        };
+        linkBricks();
+        // Keep interlocking end caps separate from the authored lattice.
+        // Each batch needs independent neighbor links for face culling.
+        if (!geometry.joints.empty()) {
+            index.clear();
+            for (auto [pos,value]:geometry.joints)
+                write(pos.x,pos.y,pos.z,std::bit_cast<uint32_t>(value)&0x3fffffffu);
+            linkBricks();
         }
         // Face records have 16-byte std430 alignment. The instance counter
         // doubles as the indirect draw command, so no GPU readback is needed.

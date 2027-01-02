@@ -171,8 +171,11 @@ static uint8_t lining(const LodPreview& preview,const LodPreview& body,const Stu
         if (!fabric[v.material_id]) continue;
         float y=(p.y+.5f)*step-pivot.y,z=(p.z+.5f)*step-pivot.z;
         if (std::abs(y)>reach*.75f || std::abs(z)>radius || x < -radius) continue;
-        int side=y>=0;
-        if (v.bone_id!=(side ? parents[child] : child)) continue;
+        // Sleeves wrap the upper arm below the shoulder, with a separate
+        // torso mount. Sample two bands on the sleeve itself.
+        bool sleeve=child==8 || child==12;
+        int side=sleeve ? y>=-reach*.4f : y>=0;
+        if (v.bone_id!=(side && !sleeve ? parents[child] : child)) continue;
         auto base=body.cells.find(p);
         if (base!=body.cells.end() && base->second==v) continue;
         auto& wrap=wraps[v.material_id];
@@ -192,7 +195,9 @@ static uint8_t lining(const LodPreview& preview,const LodPreview& body,const Stu
 
 // Sample a short section below each hinge. The resting limb can be offset
 // from the rig pivot, especially at the elbow. Leave its outer shell exposed.
-static void fitCaps(LodPreview& preview,const LodPreview& body,const StudioProject* project=nullptr) {
+using Linings=std::array<uint8_t,kStandardRigJointCount>;
+static void fitCaps(LodPreview& preview,const LodPreview& body,const StudioProject* project=nullptr,
+                    Linings* linings=nullptr) {
     struct Cap { uint8_t child; int reach; };
     constexpr Cap caps[]={{8,13},{9,10},{12,13},{13,10},{15,14},{16,12},{17,9},{19,14},{20,12},{21,9}};
     int step=int(std::round(preview.meters_per_voxel/kHeroVoxelMeters));
@@ -225,6 +230,7 @@ static void fitCaps(LodPreview& preview,const LodPreview& body,const StudioProje
         float rx=std::min(limit,.4f*(right-left+1)),rz=std::min(limit,.4f*(front-back+1));
         float ry=std::min(rx,rz);
         auto material=project ? lining(preview,body,*project,child,pivot,reach,step) : uint8_t{};
+        if (linings) (*linings)[child]=material;
         if (material) sample.material_id=material;
         // The toe pulls the foot section forward. Use only the shared heel
         // depth at the ankle, keeping the vertical extent and grounding fixed.
@@ -267,6 +273,112 @@ void AddInspectionCaps(LodPreview& preview,const StudioProject& p,LodTier tier) 
     // Only the body determines size. Worn cloth can supply a lining.
     if (p.equipmentCells()) fitCaps(preview,detail::buildLod(p,tier,false,nullptr,true),&p);
     else AddInspectionCaps(preview);
+}
+
+ArticulatedLod BuildArticulatedLod(const StudioProject& p,LodTier tier) {
+    ArticulatedLod out{BuildLodPreview(p,tier),{}};
+    if (p.grid!=GridProfile::Hero || p.isPiece()) return out;
+    auto& shell=out.shell.cells;
+    int step=1<<int(tier);
+    auto capped=out.shell;
+    Linings linings{};
+    if (p.equipmentCells()) fitCaps(capped,detail::buildLod(p,tier,false,nullptr,true),&p,&linings);
+    else fitCaps(capped,capped);
+    // Sagittal hinges preserve X. Measure the actual back/front of each
+    // segment along Z, including the outer finish of a fitted garment.
+    struct Section {
+        int lo=INT_MAX,hi=INT_MIN;
+        PackedVoxel back{},front{};
+        PackedVoxel at(int z) const { return z-lo<hi-z ? back : front; }
+    };
+    std::map<Vec3i,Section> sections; // x, y, binding
+    for (auto& [pos,v]:shell) {
+        auto& s=sections[{pos.x,pos.y,v.bone_id}];
+        if (pos.z<s.lo) {s.lo=pos.z; s.back=v;}
+        if (pos.z>s.hi) {s.hi=pos.z; s.front=v;}
+    }
+    auto put=[&](Vec3i pos,PackedVoxel v,int joint) {
+        auto it=shell.find(pos);
+        if (it!=shell.end() && (it->second.bone_id==v.bone_id ||
+            (it->second.bone_id!=joint && it->second.bone_id!=parents[joint]))) return;
+        if (linings[joint]) v.material_id=linings[joint];
+        out.joints.try_emplace(pos,v);
+    };
+    // Seal opposing cuts on their own bones, including the vertical return
+    // at the inner thigh and shoulder. A pivot is not necessarily on the cut.
+    for (auto& [key,a]:sections) {
+        auto [x,y,bone]=key;
+        bool hip=bone==15 || bone==19;
+        bool ankle=bone==17 || bone==21;
+        bool shoulder=bone==8 || bone==12;
+        bool elbow=bone==9 || bone==13;
+        bool knee=bone==16 || bone==20;
+        if (!hip && !ankle && !shoulder && !elbow && !knee && bone!=3 && bone!=5) continue;
+        auto pivot=RigPivot(uint8_t(bone),kHeroHeight);
+        if (std::abs((y+.5f)*step-pivot.y)>(hip ? 34 : shoulder ? 44 : 22) ||
+            std::abs((x+.5f)*step-pivot.x)>(bone==3 ? 42 : 30)) continue;
+        for (int axis=0;axis<2;++axis) {
+            int dx=axis ? (x<0 ? 1 : -1) : 0;
+            int dy=axis ? 0 : (bone==3 || bone==5 ? -1 : 1);
+            if (axis && !hip && !shoulder) continue;
+            auto other=sections.find({x+dx,y+dy,parents[bone]});
+            // Clavicle, chest and upper spine share the same transform.
+            // Follow their real contacts down to the sleeve opening.
+            if (shoulder && axis && other==sections.end()) other=sections.find({x+dx,y,4});
+            if (shoulder && axis && other==sections.end()) other=sections.find({x+dx,y,3});
+            if (other==sections.end()) continue;
+            auto& b=other->second;
+            int lo=std::max(a.lo,b.lo),hi=std::min(a.hi,b.hi);
+            if (hi-lo<1 || (hi-lo)*step>64 || lo*step>pivot.z+24 || hi*step<pivot.z-24) continue;
+            // On a vertical return the two profiles can be very different
+            // sizes. Close the whole side wall, not just their intersection.
+            if (axis && (a.hi-a.lo)*step<=64 && (b.hi-b.lo)*step<=64) {
+                for (int z=a.lo;z<=a.hi;++z) put({x,y,z},a.at(z),bone);
+                for (int z=b.lo;z<=b.hi;++z) put({x+dx,y,z},b.at(z),bone);
+            } else for (int z=lo;z<=hi;++z) {
+                put({x,y,z},a.at(z),bone);
+                put({x+dx,y+dy,z},b.at(z),bone);
+            }
+            if (axis && !(shoulder && linings[bone])) continue;
+            if ((knee || ankle || elbow) && std::abs((y+1)*step-pivot.y)>step) continue;
+            // The flat foot counter-rotates away from the calf. Continue
+            // the rear heel inside the calf, tapering towards the hinge.
+            if (ankle && y+1==pivot.y/step && lo<0) {
+                for (int i=1;i*step<=13;++i) {
+                    auto row=sections.find({x,y+i,parents[bone]});
+                    if (row==sections.end()) break;
+                    int edge=std::max(lo,row->second.lo)+i*i*step/80;
+                    for (int z=edge;z<=std::min({0,hi,row->second.hi});++z)
+                        put({x,y+i,z},a.back,bone);
+                }
+            }
+            // A wrapped shin has a second, forward-facing lip. Seat it
+            // inside the trouser leg above the knee so it turns with the
+            // shin. Stop at the measured contour, even on a wide cuff.
+            if (knee && linings[bone] && y+1==pivot.y/step) {
+                for (int i=1;i*step<=10;++i) {
+                    auto row=sections.find({x,y+i,parents[bone]});
+                    if (row==sections.end()) break;
+                    int edge=std::min(hi,row->second.hi)-1-i*i*step/18;
+                    for (int z=std::max({lo,row->second.lo,pivot.z/step});z<=edge;++z)
+                        put({x,y+i,z},a.front,bone);
+                }
+            }
+            // Inset stepped overlap follows the receiving limb's contour.
+            // The two closed ends remain independent when the joint bends.
+            int depth=axis ? 4 : hip ? 12 : knee || ankle ? 8 : elbow ? 7 : 5;
+            for (int i=0;i*step<depth;++i) {
+                auto row=sections.find({x-i*dx,y-i*dy,bone});
+                if (row==sections.end()) break;
+                int inset=1+i*i*step/depth;
+                int back=std::max(lo,row->second.lo)+inset;
+                int front=std::min(hi,row->second.hi)-inset;
+                for (int z=back;z<=front;++z) put({x-i*dx,y-i*dy,z},b.at(z),bone);
+            }
+        }
+    }
+    for (auto& [pos,v]:capped.cells) if (!shell.contains(pos)) out.joints.try_emplace(pos,v);
+    return out;
 }
 
 HeroPose InspectHeroPose(const LodPreview& preview,ViewportPose stance) {
