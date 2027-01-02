@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "library_loader.hpp"
 #include "capture_weapon.hpp"
 #include "stroke_path.hpp"
 #include "windows.hpp"
@@ -518,23 +519,64 @@ class Workstation {
         previewCamera.pitch_deg=6;
     }
 
+    LibraryLoader libraryLoader;
+    bool loadingPage=false,loadingPick=false;
+
+    void pollLibrary() {
+        auto& lib=ui.library;
+        auto result=libraryLoader.poll();
+        if (!result) return;
+        if (result->picking) {
+            loadingPick=false;
+            lib.notice=std::move(result->notice);
+            try {
+                if (result->piece) previewPiece(std::move(*result->piece),false);
+                else clearCandidate();
+            } catch (const std::exception& e) {
+                clearCandidate();
+                lib.notice=e.what();
+            }
+        } else {
+            loadingPage=false;
+            static_cast<LibraryPage&>(lib)=std::move(result->page);
+            if (lib.notice.empty()) lib.notice=std::move(result->notice);
+            thumbnails->invalidate();
+        }
+        ui.RefreshLibrary();
+    }
+
     void libraryAction(const std::string& action,const fs::path& fixture={}) {
         auto& lib=ui.library;
+        if (loadingPick) {
+            if (action=="libaccept") return; // Never accept the previous card while switching.
+            libraryLoader.cancelRequest();
+            loadingPick=false;
+        }
         lib.notice.clear();
         try {
             if (action=="libclose" || action=="libcancel") {
                 clearCandidate();
                 lib.open=action!="libclose";
+                if (!lib.open) {
+                    libraryLoader.cancel();
+                    loadingPage=false;
+                }
             } else if (action=="libaccept" && candidate) {
                 bool imported=lib.importing;
                 auto next=std::move(*candidate);
                 clearCandidate();
                 lib.open=false;
+                libraryLoader.cancel();
+                loadingPage=false;
                 beginCraft(std::move(next));
                 if (author && imported) history.MarkUnsaved();
-            } else if (action=="libfile" || action.starts_with("libpick")) {
-                auto file=action=="libfile" ? desktop::chooseFile(window,false,false,false,true) :
-                    lib.paths.at(std::stoi(action.substr(7)));
+            } else if (action.starts_with("libpick")) {
+                if (loadingPage) return;
+                libraryLoader.pick(lib.paths.at(std::stoi(action.substr(7))));
+                loadingPick=true;
+                lib.notice="Loading piece...";
+            } else if (action=="libfile") {
+                auto file=desktop::chooseFile(window,false,false,false,true);
                 if (!file.empty()) previewPiece(EquipmentLibrary::read(core,file),false);
             } else if ((action=="libin" || action=="libout") && lib.importing && candidate) {
                 auto next=*candidate;
@@ -564,11 +606,16 @@ class Workstation {
                     clearCandidate();
                 }
                 if (action=="library" || action=="librefresh")
-                    lib.scan(core,captureMode ? fixture : desktop::equipmentFolder());
+                    libraryLoader.refresh(fixture);
                 if (action=="libclear") { lib.query.clear(); lib.filter=-1; }
                 if (action.ends_with("slot")) lib.filter=(lib.filter+1+(action=="libprevslot" ? 8 : 1))%9-1;
-                lib.showPage(core,action=="libprev" ? lib.page-1 : action=="libnext" ? lib.page+1 : 0);
-                thumbnails->invalidate();
+                lib.page=action=="libprev" ? std::max(0,lib.page-1) : action=="libnext" ? lib.page+1 : 0;
+                lib.filterLabel=lib.filter<0 ? "All slots" : kSlots[lib.filter].label;
+                lib.summary="Loading equipment...";
+                lib.cards.clear();
+                lib.paths.clear();
+                libraryLoader.browse(lib);
+                loadingPage=true;
             }
         } catch (const std::exception& e) {
             if (action!="libturn" && action!="libin" && action!="libout") clearCandidate();
@@ -1271,6 +1318,14 @@ class Workstation {
         } cleanup{root};
         auto& lib=ui.library;
         auto verify=[&](bool ok){if (!ok) throw std::runtime_error("Equipment library regression: "+lib.notice+" "+core.LastError());};
+        auto settle=[&] {
+            double deadline=glfwGetTime()+30;
+            while (loadingPage || loadingPick) {
+                verify(glfwGetTime()<deadline);
+                glfwWaitEventsTimeout(.002);
+                pollLibrary();
+            }
+        };
         for (int i=0;i<2;++i) {
             auto helmet=core.CreatePiece(project,Slot::Head,2,i*4);
             helmet.asset_name=i ? "Harbor helm / Ember" : "Harbor helm / Arctic";
@@ -1284,9 +1339,51 @@ class Workstation {
         dispatch("craft");
         dispatch("slot7");
         history.MarkUnsaved();
+
+        // Force multiple pages of equal names, then change the folder under the index.
+        auto bulk=root/"bulk";
+        fs::create_directory(bulk);
+        for (int i=15;i>=0;--i)
+            fs::copy_file(root/"ember.json",bulk/std::format("{:02}.json",i));
+        libraryAction("library",bulk);
+        context->Update();
+        verify(loadingPage && lib.cards.empty() && history.Dirty());
+        pollLibrary();
+        logFile<<"Scan pending after UI update: "<<loadingPage<<"\n";
+        dispatch("libnext");
+        settle();
+        verify(lib.page==1 && lib.cards.size()==4 && lib.cards.front().filename=="04.json");
+        dispatch("libpick1");
+        dispatch("libcancel");
+        verify(!loadingPick && !candidate && history.Dirty());
+        fs::remove(bulk/"04.json");
+        dispatch("libpick0");
+        settle();
+        verify(!candidate && !lib.notice.empty() && history.Dirty());
+        dispatch("libprev");
+        dispatch("libnext");
+        settle();
+        verify(lib.page==1 && lib.cards.size()==3 && lib.cards.front().filename=="05.json" && !lib.notice.empty());
+        libraryAction("librefresh",bulk);
+        dispatch("libclose");
+        verify(!lib.open && !loadingPage && history.Dirty());
+        libraryAction("library",bulk);
+        libraryAction("librefresh",root/"bad.json");
+        settle();
+        verify(lib.cards.empty() && !lib.notice.empty());
+        {
+            LibraryLoader closing;
+            closing.refresh(bulk);
+            closing.browse(lib);
+            glfwWaitEventsTimeout(.005);
+        }
+        logFile<<"Busy scan, sorted paging, deleted card, close/reopen, shutdown and superseding refresh passed.\n";
         libraryAction("library",root);
-        verify(lib.skipped==1 && lib.cards.size()==3 && !candidate);
+        verify(loadingPage && lib.paths.empty());
+        settle();
+        verify(lib.summary.find("1 skipped")!=std::string::npos && lib.cards.size()==3 && !candidate);
         dispatch("libnextslot");
+        settle();
         verify(lib.cards.size()==2 && lib.pixels[0]!=lib.pixels[1]);
         context->Update();
         auto field=context->GetDocument(0)->GetElementById("query");
@@ -1299,13 +1396,16 @@ class Workstation {
         key(window,GLFW_KEY_ENTER,0,GLFW_PRESS,0);
         verify(pending=="libsearch");
         dispatch(std::exchange(pending,{}));
+        settle();
         verify(lib.cards.size()==1 && lib.cards.front().filename=="ember.json");
         dispatch("libpick0");
+        settle();
         verify(candidate && !author && history.Dirty());
         dispatch("libcancel");
         verify(!candidate && !author && history.Dirty());
         lib.query="helm";
         dispatch("libsearch");
+        settle();
         libraryAction("libvox",root/"bad.json");
         verify(!candidate && !lib.notice.empty() && !author && history.Dirty());
         libraryAction("libvox",file);
@@ -1349,13 +1449,16 @@ class Workstation {
         dispatch("libnextslot");
         lib.query="helm";
         dispatch("libsearch");
+        settle();
         if (weapon) {
             dispatch("libclear");
+            settle();
             libraryAction("libvox",file);
             for (int i=0;i<4;++i) dispatch("libout");
             verify(candidate && candidate->offsets[0].z==20 && lib.fit.find("/ 0 clips")!=std::string::npos);
         }
         else dispatch("libpick0");
+        settle();
         verify(candidate && lib.cards.size()==(weapon ? 4 : 2));
         logFile<<"Isolated helmet search, slot filter, preview rollback, failed and successful weapon rotation, rename input, undo/redo, reload and Hero restoration passed.\n";
     }
@@ -1973,6 +2076,7 @@ public:
                 glfwSetWindowShouldClose(window,GLFW_FALSE);
             }
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
+            if (loadingPage || loadingPick) pollLibrary();
             if ((inspecting() && !project.runtimePreview) || ui.creating || ui.library.open) dropped.clear();
             if (!dropped.empty()) {
                 try { openPath(std::exchange(dropped,{})); }
