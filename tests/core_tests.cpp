@@ -362,6 +362,74 @@ void bodyFitTests(StudioCore& core) {
     check(!probe("Hero shin gap"),"Free space between the mannequin legs");
 }
 
+void rigidEquipmentTests(StudioCore& core,const fs::path& temp) {
+    auto hero=core.CreateHeroProject();
+    auto draft=(temp/"rigid-draft.json").string();
+    auto cells=[](const StudioProject& p){return BuildLodPreview(p,LodTier(0)).cells;};
+    for (auto slot:{Slot::Arms,Slot::Legs}) {
+        auto piece=core.CreatePiece(hero,slot,2,0,true);
+        auto& bricks=piece.layers.front().bricks;
+        bricks.clear();
+        auto add=[&](int x,int y,uint8_t bone) {
+            SparseBrick8x8x8 b{{x,y,6}};
+            b.voxels[0]={1,128,bone};
+            b.occupied_count=1;
+            bricks.push_back(b);
+        };
+        if (slot==Slot::Arms) {
+            add(8,21,9); add(-8,21,13);
+            check(!core.PieceCell(slot,{0,168,48},13) && !core.PieceCell(slot,{-1,168,48},9),"Forearm side");
+            auto target=hero;
+            std::ranges::find(target.sockets,"socket_shoulder_r",&NamedSocket::socket_id)->local_voxel_offset.x--;
+            auto moved=piece;
+            check(core.MovePiece(moved,{},0,false,&target) && cells(moved).contains({-65,168,48}) &&
+                  cells(moved).contains({64,168,48}),"Forearms use their own shoulder");
+        } else {
+            add(0,19,1);
+            add(3,14,15); add(-3,14,19);
+            add(3,6,16); add(-3,6,20);
+            add(3,1,17); add(-3,1,21);
+            check(!core.PieceCell(slot,{0,8,48},21) && !core.PieceCell(slot,{-1,112,48},15) &&
+                  !core.MovePiece(piece,{-1,0,0},1),"Paired leg placement");
+        }
+        piece.integrity=core.ValidateRig(piece);
+        check(piece.integrity.IsValidForExport(),"Mounted rigid panels");
+        piece.layers.back().bricks={bricks.front()};
+        auto& paint=piece.layers.back().bricks.front().voxels[0];
+        paint.material_id=4;
+        paint.bone_id=slot==Slot::Arms ? 8 : 16;
+        check(!core.AttachChest(hero,piece),"Reject paint on a different allowed bone");
+        paint.bone_id=bricks.front().voxels[0].bone_id;
+        StudioProject loaded;
+        check(core.SaveProjectJson(piece,draft) && core.LoadProjectJson(draft,loaded) &&
+              core.AttachChest(hero,loaded),core.LastError());
+        auto edited=core.EditEquipped(hero,slot);
+        check(cells(edited)==cells(piece) && core.Equip(hero,slot,0) && !core.Equipped(hero,slot) &&
+              core.AttachChest(hero,edited),"Remove and re-equip painted panels");
+    }
+    auto path=(temp/"rigid.wolchar").string();
+    StudioProject runtime,json;
+    check(core.ExportPair(hero,path) && core.LoadRuntime(path,runtime) &&
+          core.LoadProjectJson((temp/"rigid.json").string(),json),core.LastError());
+    for (int i=0;i<4;++i)
+        check(BuildLodPreview(runtime,LodTier(i)).cells==BuildLodPreview(json,LodTier(i)).cells,"Rigid LOD round trip");
+    auto preview=BuildLodPreview(runtime,LodTier(0));
+    for (auto stance:{ViewportPose::Walk,ViewportPose::Combat}) {
+        auto pose=InspectHeroPose(preview,stance);
+        auto verify=[&](Vec3i pos,int bone,int legacy) {
+            check(preview.cells.at(pos).bone_id==bone && pose[bone].sine!=pose[legacy].sine,"Independent rigid pose");
+        };
+        verify({64,168,48},9,8); verify({-64,168,48},13,12);
+        verify({24,8,48},17,16); verify({-24,8,48},21,20);
+        verify({24,112,48},15,16); verify({-24,112,48},19,20);
+        if (stance==ViewportPose::Combat) verify({0,152,48},1,4);
+    }
+    fs::remove(draft);
+    fs::remove(path);
+    fs::remove(temp/"rigid.json");
+    std::cout<<"Rigid limb and pelvis bindings, paired placement, paint, re-equip and export passed.\n";
+}
+
 void placementTests(StudioCore& core,const fs::path& temp) {
     auto file=(temp/"placement.json").string();
     for (auto slot:{Slot::Arms,Slot::Legs}) {
@@ -797,6 +865,7 @@ int main() try {
 
     auto temp = fs::temp_directory_path() / ("studio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directory(temp);
+    rigidEquipmentTests(core,temp);
     heroBaseTests(core,temp);
     libraryTests(core,temp);
     bodyFitTests(core);
