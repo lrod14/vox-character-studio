@@ -152,9 +152,46 @@ Vec3i RigPivot(uint8_t bone,int height) {
     return {scale(x),scale(y),scale(z)};
 }
 
+// A lining must wrap both sides of the hinge. A nearby strap, a single
+// greave or a metal plate is not evidence that the joint itself is covered.
+static uint8_t lining(const LodPreview& preview,const LodPreview& body,const StudioProject& project,
+                      uint8_t child,Vec3i pivot,int reach,int step) {
+    std::bitset<256> fabric;
+    for (auto& m:project.material_lut)
+        if (m.category=="cloth" && !m.metallic && !m.emissive) fabric.set(m.id);
+    struct Wrap { std::bitset<4> quadrants[2]; int count[2]{}; };
+    std::array<Wrap,256> wraps{};
+    int radius=2*reach;
+    auto it=preview.cells.lower_bound({int(std::floor(float(pivot.x-radius)/step)),INT_MIN,INT_MIN});
+    for (;it!=preview.cells.end();++it) {
+        auto& [p,v]=*it;
+        float x=(p.x+.5f)*step-pivot.x;
+        if (x>radius) break;
+        if (!fabric[v.material_id]) continue;
+        float y=(p.y+.5f)*step-pivot.y,z=(p.z+.5f)*step-pivot.z;
+        if (std::abs(y)>reach*.75f || std::abs(z)>radius || x < -radius) continue;
+        int side=y>=0;
+        if (v.bone_id!=(side ? parents[child] : child)) continue;
+        auto base=body.cells.find(p);
+        if (base!=body.cells.end() && base->second==v) continue;
+        auto& wrap=wraps[v.material_id];
+        wrap.quadrants[side].set((x>=0)+2*(z>=0));
+        ++wrap.count[side];
+    }
+    int best=0;
+    uint8_t id=0;
+    for (int i=1;i<256;++i) {
+        auto& w=wraps[i];
+        if (w.quadrants[0].count()<3 || w.quadrants[1].count()<3) continue;
+        int score=std::min(w.count[0],w.count[1]);
+        if (score>best) { best=score; id=uint8_t(i); }
+    }
+    return id;
+}
+
 // Sample a short section below each hinge. The resting limb can be offset
 // from the rig pivot, especially at the elbow. Leave its outer shell exposed.
-static void fitCaps(LodPreview& preview,const LodPreview& body) {
+static void fitCaps(LodPreview& preview,const LodPreview& body,const StudioProject* project=nullptr) {
     struct Cap { uint8_t child; int reach; };
     constexpr Cap caps[]={{8,13},{9,10},{12,13},{13,10},{15,14},{16,12},{17,9},{19,14},{20,12},{21,9}};
     int step=int(std::round(preview.meters_per_voxel/kHeroVoxelMeters));
@@ -186,6 +223,27 @@ static void fitCaps(LodPreview& preview,const LodPreview& body) {
         float limit=float(reach)/step;
         float rx=std::min(limit,.4f*(right-left+1)),rz=std::min(limit,.4f*(front-back+1));
         float ry=std::min(rx,rz);
+        auto material=project ? lining(preview,body,*project,child,pivot,reach,step) : uint8_t{};
+        if (material) sample.material_id=material;
+        // The toe pulls the foot section forward. Use only the shared heel
+        // depth at the ankle, keeping the vertical extent and grounding fixed.
+        if (material && (child==17 || child==21) && step<=2) {
+            int lo[2]={INT_MAX,INT_MAX},hi[2]={INT_MIN,INT_MIN};
+            auto it=body.cells.lower_bound({left,INT_MIN,INT_MIN});
+            for (;it!=body.cells.end() && it->first.x<=right;++it) {
+                auto& [p,v]=*it;
+                float y=(p.y+.5f)*step-pivot.y;
+                int side=y>=0;
+                if (std::abs(y)>3 || v.bone_id!=(side ? parents[child] : child)) continue;
+                lo[side]=std::min(lo[side],p.z);
+                hi[side]=std::max(hi[side],p.z);
+            }
+            int low=std::max(lo[0],lo[1]),high=std::min(hi[0],hi[1]);
+            if (low<high) {
+                cz=(low+high+1)*.5f;
+                rz=std::min(limit,.4f*(high-low+1));
+            }
+        }
         // The shoulder and hip pivots sit above the limb on some builds.
         // Seat these plugs inside the socket instead of crowning the limb.
         if (child==8 || child==12 || child==15 || child==19) {
@@ -205,9 +263,8 @@ void AddInspectionCaps(LodPreview& preview) {
 }
 
 void AddInspectionCaps(LodPreview& preview,const StudioProject& p,LodTier tier) {
-    // Gear shares limb bindings. Exclude it from both sizing and finish votes,
-    // including on reloaded Hero packages, but never overwrite it in the view.
-    if (p.equipmentCells()) fitCaps(preview,detail::buildLod(p,tier,false,nullptr,true));
+    // Only the body determines size. Worn cloth can supply a lining.
+    if (p.equipmentCells()) fitCaps(preview,detail::buildLod(p,tier,false,nullptr,true),&p);
     else AddInspectionCaps(preview);
 }
 

@@ -187,6 +187,17 @@ void heroBaseTests(StudioCore& core,const fs::path& temp) {
             auto capped=stored;
             AddInspectionCaps(capped);
             poseTests(capped);
+            auto worn=stored;
+            AddInspectionCaps(worn,runtime,LodTier(i));
+            for (auto stance:{ViewportPose::Walk,ViewportPose::Combat}) {
+                auto before=InspectHeroPose(stored,stance),after=InspectHeroPose(worn,stance);
+                for (size_t j=0;j<before.size();++j) {
+                    auto a=before[j],b=after[j];
+                    check(a.sine==b.sine && a.cosine==b.cosine && a.translation.x==b.translation.x &&
+                          a.translation.y==b.translation.y && a.translation.z==b.translation.z,
+                          "Inspection caps preserve exact transforms");
+                }
+            }
             if (!i) {
                 check(capped.cells.size()>stored.cells.size(),"Stepped preview caps");
                 for (auto& [p,v]:stored.cells) check(capped.cells.at(p)==v,"Caps preserve authored cells");
@@ -393,6 +404,36 @@ void capSectionTests() {
                    pos.z>=0 && pos.z<=5,"Cap stays inside underlying arm and uses its finish");
     }
     check(BuildLodPreview(hero,LodTier(0)).cells==original.cells,"Caps leave source unchanged");
+
+    // A covered knee needs lining on both segments. The authored shell
+    // and the shape of the cap remain identical when the finish changes.
+    body.bricks.clear();
+    gear.bricks.clear();
+    hero.material_lut={{1,"skin","Skin","organic"},{2,"pad","Pad","cloth"}};
+    auto ring=[](VoxelLayer& layer,int y,int radius,uint8_t material,uint8_t bone) {
+        for (int x:{22-radius,23+radius}) for (int z:{-1-radius,radius}) {
+            SparseBrick8x8x8 b{{x>>3,y>>3,z>>3}};
+            b.voxels[(x&7)+8*(y&7)+64*(z&7)]={material,128,bone};
+            b.occupied_count=1;
+            layer.bricks.push_back(b);
+        }
+    };
+    auto knee=[&] {
+        auto result=BuildLodPreview(hero,LodTier(0));
+        AddInspectionCaps(result,hero,LodTier(0));
+        return result.cells.at({23,82,0});
+    };
+    ring(body,80,5,1,16);
+    check(knee().material_id==1,"Bare knee retains skin");
+    ring(gear,80,8,2,16);
+    check(knee().material_id==1,"Greave alone cannot cover a joint");
+    ring(gear,84,8,2,15);
+    check(knee().material_id==2 && knee().bone_id==16,"Wrapped cloth lines rigid knee");
+    hero.material_lut.back().metallic=.5f;
+    check(knee().material_id==1,"Metal cannot supply lining");
+    hero.material_lut.back().metallic=0;
+    gear.visible=false;
+    check(knee().material_id==1,"Hidden gear cannot supply lining");
 }
 
 void rigidEquipmentTests(StudioCore& core,const fs::path& temp) {
