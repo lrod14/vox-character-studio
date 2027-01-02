@@ -1,9 +1,11 @@
-﻿# NOW · Preview 8 Alden
-- **Goal** — Create an editable adult Hero with strong artistic quality and clearly readable poses. Treat the supplied renders and blueprints as loose visual inspiration.
-- **Inspection correction** — Rowan is the reference for voxel structure and proportions. Reduce Alden’s head size, refine stepped anatomy and spend available cells on shape. Remove painted skin lighting and let the viewport shade neutral skin. This supersedes the shading-led pass.
-- **Done when** — Inspect front, back, both profiles and face in Release. Verify rigid poses and editable JSON / WOLC v2 reload. Leave room under 125,000 body cells.
-- **Keep** — Hero 317 cells at 5.678 mm, Classic unchanged, 24 rigid joints and sockets. Preserve [Preview 7 notes and prior misses](https://github.com/lrod14/vox-character-studio/blob/40deabf/NOW.md).
-- **Skip for now** — New Hero wiring, renderer changes, Rowan changes and milestone freeze.
-- **Branch / PR** — t3/preview-8-sculpt-the-reference-human · [draft #34](https://github.com/lrod14/vox-character-studio/pull/34)
-- **Outfit** — A thin fitted white T-shirt and gray cargo pants supersede further Iron Guard refinement. Preserve the prior assets, history and structural Alden’s identity.
-- **Joint coverage** — Close exposed gaps between rigid segments in every pose on both bare and clothed Alden. Verify in the normal viewport and the user’s rig debug view.
+# NOW · Preview 8 Alden closeout
+- **Decision** — User approved the inspected Casual result and all five PRs for merge. Freeze verification and merge results are pending.
+- **Character** — [#34 Alden](https://github.com/lrod14/vox-character-studio/pull/34) on `t3/preview-8-sculpt-the-reference-human`. Rowan guided proportions and stepped anatomy. Neutral skin replaces painted lighting.
+- **Studio** — [#35 Soft studio and floor](https://github.com/lrod14/vox-character-studio/pull/35) and [#37 preset picker and four views](https://github.com/lrod14/vox-character-studio/pull/37).
+- **Outfit** — [#39 fitted white tee and gray cargos](https://github.com/lrod14/vox-character-studio/pull/39) supersedes further Iron Guard refinement. Keep the earlier work in history.
+- **Dependency** — [#36 segmented equipment and joint coverage](https://github.com/lrod14/vox-character-studio/pull/36) supplies the [Casual reader and posed rendering contract](docs/WOLC.md#preview-8-casual-compatibility). Check bare and dressed Alden in Neutral, Walk and Combat with and without rig debug.
+- **Accepted cosmetics** — Minor sleeve, shoulder and cuff exposure, stepped heel, olive fabric at the rear and specks in Walk remain.
+- **Unverified** — Physical input, native file dialogs and World of Legend integration. Similar Hero pitch alone does not establish runtime compatibility.
+- **Keep** — Hero 317 cells at 5.678 mm, 125,000 body cells maximum, Classic 25 mm, 24 rigid joints and sockets, editable JSON and WOLC v1/v2.
+- **History** — [Preview 7 results and review notes](https://github.com/lrod14/vox-character-studio/blob/40deabf/NOW.md) stand. Meridian missed fit and sizing with 129 blocked at rest and 39 new Walk clips. The painted crest left just 155 editable cells.
+- **Carry forward** — [Earlier risks and refresh misses](https://github.com/lrod14/vox-character-studio/blob/0641f53/NOW.md) include cross-grid initialization, discard prompts, near-limit errors, slider flush ordering and unused entries counting toward 255 material IDs.
