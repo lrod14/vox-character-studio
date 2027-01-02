@@ -1721,6 +1721,64 @@ class Workstation {
         else throw std::runtime_error("Use a .vox model, .json project or .wolchar package.");
     }
 
+    void processDrop() {
+        if (dropped.empty()) return;
+        if ((inspecting() && !project.runtimePreview) || ui.creating || ui.library.open) dropped.clear();
+        if (!dropped.empty()) openPath(std::exchange(dropped,{}));
+    }
+
+    void checkGridDrops() {
+        auto verify=[](bool ok) { if (!ok) throw std::logic_error("Cross-grid drop regression"); };
+        auto folder=fs::temp_directory_path()/("studio-drop-"+std::to_string(GetCurrentProcessId()));
+        auto hero=folder/L"Hero-\u03b1.json",classic=folder/"Classic.json";
+        auto callback=glfwSetDropCallback(window,nullptr);
+        glfwSetDropCallback(window,callback);
+        verify(callback!=nullptr);
+        auto drop=[&](const fs::path& file) {
+            auto name=desktop::utf8(file);
+            const char* path=name.c_str();
+            callback(window,1,&path);
+            verify(dropped==file);
+            processDrop();
+            verify(dropped.empty());
+        };
+        verify(fs::create_directory(folder));
+        try {
+            verify(core.SaveProjectJson(project,desktop::utf8(hero)));
+            verify(core.SaveProjectJson(core.CreateDefaultPlaceholderProject(),desktop::utf8(classic)));
+            dispatch("stacknew");
+            auto layers=project.layers.size();
+            drop(classic);
+            verify(project.grid==GridProfile::Classic && parked && parked->history.Dirty());
+            dispatch("key0");
+            verify(history.Dirty());
+            bool failed=false;
+            try { drop(folder/"missing.json"); }
+            catch (const std::runtime_error&) { failed=true; }
+            verify(failed && dropped.empty() && history.Dirty() && parked && parked->history.Dirty());
+            // Capture mode declines replacement of the active or parked target.
+            drop(classic);
+            drop(hero);
+            verify(project.grid==GridProfile::Classic && history.Dirty() && parked && parked->project.layers.size()==layers);
+            dispatch("grid");
+            drop(classic);
+            verify(project.grid==GridProfile::Hero && history.Dirty() && parked && parked->history.Dirty());
+            verify(history.Undo(project) && project.layers.size()==layers-1 && history.Redo(project));
+            verify(core.SaveProjectJson(project,desktop::utf8(folder/"edited.json")));
+            history.MarkSaved();
+            dispatch("grid");
+            verify(project.grid==GridProfile::Classic && history.Undo(project) && history.Redo(project));
+            drop(hero);
+            verify(project.grid==GridProfile::Hero && !history.Dirty() && parked && parked->history.Dirty());
+            verify(project.layers.size()==layers-1);
+        } catch (...) {
+            std::error_code ec;
+            fs::remove_all(folder,ec);
+            throw;
+        }
+        fs::remove_all(folder);
+    }
+
 public:
     Workstation(GLFWwindow* w, Rml::Context* c, const fs::path& base) :
         viewport(makeViewport(base/"shaders")), window(w), context(c) {
@@ -1801,7 +1859,8 @@ public:
         else {
             replace(core.CreateHeroProject(),"Hero ready - click to sculpt");
             auto option=input.wstring();
-            if (captureMode && option.starts_with(L"--pose-")) {
+            if (captureMode && option==L"--grid-drops") checkGridDrops();
+            else if (captureMode && option.starts_with(L"--pose-")) {
                 auto body=core.CreateHeroProject(option.ends_with(L"broad") ?
                     HeroBase{"Broad",110,120,115} : HeroBase{"Slender",85,75,85});
                 auto arms=core.CreatePiece(body,Slot::Arms);
@@ -2077,11 +2136,8 @@ public:
             }
             if (!pending.empty()) dispatch(std::exchange(pending,{}));
             if (loadingPage || loadingPick) pollLibrary();
-            if ((inspecting() && !project.runtimePreview) || ui.creating || ui.library.open) dropped.clear();
-            if (!dropped.empty()) {
-                try { openPath(std::exchange(dropped,{})); }
-                catch (const std::exception& e) { desktop::error(window,e.what()); }
-            }
+            try { processDrop(); }
+            catch (const std::exception& e) { desktop::error(window,e.what()); }
             int w,h;
             glfwGetFramebufferSize(window,&w,&h);
             if (w <= 0 || h <= 0) { glfwWaitEventsTimeout(.1); continue; }
