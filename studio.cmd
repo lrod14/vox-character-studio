@@ -8,7 +8,7 @@ for %%d in (ui shaders) do for %%f in ("%%d\*") do (
     fc /b "%%f" "%release%\%%d\%%~nxf" >nul 2>nul
     if errorlevel 1 goto rebuild
 )
-for %%n in (Alden Rowan Alden-IronGuard) do (
+for %%n in (Alden Rowan Alden-Casual) do (
     if exist "assets\%%n.json" (
         fc /b "assets\%%n.json" "%release%\presets\%%n.json" >nul 2>nul
         if errorlevel 1 goto rebuild

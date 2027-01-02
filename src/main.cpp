@@ -824,7 +824,7 @@ class Workstation {
 
     void discoverHeroes() {
         if (!heroTemplates.empty()) return;
-        for (auto name:{"Alden","Rowan","Alden-IronGuard"}) {
+        for (std::string name:{"Alden","Rowan","Alden-Casual"}) {
             auto file=heroFolder/(std::string(name)+".json");
             std::error_code ec;
             if (!fs::is_regular_file(file,ec)) continue;
@@ -832,9 +832,11 @@ class Workstation {
             if (!core.LoadProjectJson(desktop::utf8(file),hero) || hero.grid!=GridProfile::Hero ||
                 hero.isPiece() || hero.runtimePreview) continue;
             std::vector<uint8_t> pixels;
-            try { EquipmentLibrary::render(hero,&pixels,false,true); }
+            const bool casual=name=="Alden-Casual";
+            try { EquipmentLibrary::render(hero,&pixels,false,casual ? 148 : 78); }
             catch (const std::exception& e) { logFile<<name<<" preview: "<<e.what()<<std::endl; continue; }
-            ui.heroes.push_back({hero.asset_name,name,{},std::format("{} layers",hero.layers.size()),
+            ui.heroes.push_back({casual ? "Alden · Casual" : hero.asset_name,name,{},
+                                 casual ? "White tee · Gray cargos" : std::format("{} layers",hero.layers.size()),
                                  "hero-preview-"+std::to_string(heroTemplates.size())});
             thumbnails->portraits.push_back(std::move(pixels));
             heroTemplates.push_back(std::move(hero));
@@ -1868,14 +1870,17 @@ class Workstation {
                 verify(ui.heroChoice==i && ui.baseCells==heroTemplates[i].bodyCells());
                 logFile<<ui.base.name<<" / "<<ui.baseCells<<" stored / "<<125000-ui.baseCells<<" free"<<std::endl;
             }
-            if (option.find(L"rowan")!=std::wstring::npos || option.find(L"armor")!=std::wstring::npos) {
-                auto name=option.find(L"armor")!=std::wstring::npos ? "Alden-IronGuard" : "Rowan";
+            if (option.find(L"armor")!=std::wstring::npos)
+                throw std::runtime_error("Retired chooser option. Open a saved armor project by path.");
+            if (option.find(L"rowan")!=std::wstring::npos || option.find(L"casual")!=std::wstring::npos) {
+                auto name=option.find(L"casual")!=std::wstring::npos ? "Alden-Casual" : "Rowan";
                 auto found=std::ranges::find(ui.heroes,name,&LibraryCard::filename);
                 verify(found!=ui.heroes.end());
                 int i=int(found-ui.heroes.begin());
                 click(("hero-"+std::to_string(i)).c_str(),("herochoice"+std::to_string(i)).c_str());
             }
             if (option.find(L"create")==std::wstring::npos) return;
+            auto gear=bodyPreview->equipmentStorage();
             click("create-hero","basecreate");
             verify(!ui.creating && history.Dirty() && !project.runtimePreview && !history.UndoCount());
             auto hair=std::ranges::find(project.layers,VoxelLayerKind::HairAndAppendages,&VoxelLayer::kind);
@@ -1900,7 +1905,8 @@ class Workstation {
             load(file,false,false);
             fs::remove(file);
             fs::remove(folder);
-            verify(!history.Dirty() && project.layers.size()==count && project.bodyCells()==ui.baseCells);
+            verify(!history.Dirty() && project.layers.size()==count && project.bodyCells()==ui.baseCells &&
+                   project.equipmentStorage()==gear);
             context->Update();
             auto angle=[&](const char* id,const char* action,float yaw) {
                 click(id,action);
