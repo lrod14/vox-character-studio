@@ -284,6 +284,11 @@ struct PoseTransform {
 };
 using HeroPose=std::array<PoseTransform,kStandardRigJointCount>;
 HeroPose InspectHeroPose(const LodPreview&,ViewportPose);
+struct PoseFit {
+    size_t gear{}, restBlocked{}, newClips{};
+    bool complete=true;
+};
+PoseFit InspectHeroFit(const StudioProject&,ViewportPose);
 void AddInspectionCaps(LodPreview&);
 
 // Command Pattern Interface for uniform Undo/Redo across all studio tools
@@ -444,6 +449,8 @@ public:
     const std::string& LastError() const { return last_error; }
 
 private:
+    struct FitCache;
+    std::shared_ptr<const FitCache> fitCache;
     mutable std::string last_error;
 };
 

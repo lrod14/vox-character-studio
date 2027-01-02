@@ -50,8 +50,8 @@ class BodyFit {
     using Column=std::pair<int,int>;
     std::map<Column,std::vector<Run>> air;
 public:
-    explicit BodyFit(const StudioProject& hero) {
-        auto surface=BuildLodPreview(bodyOnly(hero),LodTier::Lod0_2_5cm);
+    explicit BodyFit(const StudioProject& hero):BodyFit(BuildLodPreview(bodyOnly(hero),LodTier{})) {}
+    explicit BodyFit(const LodPreview& surface) {
         // Grid is sorted by X, Y, Z. Keep the last run open as cells arrive.
         for (auto& [c,v]:surface.cells) {
             require(c.x>INT_MIN && c.x<INT_MAX && c.y>INT_MIN && c.y<INT_MAX &&
@@ -316,6 +316,93 @@ Grid aligned(const StudioProject& hero,const StudioProject& piece,std::map<Vec3i
     return result;
 }
 } // namespace
+
+// Only the visible non-outfit stack contributes to BodyFit. Keep an exact
+// snapshot because projects can be edited in place without a revision counter.
+struct StudioCore::FitCache {
+    struct Layer {
+        VoxelLayerKind kind;
+        std::vector<SparseBrick8x8x8> bricks;
+        std::set<Vec3i> cuts;
+    };
+    BodyFit body;
+    std::vector<Layer> layers;
+
+    static bool contributes(const VoxelLayer& l) {
+        return l.visible && l.kind!=VoxelLayerKind::ModularOutfit;
+    }
+    explicit FitCache(const StudioProject& hero) : body(hero) {
+        for (const auto& l:hero.layers) if (contributes(l))
+            layers.push_back({l.kind,l.bricks,l.cuts});
+    }
+    bool matches(const StudioProject& hero) const {
+        if (hero.isPiece()) return false;
+        auto it=layers.begin();
+        for (const auto& l:hero.layers) if (contributes(l)) {
+            if (it==layers.end() || it->kind!=l.kind || it->cuts!=l.cuts || it->bricks!=l.bricks)
+                return false;
+            ++it;
+        }
+        return it==layers.end();
+    }
+};
+PoseFit InspectHeroFit(const StudioProject& hero,ViewportPose stance) {
+    require(hero.grid==GridProfile::Hero && !hero.isPiece(),"Pose fit requires a Hero.");
+    std::set<Vec3i> gear;
+    auto visible=detail::buildLod(hero,LodTier{},false,&gear);
+    PoseFit result{gear.size()};
+    if (gear.empty()) return result;
+    auto body=BuildLodPreview(bodyOnly(hero),LodTier{});
+    BodyFit rest(body);
+    // Grounding is a shared translation. Preview-only joint caps aren't authored body.
+    auto pose=InspectHeroPose(visible,stance);
+    struct Square { double y,z; const PoseTransform* t; };
+    auto square=[&](Vec3i p,PackedVoxel v) {
+        auto& t=pose.at(v.bone_id);
+        double y=p.y+.5,z=p.z+.5;
+        return Square{t.cosine*y-t.sine*z+t.translation.y,t.sine*y+t.cosine*z+t.translation.z,&t};
+    };
+    // Sagittal rotations preserve X. Overlapping centers differ by at most
+    // sqrt(2) in Y/Z, so only nine neighboring two-cell bins can contribute.
+    auto bin=[](double v){ return int(std::floor(v*.5)); };
+    std::map<Vec3i,std::vector<Square>> bins;
+    if (stance!=ViewportPose::TPose) for (auto& [p,v]:body.cells) {
+        auto s=square(p,v);
+        bins[{p.x,bin(s.y),bin(s.z)}].push_back(s);
+    }
+    auto overlaps=[](Square a,Square b) {
+        // Separating axes of both unit squares. Ignore face contact and
+        // sub-0.0001-cell differences from float pivot transforms.
+        auto& u=*a.t;
+        auto& v=*b.t;
+        double radius=.5*(1+std::abs(u.cosine*v.cosine+u.sine*v.sine)
+                            +std::abs(u.sine*v.cosine-u.cosine*v.sine))-.0001;
+        double y=a.y-b.y,z=a.z-b.z;
+        for (auto t:{a.t,b.t})
+            if (std::abs(y*t->cosine+z*t->sine)>=radius ||
+                std::abs(z*t->cosine-y*t->sine)>=radius) return false;
+        return true;
+    };
+    size_t remaining=8000000;
+    for (auto p:gear) {
+        if (rest.blocks(p)) { ++result.restBlocked; continue; }
+        if (bins.empty()) continue;
+        auto a=square(p,visible.cells.at(p));
+        bool hit=false;
+        for (int y=bin(a.y)-1;y<=bin(a.y)+1 && !hit;++y)
+            for (int z=bin(a.z)-1;z<=bin(a.z)+1 && !hit;++z) {
+                auto it=bins.find({p.x,y,z});
+                if (it==bins.end()) continue;
+                for (auto b:it->second) {
+                    if (!remaining) { result.complete=false; return result; }
+                    --remaining;
+                    if (overlaps(a,b)) { hit=true; break; }
+                }
+            }
+        if (hit) ++result.newClips;
+    }
+    return result;
+}
 
 void detail::validatePieceSource(const StudioProject& hero,const VoxelLayer& layer) {
     auto& piece=*layer.source;
@@ -670,7 +757,8 @@ bool StudioCore::FitChest(const StudioProject& hero,const StudioProject& piece,S
                           bool ghost,int& clips,EquipmentFit* report,bool conflictsOnly) {
     try {
         auto cells=aligned(hero,piece);
-        BodyFit body(hero);
+        if (!fitCache || !fitCache->matches(hero)) fitCache=std::make_shared<FitCache>(hero);
+        const auto& body=fitCache->body;
         const auto target=PieceSlot(piece);
         EquipmentFit fit;
         std::set<Vec3i> masked;
